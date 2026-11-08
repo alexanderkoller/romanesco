@@ -1,0 +1,792 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0094F00DD4346E1CF49AAD58 /* Import.swift in Sources */ = {isa = PBXBuildFile; fileRef = 307CDA2DFD690A75B7747E36 /* Import.swift */; };
+		011340C779396BCA92FF0DC2 /* TestImages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EA119FFE3960754753B7F33 /* TestImages.swift */; };
+		034EBCDA455F562707588353 /* SaffronUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8951B9A812A789C530583FCD /* SaffronUITests.swift */; };
+		067F5DADFB5F5B517E1901E7 /* ImportArchiveAdversarialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68C601B709D47CAC9927B608 /* ImportArchiveAdversarialTests.swift */; };
+		06FC8DFA94168CA3372CD102 /* PaprikaArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22033B1F8E1915202ECD419E /* PaprikaArchive.swift */; };
+		152715AA5A73ED3ADC754FFE /* M4IntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 337EB04960FC023877596946 /* M4IntegrationTests.swift */; };
+		188571A7C8E6F3953E9B43D7 /* SaffronApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCBBC363D0FB3112D66728E4 /* SaffronApp.swift */; };
+		232F5CBF72D02641E1F44810 /* CloudSharingArchitectureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03543AF2208E8FE224228474 /* CloudSharingArchitectureTests.swift */; };
+		34C70780915ACC66BB0D4B8E /* PersistenceSyncAdversarialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 333CC3BBC3B8FA94116C85B9 /* PersistenceSyncAdversarialTests.swift */; };
+		3FB7BF67793F05FA6F459487 /* Repository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D7F08AE89B4FC37946843EE /* Repository.swift */; };
+		3FD0592B4AD98FDCD418E35E /* ImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91D95205C9B8C8123793C0D0 /* ImportTests.swift */; };
+		4A4B343AED80444DC837B563 /* ImportCategoryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63697A6AF5EEEE602AD830B3 /* ImportCategoryViews.swift */; };
+		5055F5DA675E149246EA2A95 /* DomainRepositoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CA8AA4E6A24E272C22C5D27 /* DomainRepositoryTests.swift */; };
+		532C91035D4487A4B91C2BE8 /* RecoveryExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E918F258DD068FD9C8C6745 /* RecoveryExportTests.swift */; };
+		5661CB6E8CE7F62019513A09 /* Assets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F659D72BA75AB9BC0814BE4 /* Assets.swift */; };
+		66B014A9AA11F117A8687B60 /* RecipeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5852BC65C194C34CF22CE57 /* RecipeViews.swift */; };
+		698BD853D72E096B035AD29A /* SaffronTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76BAF3257122A270BFF42F2C /* SaffronTheme.swift */; };
+		6AEA66875E3DA68C06F23794 /* DomainFeatureAdversarialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DD8342502CDECC359CF7F51 /* DomainFeatureAdversarialTests.swift */; };
+		727DF7F05CFCA82046D86DCA /* PhotoCookingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDEFE2D0559CCD7B80E25FBC /* PhotoCookingViews.swift */; };
+		791677EE8BA1EF3C6FAFE99A /* planning-dark-axxxl.png in Resources */ = {isa = PBXBuildFile; fileRef = E06BD59B65D2920EE1269696 /* planning-dark-axxxl.png */; };
+		83BCC7899E5B01D95F81FD4B /* PlanningViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9469A1F2316BE0898B0BC72 /* PlanningViews.swift */; };
+		85C0E4CD726D19287DE0AAB1 /* Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = E16950B5CE957FD8C5F8CDA0 /* Sync.swift */; };
+		85F68AA0ABFC05CF7F4AF54A /* SaffronKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 03D24A3CAF103F8431504584 /* SaffronKit.framework */; };
+		88F95367D1F185F2B769242E /* ConvergenceRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28D96EB73B5EB9F03841744F /* ConvergenceRegressionTests.swift */; };
+		90427905934AC7D93AE59F37 /* PlanningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C9988BAE400CE1181C8B9E8 /* PlanningTests.swift */; };
+		99D0DFB43A9CBA0B74ADBA1F /* SaffronKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 03D24A3CAF103F8431504584 /* SaffronKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		9A903716A3AEDCE579A22619 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 404E56ADA6E9E3ED98530867 /* RootView.swift */; };
+		9D98BAEB98B5071CCD6E46B7 /* SaffronKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 03D24A3CAF103F8431504584 /* SaffronKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		9EFCA29D222C25988969C801 /* CloudAssets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15F73E53EC640B3C3E6701B4 /* CloudAssets.swift */; };
+		B6675CF679B32B91D4333210 /* SaffronKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 03D24A3CAF103F8431504584 /* SaffronKit.framework */; };
+		C0CB4481ED70A15665F9B21C /* PhotoAssetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13571A1F6EEDEBD17E5E2712 /* PhotoAssetTests.swift */; };
+		E122DE62A1D0948E0493B179 /* Domain.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF1AF6B0C83E4DDCCA5427AD /* Domain.swift */; };
+		E7A9D6567FF092B0EC8ACDCA /* Sharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = F737B46472080614A53DE3F1 /* Sharing.swift */; };
+		EEC744DEDD9C63BBA93C5149 /* ShoppingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B5343BA83FD74F6884354C0 /* ShoppingViews.swift */; };
+		F2BF2263FC129562093FEBEC /* HouseholdViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B6D23727028E760BD43BCA8 /* HouseholdViews.swift */; };
+		F7F61FB3DCB5C2BF746F80D9 /* IntegrityRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54045A6A57402E7B8812B407 /* IntegrityRegressionTests.swift */; };
+		FAED533DC94D589AA3D99B66 /* PortableExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6002EC15E234D184CC17D1EF /* PortableExport.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		01B6F38835C1C9C372E18BC5 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 56BDC37DF3F070BD7F80BB8A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D73B06FBE85A8046F94FBFDE;
+			remoteInfo = SaffronKit;
+		};
+		6E6097377390439347D4D99B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 56BDC37DF3F070BD7F80BB8A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D73B06FBE85A8046F94FBFDE;
+			remoteInfo = SaffronKit;
+		};
+		8EF4141023051AC6593398BE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 56BDC37DF3F070BD7F80BB8A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4C65E88DAFFF6391CA4CCF33;
+			remoteInfo = Saffron;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C936CA13ED197455F64EEC26 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				99D0DFB43A9CBA0B74ADBA1F /* SaffronKit.framework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CF4D213778EBDBCDAC86B541 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				9D98BAEB98B5071CCD6E46B7 /* SaffronKit.framework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		03543AF2208E8FE224228474 /* CloudSharingArchitectureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSharingArchitectureTests.swift; sourceTree = "<group>"; };
+		03D24A3CAF103F8431504584 /* SaffronKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = SaffronKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		0B5343BA83FD74F6884354C0 /* ShoppingViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingViews.swift; sourceTree = "<group>"; };
+		13571A1F6EEDEBD17E5E2712 /* PhotoAssetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoAssetTests.swift; sourceTree = "<group>"; };
+		14B313BC140091B83E845793 /* SaffronUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SaffronUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		15F73E53EC640B3C3E6701B4 /* CloudAssets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudAssets.swift; sourceTree = "<group>"; };
+		1CA8AA4E6A24E272C22C5D27 /* DomainRepositoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DomainRepositoryTests.swift; sourceTree = "<group>"; };
+		22033B1F8E1915202ECD419E /* PaprikaArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaprikaArchive.swift; sourceTree = "<group>"; };
+		28D96EB73B5EB9F03841744F /* ConvergenceRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConvergenceRegressionTests.swift; sourceTree = "<group>"; };
+		307CDA2DFD690A75B7747E36 /* Import.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Import.swift; sourceTree = "<group>"; };
+		333CC3BBC3B8FA94116C85B9 /* PersistenceSyncAdversarialTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceSyncAdversarialTests.swift; sourceTree = "<group>"; };
+		337EB04960FC023877596946 /* M4IntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M4IntegrationTests.swift; sourceTree = "<group>"; };
+		3C9988BAE400CE1181C8B9E8 /* PlanningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanningTests.swift; sourceTree = "<group>"; };
+		3D7F08AE89B4FC37946843EE /* Repository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Repository.swift; sourceTree = "<group>"; };
+		3E918F258DD068FD9C8C6745 /* RecoveryExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoveryExportTests.swift; sourceTree = "<group>"; };
+		404E56ADA6E9E3ED98530867 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		54045A6A57402E7B8812B407 /* IntegrityRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntegrityRegressionTests.swift; sourceTree = "<group>"; };
+		6002EC15E234D184CC17D1EF /* PortableExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortableExport.swift; sourceTree = "<group>"; };
+		63697A6AF5EEEE602AD830B3 /* ImportCategoryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportCategoryViews.swift; sourceTree = "<group>"; };
+		68C601B709D47CAC9927B608 /* ImportArchiveAdversarialTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportArchiveAdversarialTests.swift; sourceTree = "<group>"; };
+		6DD8342502CDECC359CF7F51 /* DomainFeatureAdversarialTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DomainFeatureAdversarialTests.swift; sourceTree = "<group>"; };
+		76BAF3257122A270BFF42F2C /* SaffronTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaffronTheme.swift; sourceTree = "<group>"; };
+		7B6D23727028E760BD43BCA8 /* HouseholdViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseholdViews.swift; sourceTree = "<group>"; };
+		7EA119FFE3960754753B7F33 /* TestImages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestImages.swift; sourceTree = "<group>"; };
+		881C8E4CD2DE5B05C4380608 /* Saffron.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Saffron.entitlements; sourceTree = "<group>"; };
+		8951B9A812A789C530583FCD /* SaffronUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaffronUITests.swift; sourceTree = "<group>"; };
+		8F659D72BA75AB9BC0814BE4 /* Assets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Assets.swift; sourceTree = "<group>"; };
+		91D95205C9B8C8123793C0D0 /* ImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportTests.swift; sourceTree = "<group>"; };
+		AA094C2659F6D099CD42E9D5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		BCBBC363D0FB3112D66728E4 /* SaffronApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaffronApp.swift; sourceTree = "<group>"; };
+		CDEFE2D0559CCD7B80E25FBC /* PhotoCookingViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoCookingViews.swift; sourceTree = "<group>"; };
+		D00A7002362B707C55E5BCA7 /* SaffronKitTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SaffronKitTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		DF1AF6B0C83E4DDCCA5427AD /* Domain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Domain.swift; sourceTree = "<group>"; };
+		E06BD59B65D2920EE1269696 /* planning-dark-axxxl.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "planning-dark-axxxl.png"; sourceTree = "<group>"; };
+		E16950B5CE957FD8C5F8CDA0 /* Sync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sync.swift; sourceTree = "<group>"; };
+		F5852BC65C194C34CF22CE57 /* RecipeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeViews.swift; sourceTree = "<group>"; };
+		F72F6F575A74B612B47248AC /* Saffron.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Saffron.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F737B46472080614A53DE3F1 /* Sharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sharing.swift; sourceTree = "<group>"; };
+		F9469A1F2316BE0898B0BC72 /* PlanningViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanningViews.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0153BD3C6F1C02EFEB284255 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B6675CF679B32B91D4333210 /* SaffronKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7F4D353C13C28B63233C4EDC /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				85F68AA0ABFC05CF7F4AF54A /* SaffronKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1B9A763E449486B1797A9FC5 = {
+			isa = PBXGroup;
+			children = (
+				60F21DEB5974194388C11349 /* SaffronApp */,
+				2E3870A53A7547EC0B768C32 /* SaffronKit */,
+				48060FBFE9B195A135E1FB17 /* SaffronKitTests */,
+				DD17D149DAA9779C6E6C2FB7 /* UITests */,
+				945D09D644479B116448EDA7 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		28A2EFDFAC7F397F78D3EEBF /* Artifacts */ = {
+			isa = PBXGroup;
+			children = (
+				E06BD59B65D2920EE1269696 /* planning-dark-axxxl.png */,
+			);
+			path = Artifacts;
+			sourceTree = "<group>";
+		};
+		2E3870A53A7547EC0B768C32 /* SaffronKit */ = {
+			isa = PBXGroup;
+			children = (
+				8F659D72BA75AB9BC0814BE4 /* Assets.swift */,
+				15F73E53EC640B3C3E6701B4 /* CloudAssets.swift */,
+				DF1AF6B0C83E4DDCCA5427AD /* Domain.swift */,
+				307CDA2DFD690A75B7747E36 /* Import.swift */,
+				22033B1F8E1915202ECD419E /* PaprikaArchive.swift */,
+				6002EC15E234D184CC17D1EF /* PortableExport.swift */,
+				3D7F08AE89B4FC37946843EE /* Repository.swift */,
+				F737B46472080614A53DE3F1 /* Sharing.swift */,
+				E16950B5CE957FD8C5F8CDA0 /* Sync.swift */,
+			);
+			name = SaffronKit;
+			path = Sources/SaffronKit;
+			sourceTree = "<group>";
+		};
+		48060FBFE9B195A135E1FB17 /* SaffronKitTests */ = {
+			isa = PBXGroup;
+			children = (
+				03543AF2208E8FE224228474 /* CloudSharingArchitectureTests.swift */,
+				28D96EB73B5EB9F03841744F /* ConvergenceRegressionTests.swift */,
+				6DD8342502CDECC359CF7F51 /* DomainFeatureAdversarialTests.swift */,
+				1CA8AA4E6A24E272C22C5D27 /* DomainRepositoryTests.swift */,
+				68C601B709D47CAC9927B608 /* ImportArchiveAdversarialTests.swift */,
+				91D95205C9B8C8123793C0D0 /* ImportTests.swift */,
+				54045A6A57402E7B8812B407 /* IntegrityRegressionTests.swift */,
+				337EB04960FC023877596946 /* M4IntegrationTests.swift */,
+				333CC3BBC3B8FA94116C85B9 /* PersistenceSyncAdversarialTests.swift */,
+				13571A1F6EEDEBD17E5E2712 /* PhotoAssetTests.swift */,
+				3C9988BAE400CE1181C8B9E8 /* PlanningTests.swift */,
+				3E918F258DD068FD9C8C6745 /* RecoveryExportTests.swift */,
+				7EA119FFE3960754753B7F33 /* TestImages.swift */,
+			);
+			name = SaffronKitTests;
+			path = Tests/SaffronKitTests;
+			sourceTree = "<group>";
+		};
+		60F21DEB5974194388C11349 /* SaffronApp */ = {
+			isa = PBXGroup;
+			children = (
+				7B6D23727028E760BD43BCA8 /* HouseholdViews.swift */,
+				63697A6AF5EEEE602AD830B3 /* ImportCategoryViews.swift */,
+				AA094C2659F6D099CD42E9D5 /* Info.plist */,
+				CDEFE2D0559CCD7B80E25FBC /* PhotoCookingViews.swift */,
+				F9469A1F2316BE0898B0BC72 /* PlanningViews.swift */,
+				F5852BC65C194C34CF22CE57 /* RecipeViews.swift */,
+				404E56ADA6E9E3ED98530867 /* RootView.swift */,
+				881C8E4CD2DE5B05C4380608 /* Saffron.entitlements */,
+				BCBBC363D0FB3112D66728E4 /* SaffronApp.swift */,
+				76BAF3257122A270BFF42F2C /* SaffronTheme.swift */,
+				0B5343BA83FD74F6884354C0 /* ShoppingViews.swift */,
+			);
+			name = SaffronApp;
+			path = Sources/SaffronApp;
+			sourceTree = "<group>";
+		};
+		945D09D644479B116448EDA7 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F72F6F575A74B612B47248AC /* Saffron.app */,
+				03D24A3CAF103F8431504584 /* SaffronKit.framework */,
+				D00A7002362B707C55E5BCA7 /* SaffronKitTests.xctest */,
+				14B313BC140091B83E845793 /* SaffronUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		DD17D149DAA9779C6E6C2FB7 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				8951B9A812A789C530583FCD /* SaffronUITests.swift */,
+				28A2EFDFAC7F397F78D3EEBF /* Artifacts */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		28DBB5CD5A2EB43917CE451B /* SaffronUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DBF69F52D19EC26AA5B9F9B5 /* Build configuration list for PBXNativeTarget "SaffronUITests" */;
+			buildPhases = (
+				6884D97000294F59FA350F08 /* Sources */,
+				E9AC512A5EBA52E4CBB165A6 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				58135D6129166F0EE68CABA7 /* PBXTargetDependency */,
+			);
+			name = SaffronUITests;
+			packageProductDependencies = (
+			);
+			productName = SaffronUITests;
+			productReference = 14B313BC140091B83E845793 /* SaffronUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		4378418F8D26613FF62401E8 /* SaffronKitTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 52C4821A894C2F79E17A55F4 /* Build configuration list for PBXNativeTarget "SaffronKitTests" */;
+			buildPhases = (
+				0577B168B51A555D8F5476FD /* Sources */,
+				0153BD3C6F1C02EFEB284255 /* Frameworks */,
+				CF4D213778EBDBCDAC86B541 /* Embed Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DBB1307A41D7778237C264EC /* PBXTargetDependency */,
+			);
+			name = SaffronKitTests;
+			packageProductDependencies = (
+			);
+			productName = SaffronKitTests;
+			productReference = D00A7002362B707C55E5BCA7 /* SaffronKitTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		4C65E88DAFFF6391CA4CCF33 /* Saffron */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9A786B920BEF342EF42C647A /* Build configuration list for PBXNativeTarget "Saffron" */;
+			buildPhases = (
+				EA3FC615ED8F68FCB8CB2A77 /* Sources */,
+				7F4D353C13C28B63233C4EDC /* Frameworks */,
+				C936CA13ED197455F64EEC26 /* Embed Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				03557DC9635442C5B2B7E0C8 /* PBXTargetDependency */,
+			);
+			name = Saffron;
+			packageProductDependencies = (
+			);
+			productName = Saffron;
+			productReference = F72F6F575A74B612B47248AC /* Saffron.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D73B06FBE85A8046F94FBFDE /* SaffronKit */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7FE8CFDE17EEF2579D310AB0 /* Build configuration list for PBXNativeTarget "SaffronKit" */;
+			buildPhases = (
+				F01B1B176590164A2B07FA9E /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SaffronKit;
+			packageProductDependencies = (
+			);
+			productName = SaffronKit;
+			productReference = 03D24A3CAF103F8431504584 /* SaffronKit.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		56BDC37DF3F070BD7F80BB8A /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					28DBB5CD5A2EB43917CE451B = {
+						DevelopmentTeam = "";
+						TestTargetID = 4C65E88DAFFF6391CA4CCF33;
+					};
+					4378418F8D26613FF62401E8 = {
+						DevelopmentTeam = "";
+					};
+					4C65E88DAFFF6391CA4CCF33 = {
+						DevelopmentTeam = "";
+					};
+					D73B06FBE85A8046F94FBFDE = {
+						DevelopmentTeam = "";
+					};
+				};
+			};
+			buildConfigurationList = EE62489CA7CB620AC3F61978 /* Build configuration list for PBXProject "Saffron" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 1B9A763E449486B1797A9FC5;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 945D09D644479B116448EDA7 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D73B06FBE85A8046F94FBFDE /* SaffronKit */,
+				4C65E88DAFFF6391CA4CCF33 /* Saffron */,
+				4378418F8D26613FF62401E8 /* SaffronKitTests */,
+				28DBB5CD5A2EB43917CE451B /* SaffronUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		E9AC512A5EBA52E4CBB165A6 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				791677EE8BA1EF3C6FAFE99A /* planning-dark-axxxl.png in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0577B168B51A555D8F5476FD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				232F5CBF72D02641E1F44810 /* CloudSharingArchitectureTests.swift in Sources */,
+				88F95367D1F185F2B769242E /* ConvergenceRegressionTests.swift in Sources */,
+				6AEA66875E3DA68C06F23794 /* DomainFeatureAdversarialTests.swift in Sources */,
+				5055F5DA675E149246EA2A95 /* DomainRepositoryTests.swift in Sources */,
+				067F5DADFB5F5B517E1901E7 /* ImportArchiveAdversarialTests.swift in Sources */,
+				3FD0592B4AD98FDCD418E35E /* ImportTests.swift in Sources */,
+				F7F61FB3DCB5C2BF746F80D9 /* IntegrityRegressionTests.swift in Sources */,
+				152715AA5A73ED3ADC754FFE /* M4IntegrationTests.swift in Sources */,
+				34C70780915ACC66BB0D4B8E /* PersistenceSyncAdversarialTests.swift in Sources */,
+				C0CB4481ED70A15665F9B21C /* PhotoAssetTests.swift in Sources */,
+				90427905934AC7D93AE59F37 /* PlanningTests.swift in Sources */,
+				532C91035D4487A4B91C2BE8 /* RecoveryExportTests.swift in Sources */,
+				011340C779396BCA92FF0DC2 /* TestImages.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6884D97000294F59FA350F08 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				034EBCDA455F562707588353 /* SaffronUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EA3FC615ED8F68FCB8CB2A77 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F2BF2263FC129562093FEBEC /* HouseholdViews.swift in Sources */,
+				4A4B343AED80444DC837B563 /* ImportCategoryViews.swift in Sources */,
+				727DF7F05CFCA82046D86DCA /* PhotoCookingViews.swift in Sources */,
+				83BCC7899E5B01D95F81FD4B /* PlanningViews.swift in Sources */,
+				66B014A9AA11F117A8687B60 /* RecipeViews.swift in Sources */,
+				9A903716A3AEDCE579A22619 /* RootView.swift in Sources */,
+				188571A7C8E6F3953E9B43D7 /* SaffronApp.swift in Sources */,
+				698BD853D72E096B035AD29A /* SaffronTheme.swift in Sources */,
+				EEC744DEDD9C63BBA93C5149 /* ShoppingViews.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F01B1B176590164A2B07FA9E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5661CB6E8CE7F62019513A09 /* Assets.swift in Sources */,
+				9EFCA29D222C25988969C801 /* CloudAssets.swift in Sources */,
+				E122DE62A1D0948E0493B179 /* Domain.swift in Sources */,
+				0094F00DD4346E1CF49AAD58 /* Import.swift in Sources */,
+				06FC8DFA94168CA3372CD102 /* PaprikaArchive.swift in Sources */,
+				FAED533DC94D589AA3D99B66 /* PortableExport.swift in Sources */,
+				3FB7BF67793F05FA6F459487 /* Repository.swift in Sources */,
+				E7A9D6567FF092B0EC8ACDCA /* Sharing.swift in Sources */,
+				85C0E4CD726D19287DE0AAB1 /* Sync.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		03557DC9635442C5B2B7E0C8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D73B06FBE85A8046F94FBFDE /* SaffronKit */;
+			targetProxy = 01B6F38835C1C9C372E18BC5 /* PBXContainerItemProxy */;
+		};
+		58135D6129166F0EE68CABA7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4C65E88DAFFF6391CA4CCF33 /* Saffron */;
+			targetProxy = 8EF4141023051AC6593398BE /* PBXContainerItemProxy */;
+		};
+		DBB1307A41D7778237C264EC /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D73B06FBE85A8046F94FBFDE /* SaffronKit */;
+			targetProxy = 6E6097377390439347D4D99B /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0694BB24A77B40359FD66D62 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "";
+				CURRENT_PROJECT_VERSION = 1;
+				DEFINES_MODULE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.saffron.kit;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Debug;
+		};
+		114C2CEFAACA258554102A98 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Sources/SaffronApp/Saffron.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Sources/SaffronApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.saffron.app;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		20CA4FC7A0293315B3553AD0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Sources/SaffronApp/Saffron.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Sources/SaffronApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.saffron.app;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		37584562C566EA2CCE438047 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "";
+				CURRENT_PROJECT_VERSION = 1;
+				DEFINES_MODULE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				GENERATE_INFOPLIST_FILE = YES;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.saffron.kit;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Release;
+		};
+		6BFB1D357453AE86EEDE3C25 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.saffron.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Saffron;
+			};
+			name = Debug;
+		};
+		6D1158E287F0BE64387FF994 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.saffron.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Saffron;
+			};
+			name = Release;
+		};
+		7D1B04113EDBE9160922C5E9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		97D44D549F5F9D4A0431883A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		ADAA8CB6D991B2B985FD5D90 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.saffron.SaffronKitTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		FECE5E975FF35489B43815C4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.saffron.SaffronKitTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		52C4821A894C2F79E17A55F4 /* Build configuration list for PBXNativeTarget "SaffronKitTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FECE5E975FF35489B43815C4 /* Debug */,
+				ADAA8CB6D991B2B985FD5D90 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		7FE8CFDE17EEF2579D310AB0 /* Build configuration list for PBXNativeTarget "SaffronKit" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0694BB24A77B40359FD66D62 /* Debug */,
+				37584562C566EA2CCE438047 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		9A786B920BEF342EF42C647A /* Build configuration list for PBXNativeTarget "Saffron" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				20CA4FC7A0293315B3553AD0 /* Debug */,
+				114C2CEFAACA258554102A98 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		DBF69F52D19EC26AA5B9F9B5 /* Build configuration list for PBXNativeTarget "SaffronUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6BFB1D357453AE86EEDE3C25 /* Debug */,
+				6D1158E287F0BE64387FF994 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		EE62489CA7CB620AC3F61978 /* Build configuration list for PBXProject "Saffron" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7D1B04113EDBE9160922C5E9 /* Debug */,
+				97D44D549F5F9D4A0431883A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 56BDC37DF3F070BD7F80BB8A /* Project object */;
+}

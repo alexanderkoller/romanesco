@@ -1,0 +1,261 @@
+import SwiftUI
+import SaffronKit
+
+struct PlanningView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var weekStart = PlanningCalendar.startOfWeek(containing: LocalDate(Date()))
+    @State private var editor: MealEditorRequest?
+
+    private var days: [LocalDate] { PlanningCalendar.week(starting: weekStart) }
+    private var today: LocalDate { LocalDate(Date()) }
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    Button { moveWeek(-1) } label: { Image(systemName: "chevron.left") }
+                        .accessibilityLabel("Vorherige Woche")
+                        .accessibilityIdentifier("planning.previousWeek")
+                    Spacer()
+                    VStack(spacing: 2) {
+                        Text("Wochenübersicht").font(.caption).foregroundStyle(.secondary)
+                        Text(weekRange).font(.headline).multilineTextAlignment(.center)
+                    }
+                    Spacer()
+                    Button { moveWeek(1) } label: { Image(systemName: "chevron.right") }
+                        .accessibilityLabel("Nächste Woche")
+                        .accessibilityIdentifier("planning.nextWeek")
+                }
+            }.listRowBackground(SaffronTheme.surface)
+            ForEach(days, id: \.self) { day in
+                Section {
+                    let dayMeals = model.meals.filter { $0.date == day }
+                    ForEach(MealSlot.allCases, id: \.self) { slot in
+                        let values = dayMeals.filter { $0.slot == slot }
+                        if !values.isEmpty {
+                            ForEach(values) { meal in mealRow(meal) }
+                        }
+                    }
+                    Button { editor = MealEditorRequest(day: day) } label: {
+                        Label("Mahlzeit hinzufügen", systemImage: "plus.circle")
+                    }
+                    .accessibilityLabel("Mahlzeit für \(day.description) hinzufügen")
+                    .accessibilityIdentifier("planning.add.\(day.description)")
+                } header: {
+                    HStack(spacing: 8) {
+                        if day == today { Capsule().fill(SaffronTheme.accent).frame(width: 4, height: 16) }
+                        Text(PlanningCalendar.dayFormatter.string(from: day.date(in: .current)))
+                    }
+                    .textCase(nil)
+                    .foregroundStyle(day == today ? SaffronTheme.accent : SaffronTheme.secondaryInk)
+                    .accessibilityLabel(PlanningCalendar.fullDayFormatter.string(from: day.date(in: .current)))
+                }
+                .listRowBackground(day == today ? SaffronTheme.wash : SaffronTheme.surface)
+            }
+        }
+        .saffronScrollableBackground()
+        .navigationTitle("Wochenplan")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Heute") { weekStart = PlanningCalendar.startOfWeek(containing: LocalDate(Date())); refresh() }
+                    .accessibilityIdentifier("planning.today")
+            }
+        }
+        .sheet(item: $editor, onDismiss: { refresh() }) { request in
+            MealEditorView(day: request.day, meal: request.meal)
+        }
+        .task { refresh() }
+    }
+
+    @ViewBuilder private func mealRow(_ meal: MealEntry) -> some View {
+        Button { editor = MealEditorRequest(day: meal.date, meal: meal) } label: {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(meal.slot.rawValue)
+                        .font(.caption.weight(.semibold)).foregroundStyle(SaffronTheme.secondaryInk)
+                    Text(meal.recipeTitleSnapshot).foregroundStyle(.primary)
+                    HStack(spacing: 8) {
+                        if meal.multiplier != 1 { Text("× \(meal.multiplier.formatted())") }
+                        if !meal.notes.isEmpty { Text(meal.notes).lineLimit(1) }
+                    }.font(.caption).foregroundStyle(SaffronTheme.secondaryInk)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+            }
+        }
+        .accessibilityLabel("\(meal.slot.rawValue), \(meal.recipeTitleSnapshot), Faktor \(meal.multiplier.formatted())")
+        .accessibilityIdentifier("planning.meal.\(meal.id.uuidString)")
+        .swipeActions {
+            Button(role: .destructive) { Task { await model.delete(meal) } } label: {
+                Label("Löschen", systemImage: "trash")
+            }
+        }
+    }
+
+    private func moveWeek(_ delta: Int) {
+        weekStart = PlanningCalendar.adding(days: delta * 7, to: weekStart)
+        refresh()
+    }
+
+    private func refresh() {
+        let end = PlanningCalendar.adding(days: 6, to: weekStart)
+        Task { await model.refreshMeals(from: weekStart, through: end) }
+    }
+
+    private var weekRange: String {
+        guard let last = days.last else { return "" }
+        return "\(PlanningCalendar.shortDayFormatter.string(from: weekStart.date(in: .current))) – \(PlanningCalendar.shortDayFormatter.string(from: last.date(in: .current)))"
+    }
+}
+
+private struct MealEditorRequest: Identifiable {
+    let id = UUID()
+    let day: LocalDate
+    var meal: MealEntry?
+}
+
+private struct MealEditorView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let original: MealEntry?
+    @State private var date: Date
+    @State private var slot: MealSlot
+    @State private var recipeID: UUID?
+    @State private var title: String
+    @State private var multiplier: Double
+    @State private var notes: String
+    @State private var selectingRecipe = false
+
+    init(day: LocalDate, meal: MealEntry?) {
+        original = meal
+        _date = State(initialValue: (meal?.date ?? day).date)
+        _slot = State(initialValue: meal?.slot ?? .dinner)
+        _recipeID = State(initialValue: meal?.recipeID)
+        _title = State(initialValue: meal?.recipeTitleSnapshot ?? "")
+        _multiplier = State(initialValue: NSDecimalNumber(decimal: meal?.multiplier ?? 1).doubleValue)
+        _notes = State(initialValue: meal?.notes ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Mahlzeit") {
+                    Button {
+                        selectingRecipe = true
+                    } label: {
+                        LabeledContent("Rezept") {
+                            Text(recipeID.flatMap { id in model.recipes.first { $0.id == id }?.name } ?? "Freier Eintrag")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("mealEditor.recipePicker")
+                    TextField("Bezeichnung", text: $title).accessibilityIdentifier("mealEditor.title")
+                    Picker("Zeit", selection: $slot) {
+                        ForEach(MealSlot.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    DatePicker("Tag", selection: $date, displayedComponents: .date).accessibilityIdentifier("mealEditor.date")
+                }
+                Section("Menge") {
+                    Stepper(value: $multiplier, in: 0.25...20, step: 0.25) {
+                        LabeledContent("Faktor", value: multiplier.formatted(.number.precision(.fractionLength(0...2))))
+                    }
+                    .accessibilityValue(multiplier.formatted())
+                }
+                Section("Notizen") { TextField("Optional", text: $notes, axis: .vertical).lineLimit(2...6) }
+                if let original {
+                    Section { Button("Eintrag löschen", role: .destructive) { Task { await model.delete(original); dismiss() } } }
+                }
+            }
+            .navigationTitle(original == nil ? "Mahlzeit hinzufügen" : "Mahlzeit bearbeiten")
+            .saffronScrollableBackground()
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Sichern") { save() }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).accessibilityIdentifier("mealEditor.save") }
+            }
+            .sheet(isPresented: $selectingRecipe) {
+                RecipePickerView(selection: $recipeID, title: $title)
+            }
+        }
+    }
+
+    private func save() {
+        guard let household = model.household else { return }
+        let selectedRecipe = recipeID.flatMap { id in model.recipes.first { $0.id == id } }
+        var value = original ?? MealEntry(householdID: household.id, date: LocalDate(date), recipeTitleSnapshot: title)
+        value.date = LocalDate(date)
+        value.slot = slot
+        value.recipeID = selectedRecipe?.id
+        value.recipeTitleSnapshot = title
+        value.multiplier = Decimal(multiplier)
+        value.notes = notes
+        Task { if await model.save(value, expectedRevision: original?.revisionID) { dismiss() } }
+    }
+}
+
+private struct RecipePickerView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @Binding var selection: UUID?
+    @Binding var title: String
+    @State private var query = ""
+
+    private var recipes: [Recipe] {
+        guard !query.isEmpty else { return model.recipes }
+        return model.recipes.filter { $0.name.localizedCaseInsensitiveContains(query) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Button("Freier Eintrag") { selection = nil; dismiss() }
+                ForEach(recipes) { recipe in
+                    Button {
+                        selection = recipe.id
+                        title = recipe.name
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Text(recipe.name).foregroundStyle(.primary)
+                            Spacer()
+                            if selection == recipe.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                        }
+                    }
+                }
+            }
+            .saffronScrollableBackground()
+            .searchable(text: $query, prompt: "Rezepte suchen")
+            .navigationTitle("Rezept auswählen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } } }
+        }
+    }
+}
+
+private enum PlanningCalendar {
+    static let locale = Locale(identifier: "de_DE")
+    static let dayFormatter = formatter("EEEE, d. MMMM")
+    static let fullDayFormatter = formatter("EEEE, d. MMMM yyyy")
+    static let shortDayFormatter = formatter("d. MMM yyyy")
+
+    private static func formatter(_ format: String) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = .current
+        formatter.dateFormat = format
+        return formatter
+    }
+    static var calendar: Calendar {
+        var value = Calendar(identifier: .iso8601)
+        value.timeZone = TimeZone(secondsFromGMT: 0)!
+        return value
+    }
+    static func startOfWeek(containing date: LocalDate) -> LocalDate {
+        let components = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date.date)
+        return LocalDate(calendar.date(from: components) ?? date.date, calendar: calendar)
+    }
+    static func adding(days: Int, to date: LocalDate) -> LocalDate {
+        LocalDate(calendar.date(byAdding: .day, value: days, to: date.date) ?? date.date, calendar: calendar)
+    }
+    static func week(starting start: LocalDate) -> [LocalDate] { (0..<7).map { adding(days: $0, to: start) } }
+}

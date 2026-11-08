@@ -1,0 +1,99 @@
+import CryptoKit
+import Foundation
+import ImageIO
+
+public protocol PhotoAssetStore: Sendable {
+    func saveJPEG(_ data: Data) async throws -> String
+    func saveJPEGBatch(_ assets: [String: Data]) async throws
+    func data(for hash: String) async throws -> Data?
+}
+
+public func validateJPEGData(_ data: Data) throws {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+          CGImageSourceGetCount(source) > 0,
+          (CGImageSourceGetType(source) as String?) == "public.jpeg",
+          CGImageSourceCreateImageAtIndex(source, 0, nil) != nil
+    else { throw DomainError.validation("Selected image is not a valid JPEG.") }
+}
+
+public extension PhotoAssetStore {
+    func saveJPEGBatch(_ assets: [String: Data]) async throws {
+        for (expectedHash, data) in assets {
+            try validateJPEGData(data)
+            guard sha256Asset(data) == expectedHash else { throw DomainError.validation("A photo failed its integrity check.") }
+        }
+        for (_, data) in assets { _ = try await saveJPEG(data) }
+    }
+}
+
+private func sha256Asset(_ data: Data) -> String {
+    SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+}
+
+public actor FilePhotoAssetStore: PhotoAssetStore {
+    private let directory: URL
+    public init(directory: URL) throws {
+        self.directory = directory
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+    public static func applicationStore() throws -> FilePhotoAssetStore {
+        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("Saffron/Assets", isDirectory: true)
+        return try FilePhotoAssetStore(directory: root)
+    }
+    public func saveJPEG(_ data: Data) async throws -> String {
+        try validateJPEGData(data)
+        let hash = sha256Asset(data)
+        let url = directory.appendingPathComponent("\(hash).jpg")
+        if !FileManager.default.fileExists(atPath: url.path) { try data.write(to: url, options: .atomic) }
+        return hash
+    }
+    public func saveJPEGBatch(_ assets: [String: Data]) async throws {
+        for (expectedHash, data) in assets {
+            try validateJPEGData(data)
+            guard sha256Asset(data) == expectedHash else { throw DomainError.validation("A photo failed its integrity check.") }
+        }
+        guard !assets.isEmpty else { return }
+        let staging = directory.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
+        var promoted: [URL] = []
+        do {
+            for (hash, data) in assets { try data.write(to: staging.appendingPathComponent("\(hash).jpg"), options: .atomic) }
+            for hash in assets.keys {
+                let destination = directory.appendingPathComponent("\(hash).jpg")
+                if FileManager.default.fileExists(atPath: destination.path) { continue }
+                try FileManager.default.moveItem(at: staging.appendingPathComponent("\(hash).jpg"), to: destination)
+                promoted.append(destination)
+            }
+            try? FileManager.default.removeItem(at: staging)
+        } catch {
+            for url in promoted { try? FileManager.default.removeItem(at: url) }
+            try? FileManager.default.removeItem(at: staging)
+            throw error
+        }
+    }
+    public func data(for hash: String) async throws -> Data? {
+        let url = directory.appendingPathComponent("\(hash).jpg")
+        return FileManager.default.fileExists(atPath: url.path) ? try Data(contentsOf: url) : nil
+    }
+}
+
+public actor InMemoryPhotoAssetStore: PhotoAssetStore {
+    private var values: [String: Data] = [:]
+    public init() {}
+    public func saveJPEG(_ data: Data) async throws -> String {
+        try validateJPEGData(data)
+        let hash = sha256Asset(data); values[hash] = data; return hash
+    }
+    public func saveJPEGBatch(_ assets: [String: Data]) async throws {
+        var candidate = values
+        for (expectedHash, data) in assets {
+            try validateJPEGData(data)
+            let actualHash = sha256Asset(data)
+            guard actualHash == expectedHash else { throw DomainError.validation("A photo failed its integrity check.") }
+            candidate[actualHash] = data
+        }
+        values = candidate
+    }
+    public func data(for hash: String) async throws -> Data? { values[hash] }
+}

@@ -1,0 +1,242 @@
+import Foundation
+@preconcurrency import CloudKit
+
+public enum HouseholdCloudRole: String, Codable, Sendable {
+    case owner
+    case participant
+}
+
+public enum HouseholdCloudDatabase: String, Codable, Sendable {
+    case privateDatabase
+    case sharedDatabase
+
+    public var cloudKitScope: CKDatabase.Scope {
+        switch self {
+        case .privateDatabase: .private
+        case .sharedDatabase: .shared
+        }
+    }
+}
+
+/// The durable routing identity required to reopen a household's CloudKit zone.
+/// Participant routes include the owner's record name because shared-zone IDs
+/// are not addressable with `CKCurrentUserDefaultName`.
+public struct HouseholdCloudRoute: Codable, Hashable, Sendable {
+    public var householdID: EntityID
+    public var role: HouseholdCloudRole
+    public var database: HouseholdCloudDatabase
+    public var zoneName: String
+    public var ownerRecordName: String
+
+    public init(householdID: EntityID, role: HouseholdCloudRole, database: HouseholdCloudDatabase,
+                zoneName: String, ownerRecordName: String = CKCurrentUserDefaultName) {
+        self.householdID = householdID
+        self.role = role
+        self.database = database
+        self.zoneName = zoneName
+        self.ownerRecordName = ownerRecordName
+    }
+
+    public var zoneID: CKRecordZone.ID {
+        CKRecordZone.ID(zoneName: zoneName, ownerName: ownerRecordName)
+    }
+}
+
+public struct HouseholdShareInvitation: Sendable, Equatable {
+    public var householdID: EntityID
+    public var title: String
+    public var url: URL
+    public var route: HouseholdCloudRoute
+
+    public init(householdID: EntityID, title: String, url: URL, route: HouseholdCloudRoute) {
+        self.householdID = householdID
+        self.title = title
+        self.url = url
+        self.route = route
+    }
+}
+
+public struct HouseholdShareAcceptance: Sendable, Equatable {
+    public var householdID: EntityID
+    public var route: HouseholdCloudRoute
+
+    public init(householdID: EntityID, route: HouseholdCloudRoute) {
+        self.householdID = householdID
+        self.route = route
+    }
+}
+
+/// The CloudKit values an app target passes to `UICloudSharingController`.
+/// CloudKit objects are documented as usable across queues; the wrapper makes
+/// that boundary explicit without importing UIKit into the model package.
+public struct CloudKitShareControllerPreparation: @unchecked Sendable {
+    public let share: CKShare
+    public let container: CKContainer
+
+    public init(share: CKShare, container: CKContainer) {
+        self.share = share
+        self.container = container
+    }
+}
+
+public struct HouseholdShareStatus: Sendable, Equatable {
+    public enum State: String, Sendable { case localOnly, ownerShared, participant }
+    public var state: State
+    public var route: HouseholdCloudRoute?
+    public var participantCount: Int
+
+    public init(state: State, route: HouseholdCloudRoute? = nil, participantCount: Int = 0) {
+        self.state = state
+        self.route = route
+        self.participantCount = participantCount
+    }
+}
+
+public protocol HouseholdCloudRouteProvider: Sendable {
+    func route(for householdID: EntityID) async throws -> HouseholdCloudRoute
+}
+
+public protocol HouseholdSharingService: HouseholdCloudRouteProvider {
+    func registerOwner(householdID: EntityID) async -> HouseholdCloudRoute
+    func createShare(householdID: EntityID, title: String) async throws -> HouseholdShareInvitation
+    func acceptShare(metadata: CKShare.Metadata) async throws -> HouseholdShareAcceptance
+    func restore(route: HouseholdCloudRoute) async
+    func status(for householdID: EntityID) async throws -> HouseholdShareStatus
+}
+
+public actor InMemoryHouseholdSharingService: HouseholdSharingService {
+    private var routes: [EntityID: HouseholdCloudRoute] = [:]
+    private var invitations: [EntityID: HouseholdShareInvitation] = [:]
+
+    public init() {}
+
+    public func registerOwner(householdID: EntityID) -> HouseholdCloudRoute {
+        let route = HouseholdCloudRoute(householdID: householdID, role: .owner, database: .privateDatabase,
+                                        zoneName: Self.zoneName(for: householdID))
+        routes[householdID] = route
+        return route
+    }
+
+    public func createShare(householdID: EntityID, title: String) throws -> HouseholdShareInvitation {
+        let route = routes[householdID] ?? registerOwner(householdID: householdID)
+        let url = URL(string: "https://icloud.example.invalid/share/\(householdID.uuidString.lowercased())")!
+        let invitation = HouseholdShareInvitation(householdID: householdID, title: title, url: url, route: route)
+        invitations[householdID] = invitation
+        return invitation
+    }
+
+    public func acceptShare(metadata: CKShare.Metadata) throws -> HouseholdShareAcceptance {
+        guard
+            let householdID = Self.householdID(in: metadata.share)
+        else {
+            throw DomainError.validation("The CloudKit invitation does not identify a household")
+        }
+        let zoneID = metadata.share.recordID.zoneID
+        let route = HouseholdCloudRoute(householdID: householdID, role: .participant, database: .sharedDatabase,
+                                        zoneName: zoneID.zoneName, ownerRecordName: zoneID.ownerName)
+        routes[householdID] = route
+        return HouseholdShareAcceptance(householdID: householdID, route: route)
+    }
+
+    /// Test and restoration entry point that avoids manufacturing CKShare metadata.
+    public func restore(route: HouseholdCloudRoute) { routes[route.householdID] = route }
+
+    public func route(for householdID: EntityID) throws -> HouseholdCloudRoute {
+        guard let route = routes[householdID] else {
+            throw DomainError.storage("No CloudKit route is registered for this household.")
+        }
+        return route
+    }
+
+    public func status(for householdID: EntityID) -> HouseholdShareStatus {
+        guard let route = routes[householdID] else { return HouseholdShareStatus(state: .localOnly) }
+        return HouseholdShareStatus(state: route.role == .owner ? .ownerShared : .participant, route: route,
+                                    participantCount: invitations[householdID] == nil ? 0 : 1)
+    }
+
+    public static func zoneName(for householdID: EntityID) -> String {
+        "household-\(householdID.uuidString.lowercased())"
+    }
+
+    static func householdID(in share: CKShare) -> EntityID? {
+        if let raw = share["householdID"] as? String, let value = EntityID(uuidString: raw) { return value }
+        let zoneName = share.recordID.zoneID.zoneName
+        guard zoneName.hasPrefix("household-") else { return nil }
+        return EntityID(uuidString: String(zoneName.dropFirst("household-".count)))
+    }
+}
+
+public actor CloudKitHouseholdSharingService: HouseholdSharingService {
+    private let container: CKContainer
+    private let privateDatabase: CKDatabase
+    private var routes: [EntityID: HouseholdCloudRoute] = [:]
+    private var shares: [EntityID: CKShare] = [:]
+
+    public init(containerIdentifier: String) {
+        container = CKContainer(identifier: containerIdentifier)
+        privateDatabase = container.privateCloudDatabase
+    }
+
+    public func registerOwner(householdID: EntityID) -> HouseholdCloudRoute {
+        let route = HouseholdCloudRoute(householdID: householdID, role: .owner, database: .privateDatabase,
+                                        zoneName: InMemoryHouseholdSharingService.zoneName(for: householdID))
+        routes[householdID] = route
+        return route
+    }
+
+    public func restore(route: HouseholdCloudRoute) { routes[route.householdID] = route }
+
+    public func route(for householdID: EntityID) throws -> HouseholdCloudRoute {
+        guard let route = routes[householdID] else {
+            throw DomainError.storage("No CloudKit route is registered for this household.")
+        }
+        return route
+    }
+
+    public func createShare(householdID: EntityID, title: String) async throws -> HouseholdShareInvitation {
+        let route = routes[householdID] ?? registerOwner(householdID: householdID)
+        guard route.role == .owner else { throw DomainError.accessDenied }
+        let zone = CKRecordZone(zoneID: route.zoneID)
+        _ = try await privateDatabase.modifyRecordZones(saving: [zone], deleting: [])
+
+        let share = CKShare(recordZoneID: route.zoneID)
+        share[CKShare.SystemFieldKey.title] = title as CKRecordValue
+        share["householdID"] = householdID.uuidString as CKRecordValue
+        share.publicPermission = .none
+        let saved = try await privateDatabase.save(share)
+        guard let savedShare = saved as? CKShare, let url = savedShare.url else {
+            throw DomainError.storage("CloudKit did not return an invitation URL.")
+        }
+        shares[householdID] = savedShare
+        return HouseholdShareInvitation(householdID: householdID, title: title, url: url, route: route)
+    }
+
+    public func acceptShare(metadata: CKShare.Metadata) async throws -> HouseholdShareAcceptance {
+        guard
+            let householdID = InMemoryHouseholdSharingService.householdID(in: metadata.share)
+        else {
+            throw DomainError.validation("The CloudKit invitation does not identify a household")
+        }
+        _ = try await container.accept(metadata)
+        let zoneID = metadata.share.recordID.zoneID
+        let route = HouseholdCloudRoute(householdID: householdID, role: .participant, database: .sharedDatabase,
+                                        zoneName: zoneID.zoneName, ownerRecordName: zoneID.ownerName)
+        routes[householdID] = route
+        shares[householdID] = metadata.share
+        return HouseholdShareAcceptance(householdID: householdID, route: route)
+    }
+
+    public func controllerPreparation(for householdID: EntityID) throws -> CloudKitShareControllerPreparation {
+        guard let share = shares[householdID] else {
+            throw DomainError.storage("No CloudKit share is loaded for this household.")
+        }
+        return CloudKitShareControllerPreparation(share: share, container: container)
+    }
+
+    public func status(for householdID: EntityID) -> HouseholdShareStatus {
+        guard let route = routes[householdID] else { return HouseholdShareStatus(state: .localOnly) }
+        let participants = shares[householdID]?.participants.count ?? 0
+        return HouseholdShareStatus(state: route.role == .owner ? .ownerShared : .participant,
+                                    route: route, participantCount: participants)
+    }
+}

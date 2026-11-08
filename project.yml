@@ -1,0 +1,65 @@
+name: Saffron
+options:
+  bundleIdPrefix: local.saffron
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: 6.0
+    DEVELOPMENT_TEAM: ""
+targets:
+  SaffronKit:
+    type: framework
+    platform: iOS
+    sources: [Sources/SaffronKit]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.saffron.kit
+        GENERATE_INFOPLIST_FILE: YES
+  Saffron:
+    type: application
+    platform: iOS
+    sources: [Sources/SaffronApp]
+    dependencies:
+      - target: SaffronKit
+    info:
+      path: Sources/SaffronApp/Info.plist
+      properties:
+        CFBundleDisplayName: Saffron
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        CKSharingSupported: true
+        NSPhotoLibraryUsageDescription: Choose photos for your recipes.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: de.saffron.household
+            UTTypeDescription: Saffron-Haushaltssicherung
+            UTTypeConformsTo:
+              - public.json
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - saffronhousehold
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.saffron.app
+        CODE_SIGN_ENTITLEMENTS: Sources/SaffronApp/Saffron.entitlements
+  SaffronKitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/SaffronKitTests]
+    dependencies:
+      - target: SaffronKit
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+  SaffronUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Saffron
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.saffron.uitests
+        GENERATE_INFOPLIST_FILE: YES
+
