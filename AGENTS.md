@@ -78,3 +78,198 @@ Implementation rules:
   contrast in both appearances, and an update to this rule and `SaffronTheme`.
 - Preserve native iOS control behavior and accessibility states. Color must not
   be the only indication of selection, status, or meaning.
+
+## Saffron project operating guide
+
+This section records durable product and engineering decisions. Treat it as the
+default brief for future sessions. Do not make the user restate these choices,
+and do not quietly replace them with generic recipe-app conventions.
+
+### Product direction and scope
+
+- Saffron is a native SwiftUI replacement for Paprika. iPhone is the primary
+  platform today. Keep domain and layout choices compatible with later iPad and
+  Mac versions rather than introducing iPhone-only assumptions into the model.
+- The two primary users are spouses on separate iPhones and separate iCloud
+  accounts. Shared recipes, meal planning, shopping data, categories,
+  preferences that affect shared behavior, and photo availability must
+  converge correctly between devices. Local use must remain useful offline.
+- The four root tabs are `Rezepte`, `Wochenplan`, `Einkauf`, and
+  `Einstellungen`. Do not reintroduce `Haushalt` as a top-level product
+  abstraction. Household membership, sharing, sync, import/export, and other
+  administration belong under Settings.
+- Critical workflows outrank speculative secondary features: finding and
+  cooking recipes, clipboard URL import, recipe categories, meal planning,
+  adding selected ingredients to the shopping list, a dense category-grouped
+  shopping experience, sharing/sync, backup/recovery, and robust phone use.
+  Do not invent features such as recipe duplication unless explicitly asked.
+- User-facing UI is currently German. Keep new copy consistent with the
+  established German terminology, while keeping stored structured data
+  language-neutral so full localization remains possible.
+
+### UI and interaction rules
+
+- Light mode is the primary review target. Dark mode must still remain legible
+  and deliberate. Follow the Saffron & Ink contract above.
+- Favor calm, native, information-dense screens, but do not make them cramped.
+  "Compact" means removing surplus padding, not shrinking every element. For
+  example, recipe-library rows deliberately retain the original 72-point image,
+  separate rating and category lines, and normal type sizes; only their extra
+  vertical padding is reduced from 4 points to 1 point.
+- Root views use an inline navigation title. Put the few actions that genuinely
+  earn permanent space to the right of the title. Avoid large custom headers,
+  redundant labels, persistent filter-chip rows, and decorative icons that
+  reduce content visibility.
+- Preserve standard iOS behavior, minimum tap targets, Dynamic Type growth,
+  VoiceOver labels, keyboard handling, and light/dark appearance. Never impose
+  a fixed row height merely to satisfy a density target.
+- Recipe categories and shopping categories are separate concepts but should
+  use a parallel, understandable metaphor. Recipe category assignment must be
+  easy from recipe detail/editing as well as useful for filtering.
+- The shopping list is optimized for use in a store: show many items, group
+  them by shopping/aisle category, allow easy reassignment, remember an item's
+  category for later occurrences, and preserve a user-defined drag order of
+  aisle categories so the list can follow the physical supermarket route.
+
+### Recipe, measurement, and import semantics
+
+- A recipe has an independent cooking-time scale control near the top of its
+  detail view. Scale visible ingredients while cooking, not only when adding to
+  the shopping list. When servings are known, show both scaled servings and the
+  multiplier.
+- The default measurement system is selected in Settings. Metric display is on
+  by default when metric is selected; the recipe view uses a small toggle near
+  `Zutaten` so the original units remain easy to check.
+- Treat `tbsp`/`tsp` as acceptable in metric display; they do not require
+  conversion. This does not eliminate genuine unit conversion elsewhere.
+- Liquid cups may convert by volume. Dry-ingredient cups must convert to grams
+  using an ingredient-specific density/weight profile, never blindly to
+  millilitres. A short hard-coded list is not sufficient coverage.
+- Ingredient-dependent cup conversions may be inferred, including with Apple
+  Intelligence where available, but uncertain results must be visibly flagged.
+  Explain the match and provisional grams-per-cup value, then let the user
+  confirm, correct, or keep the original unit. Persist that exact-ingredient
+  decision and synchronize/export it.
+- When shopping-list entries for the same ingredient merge, quantities should
+  add using real unit conversion where possible, not merely exact-unit
+  compatibility. Preserve an honest non-merged result when conversion is not
+  safe.
+- Clipboard URL import is the primary everyday import path. Pasting a URL starts
+  analysis directly; do not also insert it into the manual recipe-text field or
+  show a single result under `Gefundene Rezepte`. Multiple detected recipes may
+  use a result picker.
+- Import review shows the imported photo when present and makes the actual title
+  directly editable. Do not add redundant section headers such as `Prüfen` or
+  `Bild`, and do not import website marketing/description prose by default.
+- Normalize imported directions to blank-line-separated steps/paragraphs.
+- Store structured recipe durations as locale-neutral ISO-8601 strings such as
+  `PT4H30M` (and derive numeric seconds when needed). Localize only at display
+  time. Preserve legacy/manual free-text duration values without corrupting
+  them.
+- Paprika archive/JSON import is a rare migration operation and belongs under
+  Settings/Data, not in the primary clipboard-import workflow. Preserve photos,
+  categories, and idempotency; malformed or partial archives must fail safely.
+
+### Architecture and persistence
+
+- Keep domain logic, parsers, conversion, persistence, sync semantics, and
+  portable codecs in `SaffronKit`; keep SwiftUI presentation and Apple-platform
+  integration in `SaffronApp`. Business rules should be testable without
+  launching the app.
+- Mutate durable state through the repository and `AppModel`, respecting
+  revision IDs and expected-revision conflict checks. Do not create view-only
+  side channels that bypass persistence, mutation generation, export, or sync.
+- Maintain backward-compatible decoding for existing local stores and portable
+  exports. New persisted fields need defaults or explicit migration tests.
+- Store photo bytes in the photo asset store by stable content hash; recipes
+  carry `PhotoReference` metadata. Do not put large image blobs back into the
+  frequently rewritten primary snapshot.
+- Shared-state changes must be tested for convergence under reordered delivery,
+  deletion, restart, and portable export/restore where relevant.
+
+### Build, signing, and verification
+
+- `project.yml` is the source for the generated Xcode project. Run
+  `xcodegen generate` after project/configuration changes and review the
+  generated `Saffron.xcodeproj` diff.
+- Use the `Saffron Local` scheme/configuration for a physical phone signed by a
+  free Personal Team. Its bundle ID is `de.koller.saffron.local`; it deliberately
+  disables CloudKit/iCloud capabilities. Use the regular `Saffron` scheme for
+  simulator UI tests and the CloudKit-capable build. Do not promise iCloud
+  sharing from the free-team local build.
+- Run `swift test` for domain changes. Add focused tests that could realistically
+  fail, including malformed inputs, persistence across restart, idempotency,
+  conflict/convergence ordering, and migration compatibility—not only happy
+  path counts.
+- For material UI changes, build the complete iOS app and run the smallest
+  relevant XCUITest on an installed simulator. Inspect the resulting screenshot
+  in light mode; also cover Dynamic Type or dark mode when the change risks
+  them. Geometry assertions are useful only when they encode a deliberate
+  design bound rather than forcing the UI to be cramped.
+- UI tests use isolated stores via `SAFFRON_UI_TEST_STORE_ID`, reset with
+  `SAFFRON_UI_TEST_RESET`, seed deterministic demo data with
+  `SAFFRON_UI_TEST_SEED=demo`, and disable cloud through
+  `SAFFRON_DISABLE_CLOUD=1`. Keep UI test identifiers stable.
+- Before handoff, run `git diff --check` and report exactly what was and was not
+  exercised. A successful compile is not a substitute for relevant behavior
+  tests.
+
+### Subagent workflows
+
+- Use subagents when the user asks for them and when a change benefits from
+  genuinely independent expertise or parallel work. Do not create agents merely
+  to restate the same inspection. Good roles for this project include:
+  senior iOS/Swift reviewer, adversarial test designer, simulator interaction
+  tester, light-mode UI/UX critic, accessibility reviewer, import/parser
+  specialist, and persistence/sync/convergence reviewer.
+- For UI decisions, first ask a design agent to critique the current rendered
+  experience and an iOS engineering agent to identify the exact implementation
+  and accessibility constraints. Have them recommend rather than edit. The
+  primary agent synthesizes the advice, applies the smallest coherent change,
+  then validates it in the simulator. Independent agreement is evidence, not a
+  mandate: the user's reaction to the actual UI overrides a theoretically
+  denser or more fashionable design.
+- For broad implementation milestones, split work by non-overlapping ownership
+  such as domain/persistence, one feature view, adversarial tests, and simulator
+  validation. Give each agent explicit files or subsystem boundaries, required
+  behavior, and acceptance tests. Avoid concurrent edits to the same file.
+- All subagents share the working tree. Tell editing agents not to reset,
+  discard, stage, or commit other work. Before integration, inspect the actual
+  diff rather than trusting a prose summary.
+- A useful sequence is:
+  1. primary agent gets repository context through Trail and states the current
+     product constraints;
+  2. critique/research agents inspect independently without editing;
+  3. primary agent resolves conflicting recommendations and defines the target;
+  4. implementation agents receive disjoint scopes when parallelism is useful;
+  5. a separate reviewer proposes tests with a realistic chance of failure;
+  6. simulator/UX agents exercise the integrated app;
+  7. primary agent fixes findings, runs the authoritative tests/build, inspects
+     screenshots, and reports the final evidence.
+- Do not outsource final judgment. The primary agent remains responsible for
+  reading applicable instructions, preserving architectural consistency,
+  verifying generated project changes, running tests, and ensuring the result
+  matches the user's request.
+- If a subagent reports a concern without evidence, reproduce it before changing
+  code. If it finds a real failure, add the narrowest regression test that
+  captures the intended behavior, not incidental simulator geometry.
+- Do not spin a subagent into a separate user-visible session unless the user
+  explicitly asks for a separate session. Ordinary delegation stays inside the
+  current task.
+
+### Repository hygiene
+
+- This repository intentionally does not ignore private design/reference
+  material by name. Never use blanket `git add .` or `git add -A`. Stage explicit
+  source, test, asset, project, and instruction paths only.
+- Do not commit `Design/`, `docs/`, `screenshots/`, `UITests/Artifacts/`, local
+  Paprika exports, extracted recipe libraries, simulator output, derived build
+  products, or private screenshots unless the user explicitly reverses this
+  rule for a specific file. Do not add those directory names to `.gitignore` as
+  a workaround.
+- App icons that ship in `Sources/SaffronApp/Assets.xcassets` are product assets
+  and should be staged when changed, including light, dark, tinted variants and
+  `Contents.json`. Design explorations outside the asset catalog are not product
+  assets.
+- Preserve unrelated user changes. When giving staging commands, list individual
+  filenames and keep private reference artifacts out of the command.
