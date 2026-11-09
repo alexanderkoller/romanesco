@@ -13,12 +13,16 @@ struct ShoppingView: View {
     @State private var projection = ShoppingListProjection()
     @FocusState private var newItemFocused: Bool
     @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
+    @AppStorage(MeasurementPreferenceDefaults.cupDisplayKey) private var cupDisplay = CupDisplayConvention.convertToMetric
     private var projectionInput: ShoppingProjectionInput {
         ShoppingProjectionInput(
             items: model.shoppingItems,
             aisleOrder: model.aisleOrder,
             measurementSystem: measurementSystem,
-            decisions: model.measurementDecisions
+            decisions: model.measurementDecisions,
+            inferences: model.cupWeightInferences,
+            cupDisplay: cupDisplay,
+            symbols: SaffronLocalization.measurementUnitSymbols
         )
     }
     var body: some View {
@@ -43,7 +47,11 @@ struct ShoppingView: View {
             if !projection.purchased.isEmpty {
                 Section {
                     ForEach(projection.purchased) { individualRow($0) }
-                    Button("\(projection.purchased.count) gekaufte entfernen", role: .destructive) { confirmClear = true }
+                    Button(SaffronLocalization.format(
+                        "shopping.removePurchased",
+                        table: "Generated",
+                        projection.purchased.count
+                    ), role: .destructive) { confirmClear = true }
                 } header: {
                     Label("Gekauft", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(SaffronTheme.success).textCase(nil)
@@ -52,7 +60,11 @@ struct ShoppingView: View {
         }
         .saffronScrollableBackground()
         .overlay { if model.shoppingItems.isEmpty {
-            SaffronEmptyState(title: "Einkaufsliste ist leer", systemImage: "cart", message: "Füge einen Artikel hinzu oder übernimm Zutaten aus einem Rezept.") { EmptyView() }
+            SaffronEmptyState(
+                title: String(localized: "Einkaufsliste ist leer"),
+                systemImage: "cart",
+                message: String(localized: "Füge einen Artikel hinzu oder übernimm Zutaten aus einem Rezept.")
+            ) { EmptyView() }
                 .background(SaffronTheme.canvas)
         } }
         .navigationTitle("Einkauf")
@@ -95,21 +107,31 @@ struct ShoppingView: View {
                     items: input.items,
                     aisleOrder: input.aisleOrder,
                     system: input.measurementSystem,
-                    decisions: input.decisions
+                    decisions: input.decisions,
+                    inferences: input.inferences,
+                    cupDisplay: input.cupDisplay,
+                    symbols: input.symbols
                 )
             }.value
             guard !Task.isCancelled else { return }
             projection = updated
         }
+        .task(id: model.shoppingItems.map(\.displayText)) {
+            await model.inferCupWeights(inRawLines: model.shoppingItems.map(\.displayText))
+        }
         .confirmationDialog("Gekaufte Artikel entfernen?", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("\(projection.purchased.count) Artikel entfernen", role: .destructive) { clearPurchased() }
+            Button(SaffronLocalization.format(
+                "shopping.removeItems",
+                table: "Generated",
+                projection.purchased.count
+            ), role: .destructive) { clearPurchased() }
             Button("Abbrechen", role: .cancel) {}
         } message: { Text("Die gekauften Artikel werden aus der gemeinsamen Liste entfernt.") }
     }
     private func categoryHeader(_ aisle: Aisle) -> some View {
         HStack(spacing: 8) {
             Capsule().fill(SaffronTheme.category(aisle)).frame(width: 4, height: 14)
-            Text(aisle.displayName).foregroundStyle(SaffronTheme.primaryInk)
+            Text(aisle.localizedDisplayName).foregroundStyle(SaffronTheme.primaryInk)
         }
         .textCase(nil)
         .accessibilityElement(children: .combine)
@@ -127,7 +149,12 @@ struct ShoppingView: View {
                 }.contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(aggregate.displayText), \(sourceSummary(items)), nicht gekauft")
+            .accessibilityLabel(SaffronLocalization.format(
+                "shopping.aggregate.unpurchased",
+                table: "Generated",
+                aggregate.displayText,
+                sourceSummary(items)
+            ))
             .accessibilityHint("Doppeltippen, um alle enthaltenen Einträge als gekauft zu markieren")
             .accessibilityIdentifier(items.count == 1 ? "shopping.item.\(items[0].id.uuidString)" : "shopping.aggregate.\(aggregate.id)")
 
@@ -138,21 +165,29 @@ struct ShoppingView: View {
             Menu {
                 ForEach(model.aisleOrder, id: \.self) { aisle in
                     Button { Task { await model.move(items, to: aisle) } } label: {
-                        Label(aisle.displayName, systemImage: items.first?.aisle == aisle ? "checkmark" : "folder")
+                        Label(aisle.localizedDisplayName, systemImage: items.first?.aisle == aisle ? "checkmark" : "folder")
                     }
                 }
                 Divider()
                 if items.count == 1, let item = items.first {
                     Button("Artikel bearbeiten", systemImage: "pencil") { editing = item }
                 } else {
-                    Button("\(items.count) Beiträge anzeigen", systemImage: "list.bullet") {
+                    Button(SaffronLocalization.format(
+                        "shopping.showContributions",
+                        table: "Generated",
+                        items.count
+                    ), systemImage: "list.bullet") {
                         inspecting = ShoppingAggregateSelection(title: aggregate.displayText, items: items)
                     }
                 }
             } label: {
                 Image(systemName: "ellipsis.circle").font(.body).foregroundStyle(.secondary)
             }
-            .accessibilityLabel("Optionen für \(aggregate.displayText)")
+            .accessibilityLabel(SaffronLocalization.format(
+                "shopping.aggregate.options",
+                table: "Generated",
+                aggregate.displayText
+            ))
         }
         .listRowInsets(EdgeInsets(top: 3, leading: 16, bottom: 3, trailing: 12))
         .listRowBackground(SaffronTheme.surface)
@@ -183,7 +218,11 @@ struct ShoppingView: View {
                 }.contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(item.purchased ? "\(item.displayText), gekauft" : "\(item.displayText), nicht gekauft")
+            .accessibilityLabel(SaffronLocalization.format(
+                item.purchased ? "shopping.item.purchased" : "shopping.item.unpurchased",
+                table: "Generated",
+                item.displayText
+            ))
             .accessibilityHint("Doppeltippen, um den Einkaufsstatus zu ändern")
             .accessibilityIdentifier("shopping.item.\(item.id.uuidString)")
 
@@ -193,7 +232,7 @@ struct ShoppingView: View {
                         var value = item; value.aisle = aisle
                         Task { await model.save(value) }
                     } label: {
-                        Label(aisle.displayName, systemImage: item.aisle == aisle ? "checkmark" : "folder")
+                        Label(aisle.localizedDisplayName, systemImage: item.aisle == aisle ? "checkmark" : "folder")
                     }
                 }
                 Divider()
@@ -201,7 +240,11 @@ struct ShoppingView: View {
             } label: {
                 Image(systemName: "ellipsis.circle").font(.body).foregroundStyle(.secondary)
             }
-            .accessibilityLabel("Einkaufskategorie für \(item.displayText)")
+            .accessibilityLabel(SaffronLocalization.format(
+                "shopping.item.category",
+                table: "Generated",
+                item.displayText
+            ))
             .accessibilityIdentifier("shopping.category.\(item.id.uuidString)")
         }
         .listRowInsets(EdgeInsets(top: 3, leading: 16, bottom: 3, trailing: 12))
@@ -213,9 +256,13 @@ struct ShoppingView: View {
     }
     private func sourceSummary(_ items: [ShoppingItem]) -> String {
         let recipes = Set(items.compactMap(\.recipeNameSnapshot))
-        if items.count == 1 { return recipes.first ?? "Manueller Eintrag" }
-        if recipes.count == items.count { return "\(recipes.count) Rezepte" }
-        return "\(items.count) Einträge"
+        if items.count == 1 {
+            return recipes.first ?? SaffronLocalization.text("shopping.source.manual", table: "Generated")
+        }
+        if recipes.count == items.count {
+            return SaffronLocalization.format("shopping.source.recipeCount", table: "Generated", recipes.count)
+        }
+        return SaffronLocalization.format("shopping.source.entryCount", table: "Generated", items.count)
     }
     private func clearPurchased() {
         Task {
@@ -244,6 +291,9 @@ private struct ShoppingProjectionInput: Hashable, Sendable {
     let aisleOrder: [Aisle]
     let measurementSystem: MeasurementSystem
     let decisions: [String: CupWeightDecision]
+    let inferences: [String: IngredientCupWeightInference]
+    let cupDisplay: CupDisplayConvention
+    let symbols: IngredientMeasurementUnitSymbols
 }
 
 private struct ShoppingAggregateSelection: Identifiable {
@@ -265,9 +315,13 @@ private struct ShoppingAggregateDetailView: View {
                     ForEach(selection.items) { item in
                         Button { editing = item } label: {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(IngredientMeasurementFormatter.formatLine(item.displayText, multiplier: item.multiplier))
+                                Text(IngredientMeasurementFormatter.formatLine(
+                                    item.displayText,
+                                    multiplier: item.multiplier,
+                symbols: SaffronLocalization.measurementUnitSymbols
+                                ))
                                     .foregroundStyle(SaffronTheme.primaryInk)
-                                Text(item.recipeNameSnapshot ?? "Manueller Eintrag")
+                                Text(item.recipeNameSnapshot ?? String(localized: "Manueller Eintrag"))
                                     .font(.caption).foregroundStyle(SaffronTheme.secondaryInk)
                             }
                         }
@@ -308,14 +362,19 @@ private struct ShoppingAisleOrderView: View {
                     ForEach(order, id: \.self) { aisle in
                         HStack(spacing: 10) {
                             Capsule().fill(SaffronTheme.category(aisle)).frame(width: 4, height: 20)
-                            Text(aisle.displayName)
+                            Text(aisle.localizedDisplayName)
                             Spacer()
                             Text("\(activeCount(for: aisle))")
                                 .foregroundStyle(SaffronTheme.secondaryInk)
                                 .monospacedDigit()
                         }
                         .accessibilityElement(children: .combine)
-                        .accessibilityLabel("\(aisle.displayName), \(activeCount(for: aisle)) offene Artikel")
+                        .accessibilityLabel(SaffronLocalization.format(
+                            "shopping.aisleOpenCount",
+                            table: "Generated",
+                            aisle.localizedDisplayName,
+                            activeCount(for: aisle)
+                        ))
                         .accessibilityAction(named: "Nach oben") { move(aisle, offset: -1) }
                         .accessibilityAction(named: "Nach unten") { move(aisle, offset: 1) }
                     }
@@ -378,7 +437,7 @@ struct ShoppingItemEditor: View {
     }
     var body: some View {
         NavigationStack {
-            Form { TextField("Artikel", text: $item.displayText).accessibilityIdentifier("shoppingEditor.name"); Picker("Einkaufskategorie", selection: $item.aisle) { ForEach(model.aisleOrder, id: \.self) { Text($0.displayName).tag($0) } }; Toggle("Gekauft", isOn: $item.purchased); if let source = item.recipeNameSnapshot { LabeledContent("Rezept", value: source) } }
+            Form { TextField("Artikel", text: $item.displayText).accessibilityIdentifier("shoppingEditor.name"); Picker("Einkaufskategorie", selection: $item.aisle) { ForEach(model.aisleOrder, id: \.self) { Text($0.localizedDisplayName).tag($0) } }; Toggle("Gekauft", isOn: $item.purchased); if let source = item.recipeNameSnapshot { LabeledContent("Rezept", value: source) } }
                 .saffronScrollableBackground()
                 .navigationTitle("Artikel bearbeiten")
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("Sichern") { save() } } }
@@ -401,6 +460,7 @@ struct IngredientSelectionView: View {
     @Binding var multiplier: Double
     @Binding var convertToDefault: Bool
     @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
+    @AppStorage(MeasurementPreferenceDefaults.cupDisplayKey) private var cupDisplay = CupDisplayConvention.convertToMetric
     @State private var batchID = UUID()
     @State private var submitting = false
     init(recipe: Recipe, multiplier: Binding<Double>, convertToDefault: Binding<Bool>) {
@@ -413,7 +473,13 @@ struct IngredientSelectionView: View {
         NavigationStack {
             List {
                 Section {
-                    Stepper("Menge: \(ScaledRecipeText.multiplier(multiplier))", value: $multiplier, in: 0.25...20, step: 0.25)
+                    Stepper(value: $multiplier, in: 0.25...20, step: 0.25) {
+                        Text(SaffronLocalization.format(
+                            "shopping.quantity",
+                            table: "Generated",
+                            ScaledRecipeText.multiplier(multiplier)
+                        ))
+                    }
                     HStack { Button("Alle") { setAll(true) }; Spacer(); Button("Keine") { setAll(false) } }
                 } header: {
                     HStack {
@@ -441,6 +507,9 @@ struct IngredientSelectionView: View {
             .navigationTitle("Zutaten auswählen")
             .safeAreaInset(edge: .bottom) { Button { submit() } label: { Text("\(selections.filter { $0.selected && !$0.line.isHeading }.count) Zutaten hinzufügen").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).tint(SaffronTheme.accent).disabled(submitting || !selections.contains { $0.selected && !$0.line.isHeading }).padding().background(.ultraThinMaterial).accessibilityIdentifier("ingredients.addSelected") }
             .toolbar { Button("Abbrechen") { dismiss() } }
+            .task(id: recipe.rawIngredients) {
+                await model.inferCupWeights(inIngredientLines: recipe.ingredientLines)
+            }
         }
     }
     private func setAll(_ value: Bool) { for index in selections.indices where !selections[index].line.isHeading { selections[index].selected = value } }
@@ -449,7 +518,10 @@ struct IngredientSelectionView: View {
             line.rawText,
             multiplier: Decimal(multiplier),
             system: convertToDefault ? measurementSystem : nil,
-            decisions: model.measurementDecisions
+            decisions: model.measurementDecisions,
+            inferences: model.cupWeightInferences,
+            cupDisplay: cupDisplay,
+            symbols: SaffronLocalization.measurementUnitSymbols
         )
     }
     private func submit() { submitting = true; Task { if await model.addIngredients(recipe, selections: selections, multiplier: Decimal(multiplier), batchID: batchID) { dismiss() } else { submitting = false } } }

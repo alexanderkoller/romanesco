@@ -111,6 +111,23 @@ and do not quietly replace them with generic recipe-app conventions.
 
 - Light mode is the primary review target. Dark mode must still remain legible
   and deliberate. Follow the Saffron & Ink contract above.
+- Saffron-owned UI copy ships in German and English. Whenever app chrome,
+  generated status text, alerts, accessibility copy, or other user-facing UI
+  wording changes, update and review both languages together. Never translate
+  recipe text, imported content, household or category names, shopping-item
+  text, photo captions, or other user-authored data.
+- Keep Swift localization extraction enabled. For localization changes, build
+  the app before running `LocalizationCatalogTests`, because the Xcode build
+  may discover and add new catalog keys. No extracted key may remain empty or
+  unreviewed in either German or English.
+- Let iOS choose the app UI language; do not add an in-app language selector.
+  Localize spoon notation with that language (`TL`/`EL` in German and
+  `tsp`/`tbsp` in English); do not expose it as a separate preference. On first
+  startup, initialize cup display (keep cups versus convert liquids to ml and
+  dry ingredients to ingredient-specific grams) from the system locale, then
+  persist it as a configurable device-local Setting. Later locale changes must
+  not overwrite a valid saved choice. Keep cup display independent of the
+  separate metric/US measurement-system preference.
 - Favor calm, native, information-dense screens, but do not make them cramped.
   "Compact" means removing surplus padding, not shrinking every element. For
   example, recipe-library rows deliberately retain the original 72-point image,

@@ -109,6 +109,148 @@ final class MeasurementTests: XCTestCase {
         XCTAssertEqual(IngredientCupWeightTable.profile(for: "fine almond flour")?.profileID, "almond-flour")
     }
 
+    func testProvisionalInferenceConvertsAnUnknownCupAndRequiresReview() throws {
+        let identity = "plain non fat greek yogurt"
+        let result = IngredientMeasurementFormatter.display(
+            "⅓ Cup plain, non-fat Greek yogurt",
+            system: .metric,
+            inferences: [identity: IngredientCupWeightInference(
+                ingredientIdentity: identity,
+                gramsPerCup: 227,
+                explanation: "A dense cultured dairy product."
+            )]
+        )
+
+        XCTAssertEqual(result.text, "76 g plain, non-fat Greek yogurt")
+        let review = try XCTUnwrap(result.review)
+        XCTAssertEqual(review.profileID, "apple-intelligence")
+        XCTAssertEqual(review.gramsPerCup, 227)
+        XCTAssertEqual(review.ingredientIdentity, identity)
+    }
+
+    func testProvisionalInferenceDistinguishesUnknownLiquidFromWeightBasedIngredient() throws {
+        let identity = "sweet chili sauce"
+        let inference = IngredientCupWeightInference.volume(
+            ingredientIdentity: identity,
+            explanation: "A pourable sauce is measured by volume."
+        )
+        let result = IngredientMeasurementFormatter.display(
+            "¼ Cup sweet chili sauce",
+            system: .metric,
+            inferences: [identity: inference]
+        )
+
+        XCTAssertEqual(result.text, "60 ml sweet chili sauce")
+        let review = try XCTUnwrap(result.review)
+        XCTAssertEqual(review.conversionKind, .volume)
+        XCTAssertEqual(review.gramsPerCup, 240)
+
+        let confirmed = CupWeightDecision(
+            ingredientIdentity: identity,
+            kind: .confirmed,
+            conversionKind: .volume,
+            millilitersPerCup: 240,
+            profileID: "apple-intelligence"
+        )
+        let confirmedResult = IngredientMeasurementFormatter.display(
+            "¼ Cup sweet chili sauce",
+            system: .metric,
+            decisions: [identity: confirmed]
+        )
+        XCTAssertEqual(confirmedResult.text, "60 ml sweet chili sauce")
+        XCTAssertNil(confirmedResult.review)
+
+        let customVolume = CupWeightDecision(
+            ingredientIdentity: identity,
+            kind: .corrected,
+            conversionKind: .volume,
+            millilitersPerCup: 250,
+            profileID: "manual"
+        )
+        XCTAssertEqual(
+            IngredientMeasurementFormatter.display(
+                "¼ Cup sweet chili sauce",
+                system: .metric,
+                decisions: [identity: customVolume]
+            ).text,
+            "63 ml sweet chili sauce"
+        )
+    }
+
+    func testDefaultInferenceNeverLeavesAnUnknownCupUnconverted() throws {
+        let yogurtIdentity = "plain non fat greek yogurt"
+        let yogurtFallback = IngredientCupDefaultInference.inference(
+            ingredientIdentity: yogurtIdentity,
+            ingredientText: "plain, non-fat Greek yogurt"
+        )
+        let yogurt = IngredientMeasurementFormatter.display(
+            "⅓ cup plain, non-fat Greek yogurt",
+            system: .metric,
+            inferences: [yogurtIdentity: yogurtFallback]
+        )
+        XCTAssertEqual(yogurt.text, "80 g plain, non-fat Greek yogurt")
+        XCTAssertEqual(yogurt.review?.profileID, "default-fallback")
+        XCTAssertEqual(yogurt.review?.conversionKind, .weight)
+
+        let sauceIdentity = "unknown pepper sauce"
+        let sauceFallback = IngredientCupDefaultInference.inference(
+            ingredientIdentity: sauceIdentity,
+            ingredientText: "unknown pepper sauce"
+        )
+        let sauce = IngredientMeasurementFormatter.display(
+            "¼ cup unknown pepper sauce",
+            system: .metric,
+            inferences: [sauceIdentity: sauceFallback]
+        )
+        XCTAssertEqual(sauce.text, "60 ml unknown pepper sauce")
+        XCTAssertEqual(sauce.review?.profileID, "default-fallback")
+        XCTAssertEqual(sauce.review?.conversionKind, .volume)
+    }
+
+    func testInferredLiquidCupAggregatesWithMetricVolume() {
+        let identity = "sweet chili sauce"
+        let cup = IngredientMeasurementContribution(id: UUID(), rawText: "¼ cup sweet chili sauce")
+        let metric = IngredientMeasurementContribution(id: UUID(), rawText: "40 ml sweet chili sauce")
+        let result = IngredientMeasurementAggregator.aggregate(
+            [cup, metric],
+            system: .metric,
+            inferences: [identity: .volume(
+                ingredientIdentity: identity,
+                explanation: "A pourable sauce is measured by volume."
+            )]
+        )
+
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0].displayText, "100 ml sweet chili sauce")
+        XCTAssertEqual(result[0].reviews.first?.conversionKind, .volume)
+    }
+
+    func testKnownCupDefinitionTakesPrecedenceOverProvisionalInference() {
+        let inference = IngredientCupWeightInference(
+            ingredientIdentity: "flour",
+            gramsPerCup: 999,
+            explanation: "Must not be used."
+        )
+        let result = IngredientMeasurementFormatter.display(
+            "1 cup flour",
+            system: .metric,
+            inferences: ["flour": inference]
+        )
+
+        XCTAssertEqual(result.text, "120 g flour")
+        XCTAssertNil(result.review)
+    }
+
+    func testConvertedMetricPresentationRoundsWhileKeepingExactInternalQuantity() throws {
+        let pounds = try parsed("1 lb raw shrimp")
+        let exact = try XCTUnwrap(pounds.converted(to: .metric).quantity.exactValue)
+        XCTAssertEqual(NSDecimalNumber(decimal: exact).doubleValue, 453.59237, accuracy: 0.000_001)
+        XCTAssertEqual(convert("1 lb raw shrimp", to: .metric), "454 g raw shrimp")
+        XCTAssertEqual(convert("¾ cup panko bread crumbs", to: .metric), "38 g panko bread crumbs")
+        XCTAssertEqual(IngredientMeasurementFormatter.formatLine("1.5 l milk", system: .metric), "1500 ml milk")
+        XCTAssertEqual(IngredientMeasurementFormatter.formatLine("37.5 g panko"), "37.5 g panko")
+    }
+
     func testKnownLiquidCupsUseVolumeButPowdersAndUnknownsRemainCups() {
         XCTAssertEqual(convert("1 cup water", to: .metric), "240 ml water")
         XCTAssertEqual(convert("1 cup Milch", to: .metric), "240 ml Milch")
@@ -138,13 +280,149 @@ final class MeasurementTests: XCTestCase {
         XCTAssertEqual(IngredientMeasurementFormatter.formatLine("2 Eier", multiplier: Decimal(string: "0.5")!), "1 Eier")
     }
 
+    func testSpoonSymbolsArePresentationOnly() {
+        let german = IngredientMeasurementUnitSymbols.localized(for: Locale(identifier: "de_DE"))
+
+        XCTAssertEqual(
+            IngredientMeasurementFormatter.formatLine("2–3 tbsp Öl", multiplier: 2, symbols: german),
+            "4–6 EL Öl"
+        )
+        XCTAssertEqual(
+            IngredientMeasurementFormatter.formatLine("1 tsp Salz", symbols: german),
+            "1 TL Salz"
+        )
+        XCTAssertEqual(
+            IngredientMeasurementFormatter.formatLine("1 EL Öl"),
+            "1 tbsp Öl",
+            "The canonical formatter remains stable for non-UI callers"
+        )
+    }
+
+    func testSpoonSymbolsFollowLanguageRatherThanRegionOrMeasurementSystem() {
+        XCTAssertEqual(
+            IngredientMeasurementUnitSymbols.localized(for: Locale(identifier: "en_DE")).tablespoon,
+            "tbsp"
+        )
+        XCTAssertEqual(
+            IngredientMeasurementUnitSymbols.localized(for: Locale(identifier: "en_GB")).tablespoon,
+            "tbsp"
+        )
+        XCTAssertEqual(
+            IngredientMeasurementUnitSymbols.localized(for: Locale(identifier: "en_US")).teaspoon,
+            "tsp"
+        )
+        XCTAssertEqual(
+            IngredientMeasurementUnitSymbols.localized(for: Locale(identifier: "de_US")).tablespoon,
+            "EL",
+            "The UI language determines spoon notation independently of the region"
+        )
+    }
+
+    func testSystemDefaultCupConventionFollowsMeasurementSystem() {
+        XCTAssertEqual(CupDisplayConvention.systemDefault(for: Locale(identifier: "de_DE")), .convertToMetric)
+        XCTAssertEqual(CupDisplayConvention.systemDefault(for: Locale(identifier: "en_US")), .keepCups)
+        XCTAssertEqual(CupDisplayConvention.systemDefault(for: Locale(identifier: "en_GB")), .convertToMetric)
+    }
+
+    func testMeasurementPreferenceInitializationPersistsOverridesAndRepairsInvalidValues() throws {
+        let suiteName = "SaffronMeasurementPreferences-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        MeasurementPreferenceDefaults.initializeMissingOrInvalidValues(
+            in: defaults,
+            locale: Locale(identifier: "de_DE")
+        )
+        XCTAssertEqual(defaults.string(forKey: MeasurementPreferenceDefaults.cupDisplayKey), CupDisplayConvention.convertToMetric.rawValue)
+
+        defaults.set(CupDisplayConvention.keepCups.rawValue, forKey: MeasurementPreferenceDefaults.cupDisplayKey)
+        MeasurementPreferenceDefaults.initializeMissingOrInvalidValues(
+            in: defaults,
+            locale: Locale(identifier: "de_DE")
+        )
+        XCTAssertEqual(defaults.string(forKey: MeasurementPreferenceDefaults.cupDisplayKey), CupDisplayConvention.keepCups.rawValue)
+
+        defaults.set("invalid", forKey: MeasurementPreferenceDefaults.cupDisplayKey)
+        MeasurementPreferenceDefaults.initializeMissingOrInvalidValues(
+            in: defaults,
+            locale: Locale(identifier: "en_US")
+        )
+        XCTAssertEqual(defaults.string(forKey: MeasurementPreferenceDefaults.cupDisplayKey), CupDisplayConvention.keepCups.rawValue)
+    }
+
+    func testCupDisplayConventionControlsCupConversionAndReview() {
+        let keptDry = IngredientMeasurementFormatter.display(
+            "1 cup Mehl",
+            system: .metric,
+            cupDisplay: .keepCups
+        )
+        XCTAssertEqual(keptDry.text, "1 cup Mehl")
+        XCTAssertNil(keptDry.review)
+
+        XCTAssertEqual(
+            IngredientMeasurementFormatter.display(
+                "1 cup Mehl",
+                system: .metric,
+                cupDisplay: .convertToMetric
+            ).text,
+            "120 g Mehl"
+        )
+        XCTAssertEqual(
+            IngredientMeasurementFormatter.formatLine(
+                "1 cup Milch",
+                system: .metric,
+                cupDisplay: .keepCups
+            ),
+            "1 cup Milch"
+        )
+        XCTAssertEqual(
+            IngredientMeasurementFormatter.formatLine(
+                "1 cup Milch",
+                system: .metric,
+                cupDisplay: .convertToMetric
+            ),
+            "240 ml Milch"
+        )
+        XCTAssertEqual(
+            IngredientMeasurementFormatter.formatLine(
+                "1 cup unbekannt",
+                system: .metric,
+                cupDisplay: .convertToMetric
+            ),
+            "1 cup unbekannt"
+        )
+    }
+
+    func testKeepingCupsAggregatesCupsWithoutMergingMetricMass() {
+        let contributions = [
+            IngredientMeasurementContribution(id: UUID(), rawText: "1 cup Mehl"),
+            IngredientMeasurementContribution(id: UUID(), rawText: "1/2 cup Mehl"),
+            IngredientMeasurementContribution(id: UUID(), rawText: "60 g Mehl")
+        ]
+
+        let kept = IngredientMeasurementAggregator.aggregate(
+            contributions,
+            system: .metric,
+            cupDisplay: .keepCups
+        )
+        XCTAssertEqual(Set(kept.map(\.displayText)), ["1 ½ cup Mehl", "60 g Mehl"])
+
+        let converted = IngredientMeasurementAggregator.aggregate(
+            contributions,
+            system: .metric,
+            cupDisplay: .convertToMetric
+        )
+        XCTAssertEqual(converted.map(\.displayText), ["240 g Mehl"])
+        XCTAssertEqual(converted[0].contributions.count, 3)
+    }
+
     func testAggregationCombinesConvertibleContributionsAndPreservesProvenance() throws {
         let recipeA = UUID(), recipeB = UUID()
         let first = IngredientMeasurementContribution(id: UUID(), sourceID: recipeA, rawText: "1 l Milch")
         let second = IngredientMeasurementContribution(id: UUID(), sourceID: recipeB, rawText: "500 ml milch")
         let result = IngredientMeasurementAggregator.aggregate([first, second], system: .metric)
         XCTAssertEqual(result.count, 1)
-        XCTAssertEqual(result[0].displayText, "1.5 l Milch")
+        XCTAssertEqual(result[0].displayText, "1500 ml Milch")
         XCTAssertEqual(Set(result[0].contributions.map(\.id)), [first.id, second.id])
         XCTAssertEqual(Set(result[0].contributions.compactMap(\.sourceID)), [recipeA, recipeB])
     }
@@ -248,6 +526,48 @@ final class MeasurementTests: XCTestCase {
         XCTAssertEqual(convert("1 cup ganze Walnüsse", to: .metric), "128 g ganze Walnüsse")
     }
 
+    func testReferenceCatalogResolvesStableWeightAndVolumeProfiles() throws {
+        let flour = try XCTUnwrap(IngredientCupReferenceCatalog.profile(id: "wheat-flour"))
+        XCTAssertEqual(flour.conversionKind, .weight)
+        XCTAssertEqual(flour.amountPerCup, 120)
+        XCTAssertTrue(flour.aliases.contains("mehl"))
+
+        let milk = try XCTUnwrap(IngredientCupReferenceCatalog.profile(id: "milk"))
+        XCTAssertEqual(milk.conversionKind, .volume)
+        XCTAssertEqual(milk.amountPerCup, 240)
+        XCTAssertTrue(milk.aliases.contains("milch"))
+
+        XCTAssertNil(IngredientCupReferenceCatalog.profile(id: "invented-profile"))
+        XCTAssertEqual(
+            Set(IngredientCupReferenceCatalog.profiles.map(\.profileID)).count,
+            IngredientCupReferenceCatalog.profiles.count,
+            "Stable reference profile IDs must be unique across weight and volume profiles"
+        )
+    }
+
+    func testAppleIntelligenceReferenceProvenancePropagatesIntoReview() throws {
+        let identity = IngredientMeasurementParser.normalizeIngredientIdentity("plain non-fat Greek yoghurt")
+        let inference = IngredientCupWeightInference(
+            ingredientIdentity: identity,
+            gramsPerCup: 227,
+            profileID: "sour-cream",
+            explanation: "Greek yoghurt is closest to sour cream.",
+            source: .appleIntelligence
+        )
+
+        let display = IngredientMeasurementFormatter.display(
+            "1 cup plain non-fat Greek yoghurt",
+            system: .metric,
+            inferences: [identity: inference]
+        )
+        let review = try XCTUnwrap(display.review)
+
+        XCTAssertEqual(review.profileID, "sour-cream")
+        XCTAssertEqual(review.gramsPerCup, 227)
+        XCTAssertEqual(review.conversionKind, .weight)
+        XCTAssertEqual(review.source, .appleIntelligence)
+    }
+
     func testShoppingProjectionPreservesAisleOrderAggregationProvenanceAndPurchasedOrder() throws {
         let householdID = UUID()
         let listID = UUID()
@@ -282,7 +602,7 @@ final class MeasurementTests: XCTestCase {
         XCTAssertEqual(projection.sections.map(\.aisle), [.produce, .dairy])
         let dairy = try XCTUnwrap(projection.sections.first { $0.aisle == .dairy })
         XCTAssertEqual(dairy.rows.count, 1)
-        XCTAssertEqual(dairy.rows[0].aggregate.displayText, "1.5 l Milch")
+        XCTAssertEqual(dairy.rows[0].aggregate.displayText, "1500 ml Milch")
         XCTAssertEqual(dairy.rows[0].items.map(\.id), [first.id, second.id])
         XCTAssertEqual(dairy.rows[0].aggregate.contributions.map(\.sourceID), [recipeA, recipeB])
         XCTAssertEqual(projection.purchased.map(\.id), [purchasedA.id, purchasedB.id])

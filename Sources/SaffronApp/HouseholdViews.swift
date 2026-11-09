@@ -37,7 +37,7 @@ struct HouseholdSettingsView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(model.household?.name ?? "Meine Sammlung").font(.title2.bold())
+                    Text(model.household?.name ?? String(localized: "Meine Sammlung")).font(.title2.bold())
                     Label("Auf diesem iPhone sicher gespeichert", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(SaffronTheme.success)
                 }.padding(.vertical, 4)
@@ -49,17 +49,12 @@ struct HouseholdSettingsView: View {
                     Label("Geräte & Synchronisierung", systemImage: "arrow.triangle.2.circlepath")
                 }
                 .accessibilityIdentifier("household.sync")
+                NavigationLink(destination: HouseholdPreferencesView()) {
+                    Label("Darstellung & Verhalten", systemImage: "slider.horizontal.3")
+                }
+                .accessibilityIdentifier("household.settings")
             } header: {
                 Text("Gemeinsame Sammlung")
-            }
-            Section("Übersicht") {
-                LabeledContent("Rezepte", value: "\(model.recipes.count)")
-                LabeledContent("Einkaufsartikel", value: "\(model.shoppingItems.count)")
-                LabeledContent("Geplante Mahlzeiten", value: "\(model.meals.count)")
-            }
-            Section("App") {
-                NavigationLink("Darstellung & Verhalten", destination: HouseholdPreferencesView())
-                    .accessibilityIdentifier("household.settings")
             }
             Section {
                 Button { showPaprikaImporter = true } label: {
@@ -87,6 +82,12 @@ struct HouseholdSettingsView: View {
                 Text("Daten")
             } footer: {
                 Text("Der Paprika-Import ist für die einmalige Übernahme gedacht. Saffron-Sicherungen enthalten die vollständige Sammlung einschließlich Planung und Einkaufsliste.")
+            }
+            Section("Auf diesem Gerät") {
+                NavigationLink(destination: AppleIntelligenceDiagnosticsView()) {
+                    Label("Apple Intelligence-Diagnose", systemImage: "sparkles")
+                }
+                .accessibilityIdentifier("settings.appleIntelligenceDiagnostics")
             }
             Section("Erweitert") {
                 LabeledContent("Kategorien", value: "\(model.categories.count)")
@@ -126,7 +127,7 @@ struct HouseholdSettingsView: View {
                 pendingImport = nil
                 Task {
                     if await model.restorePortableData(data) {
-                        statusMessage = "Die Sicherung wurde importiert."
+                        statusMessage = String(localized: "Die Sicherung wurde importiert.")
                     }
                 }
             }
@@ -141,7 +142,7 @@ struct HouseholdSettingsView: View {
 
     private var exportFilename: String {
         let base = (model.household?.name ?? "Saffron").replacingOccurrences(of: "/", with: "-")
-        return "\(base)-Sicherung"
+        return "\(base)-\(SaffronLocalization.text("backup.filenameSuffix", table: "Generated"))"
     }
 
     private func prepareImport(from url: URL) async {
@@ -161,7 +162,13 @@ struct HouseholdSettingsView: View {
         do {
             let data = try await Task.detached { try Data(contentsOf: url) }.value
             if let result = await model.importFile(data) {
-                statusMessage = "\(result.created) importiert, \(result.updated) aktualisiert, \(result.skipped) übersprungen."
+                statusMessage = SaffronLocalization.format(
+                    "household.import.summary",
+                    table: "Generated",
+                    result.created,
+                    result.updated,
+                    result.skipped
+                )
             }
         } catch { model.report(error) }
     }
@@ -185,7 +192,7 @@ private struct HouseholdMembersView: View {
                         Label("Einladung teilen", systemImage: "square.and.arrow.up")
                     }.accessibilityIdentifier("household.shareInvitation")
                 } else if status.state != .participant {
-                    Button("Partnerin einladen") {
+                    Button("Familie einladen") {
                         Task {
                             invitationURL = await model.createHouseholdShare()
                             status = await model.householdShareStatus()
@@ -203,9 +210,9 @@ private struct HouseholdMembersView: View {
 
     private var statusText: String {
         switch status.state {
-        case .localOnly: "Noch nicht über iCloud geteilt."
-        case .ownerShared: "Diese Sammlung wird über iCloud geteilt."
-        case .participant: "Du verwendest eine über iCloud geteilte Sammlung."
+        case .localOnly: String(localized: "Noch nicht über iCloud geteilt.")
+        case .ownerShared: String(localized: "Diese Sammlung wird über iCloud geteilt.")
+        case .participant: String(localized: "Du verwendest eine über iCloud geteilte Sammlung.")
         }
     }
 }
@@ -214,26 +221,43 @@ private struct HouseholdPreferencesView: View {
     @AppStorage("appearance") private var appearance = "light"
     @AppStorage("cooking.keepAwake") private var keepAwake = true
     @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
+    @AppStorage(MeasurementPreferenceDefaults.cupDisplayKey) private var cupDisplay = CupDisplayConvention.convertToMetric
     var body: some View {
         Form {
-            Section("Maße") {
-                Picker("Standardmaßsystem", selection: $measurementSystem) {
-                    Text("Metrisch").tag(MeasurementSystem.metric)
-                    Text("US-amerikanisch").tag(MeasurementSystem.american)
+            Section {
+                Picker(SaffronLocalization.text("settings.measurementSystem.title", table: "Generated"), selection: $measurementSystem) {
+                    Text(SaffronLocalization.text("settings.measurementSystem.metric", table: "Generated"))
+                        .tag(MeasurementSystem.metric)
+                    Text(SaffronLocalization.text("settings.measurementSystem.american", table: "Generated"))
+                        .tag(MeasurementSystem.american)
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
                 .accessibilityIdentifier("settings.measurementSystem")
-                Text(measurementHelp)
-                    .font(.footnote)
-                    .foregroundStyle(SaffronTheme.secondaryInk)
+                Picker(SaffronLocalization.text("settings.cupDisplay.title", table: "Generated"), selection: $cupDisplay) {
+                    Text(SaffronLocalization.text("settings.cupDisplay.keep", table: "Generated"))
+                        .tag(CupDisplayConvention.keepCups)
+                    Text(SaffronLocalization.text("settings.cupDisplay.convert", table: "Generated"))
+                        .tag(CupDisplayConvention.convertToMetric)
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("settings.cupDisplay")
+            } header: {
+                Text("Maße")
+            } footer: {
+                Text(SaffronLocalization.text("settings.measurements.help", table: "Generated"))
+            }
+            Section {
                 NavigationLink("Geprüfte Cup-Umrechnungen") {
                     CupWeightDecisionListView()
                 }
+                .accessibilityIdentifier("settings.reviewedConversions")
             }
-            Picker("Darstellung", selection: $appearance) {
-                Text("Hell (Standard)").tag("light"); Text("System").tag("system"); Text("Dunkel").tag("dark")
+            Section {
+                Picker("Darstellung", selection: $appearance) {
+                    Text("Hell (Standard)").tag("light"); Text("System").tag("system"); Text("Dunkel").tag("dark")
+                }
+                Toggle("Bildschirm beim Kochen eingeschaltet lassen", isOn: $keepAwake)
             }
-            Toggle("Bildschirm beim Kochen eingeschaltet lassen", isOn: $keepAwake)
             Section("Über") {
                 HStack(spacing: 12) {
                     SaffronBrandMark(size: 42)
@@ -243,16 +267,7 @@ private struct HouseholdPreferencesView: View {
             }
         }
         .saffronScrollableBackground()
-        .navigationTitle("Einstellungen")
-    }
-
-    private var measurementHelp: String {
-        switch measurementSystem {
-        case .metric:
-            "Trockene Zutaten werden mithilfe einer zutatenabhängigen Tabelle von Cups in Gramm umgerechnet. Unbekannte Zutaten bleiben unverändert."
-        case .american:
-            "Saffron verwendet 1 Cup = 240 ml, 1 EL = 15 ml, 1 TL = 5 ml und bekannte Zutatengewichte für Cups."
-        }
+        .navigationTitle("Darstellung & Verhalten")
     }
 }
 
@@ -263,11 +278,11 @@ private struct SyncStatusView: View {
     var body: some View {
         List {
             LabeledContent("Lokale Änderungen", value: "\(pending)")
-            Label(status.state == .localOnly ? "Nur auf diesem iPhone" : "Mit iCloud verbunden",
+            Label(status.state == .localOnly ? String(localized: "Nur auf diesem iPhone") : String(localized: "Mit iCloud verbunden"),
                   systemImage: status.state == .localOnly ? "iphone" : "icloud.fill")
             Text(status.state == .localOnly
-                 ? "Die Sammlung ist noch nicht geteilt. Erstelle unter Personen eine Einladung, um die Synchronisierung einzurichten."
-                 : "Rezepte, Einkaufsliste, Planung und Fotos werden über die gemeinsame iCloud-Sammlung synchronisiert.")
+                 ? String(localized: "Die Sammlung ist noch nicht geteilt. Erstelle unter Personen eine Einladung, um die Synchronisierung einzurichten.")
+                 : String(localized: "Rezepte, Einkaufsliste, Planung und Fotos werden über die gemeinsame iCloud-Sammlung synchronisiert."))
                 .font(.footnote).foregroundStyle(.secondary)
             Button("Jetzt synchronisieren") { Task { await refresh() } }
                 .accessibilityIdentifier("sync.refresh")
@@ -349,7 +364,11 @@ private struct DeletedRecipesView: View {
                     Task { await model.restore(recipe); await load() }
                 }
                 .buttonStyle(.bordered)
-                .accessibilityLabel("\(recipe.name) wiederherstellen")
+                .accessibilityLabel(SaffronLocalization.format(
+                    "household.recipe.restore",
+                    table: "Generated",
+                    recipe.name
+                ))
             }
         }
         .overlay {
@@ -427,10 +446,10 @@ private struct RecipeRevisionHistoryView: View {
 
     private func sourceLabel(_ source: String) -> String {
         switch source {
-        case "local": return "Auf diesem Gerät gespeichert"
-        case "local-delete": return "Auf diesem Gerät gelöscht"
-        case "local-restore": return "Auf diesem Gerät wiederhergestellt"
-        case "remote": return "Von iCloud übernommen"
+        case "local": return SaffronLocalization.text("history.source.local", table: "Generated")
+        case "local-delete": return SaffronLocalization.text("history.source.localDelete", table: "Generated")
+        case "local-restore": return SaffronLocalization.text("history.source.localRestore", table: "Generated")
+        case "remote": return SaffronLocalization.text("history.source.remote", table: "Generated")
         default: return source
         }
     }

@@ -7,6 +7,28 @@ public enum MeasurementSystem: String, Codable, CaseIterable, Sendable {
     case american
 }
 
+public enum CupDisplayConvention: String, Codable, CaseIterable, Sendable {
+    case keepCups
+    case convertToMetric
+
+    public static func systemDefault(for locale: Locale) -> Self {
+        locale.measurementSystem == .us ? .keepCups : .convertToMetric
+    }
+}
+
+public enum MeasurementPreferenceDefaults {
+    public static let cupDisplayKey = "measurements.cupDisplay"
+
+    public static func initializeMissingOrInvalidValues(
+        in defaults: UserDefaults = .standard,
+        locale: Locale = .autoupdatingCurrent
+    ) {
+        if defaults.string(forKey: cupDisplayKey).flatMap(CupDisplayConvention.init(rawValue:)) == nil {
+            defaults.set(CupDisplayConvention.systemDefault(for: locale).rawValue, forKey: cupDisplayKey)
+        }
+    }
+}
+
 public enum MeasurementDimension: String, Codable, Sendable {
     case volume
     case mass
@@ -19,6 +41,15 @@ public enum CupWeightDecisionKind: String, Codable, Sendable {
     case keepOriginal
 }
 
+public enum IngredientCupConversionKind: String, Codable, Hashable, Sendable {
+    case weight
+    case volume
+}
+
+public enum IngredientCupInferenceSource: String, Codable, Hashable, Sendable {
+    case appleIntelligence
+}
+
 /// A user-reviewed decision for one normalized ingredient phrase. Decisions
 /// are deliberately keyed by the full phrase rather than a broad alias so a
 /// correction for "sifted cake flour" cannot silently affect plain flour.
@@ -26,18 +57,103 @@ public struct CupWeightDecision: Codable, Hashable, Sendable {
     public var ingredientIdentity: String
     public var kind: CupWeightDecisionKind
     public var gramsPerCup: Decimal?
+    public var conversionKind: IngredientCupConversionKind?
+    public var millilitersPerCup: Decimal?
     public var profileID: String?
 
     public init(
         ingredientIdentity: String,
         kind: CupWeightDecisionKind,
         gramsPerCup: Decimal? = nil,
+        conversionKind: IngredientCupConversionKind? = nil,
+        millilitersPerCup: Decimal? = nil,
         profileID: String? = nil
     ) {
         self.ingredientIdentity = ingredientIdentity
         self.kind = kind
         self.gramsPerCup = gramsPerCup
+        self.conversionKind = conversionKind
+        self.millilitersPerCup = millilitersPerCup
         self.profileID = profileID
+    }
+}
+
+/// A provisional ingredient-specific density suggested by an inference
+/// provider. Suggestions never become durable decisions until the user
+/// confirms or corrects them through the existing review flow.
+public struct IngredientCupWeightInference: Codable, Hashable, Sendable {
+    public var ingredientIdentity: String
+    public var gramsPerCup: Decimal
+    public var conversionKind: IngredientCupConversionKind
+    public var profileID: String
+    public var explanation: String
+    public var source: IngredientCupInferenceSource?
+
+    public init(
+        ingredientIdentity: String,
+        gramsPerCup: Decimal,
+        conversionKind: IngredientCupConversionKind = .weight,
+        profileID: String = "apple-intelligence",
+        explanation: String,
+        source: IngredientCupInferenceSource? = nil
+    ) {
+        self.ingredientIdentity = ingredientIdentity
+        self.gramsPerCup = gramsPerCup
+        self.conversionKind = conversionKind
+        self.profileID = profileID
+        self.explanation = explanation
+        self.source = source
+    }
+
+    public static func volume(
+        ingredientIdentity: String,
+        millilitersPerCup: Decimal = 240,
+        profileID: String = "apple-intelligence",
+        explanation: String,
+        source: IngredientCupInferenceSource? = nil
+    ) -> Self {
+        Self(
+            ingredientIdentity: ingredientIdentity,
+            gramsPerCup: millilitersPerCup,
+            conversionKind: .volume,
+            profileID: profileID,
+            explanation: explanation,
+            source: source
+        )
+    }
+}
+
+/// Guarantees a reviewable conversion when neither a curated profile nor an
+/// on-device model result is available. This is intentionally conservative:
+/// recognizable pourable liquids use the standardized 240 ml cup, while all
+/// other ingredients use a neutral 240 g provisional weight rather than
+/// incorrectly treating a dry cup as milliliters.
+public enum IngredientCupDefaultInference {
+    public static func inference(
+        ingredientIdentity: String,
+        ingredientText: String
+    ) -> IngredientCupWeightInference {
+        let liquidTerms = [
+            "sauce", "salsa", "dressing", "juice", "nectar", "broth", "stock",
+            "vinegar", "wine", "beer", "liqueur", "sirup", "syrup", "soße", "sosse",
+            "brühe", "fond", "saft", "essig", "wein", "bier"
+        ]
+        let normalized = " \(ingredientIdentity.lowercased()) "
+        let isPourableLiquid = liquidTerms.contains { term in
+            normalized.range(of: "\(term)") != nil
+        }
+        if isPourableLiquid {
+            return .volume(
+                ingredientIdentity: ingredientIdentity,
+                profileID: "default-fallback",
+                explanation: "Fallback classified a pourable liquid by its ingredient wording."
+            )
+        }
+        return IngredientCupWeightInference(
+            ingredientIdentity: ingredientIdentity,
+            gramsPerCup: 240,
+            profileID: "default-fallback",
+            explanation: "Fallback used a neutral provisional cup weight.")
     }
 }
 
@@ -48,7 +164,28 @@ public struct MeasurementConversionReview: Codable, Hashable, Sendable, Identifi
     public var matchedAlias: String
     public var profileID: String
     public var gramsPerCup: Decimal
+    public var conversionKind: IngredientCupConversionKind = .weight
     public var explanation: String
+    public var source: IngredientCupInferenceSource? = nil
+}
+
+public struct IngredientCupReferenceProfile: Hashable, Sendable {
+    public var profileID: String
+    public var aliases: [String]
+    public var conversionKind: IngredientCupConversionKind
+    public var amountPerCup: Decimal
+
+    public init(
+        profileID: String,
+        aliases: [String],
+        conversionKind: IngredientCupConversionKind,
+        amountPerCup: Decimal
+    ) {
+        self.profileID = profileID
+        self.aliases = aliases
+        self.conversionKind = conversionKind
+        self.amountPerCup = amountPerCup
+    }
 }
 
 public struct IngredientMeasurementDisplay: Hashable, Sendable {
@@ -114,20 +251,72 @@ public enum IngredientMeasurementUnit: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    fileprivate var symbol: String {
-        switch self {
-        case .milliliter: "ml"
-        case .liter: "l"
-        case .teaspoon: "tsp"
-        case .tablespoon: "tbsp"
-        case .cup: "cup"
-        case .germanCup: "Tasse"
-        case .fluidOunce: "fl oz"
-        case .gram: "g"
-        case .kilogram: "kg"
-        case .ounce: "oz"
-        case .pound: "lb"
-        case .count: ""
+}
+
+public struct IngredientMeasurementUnitSymbols: Hashable, Sendable {
+    public var milliliter: String
+    public var liter: String
+    public var teaspoon: String
+    public var tablespoon: String
+    public var cup: String
+    public var germanCup: String
+    public var fluidOunce: String
+    public var gram: String
+    public var kilogram: String
+    public var ounce: String
+    public var pound: String
+    public var count: String
+
+    public init(
+        milliliter: String = "ml",
+        liter: String = "l",
+        teaspoon: String = "tsp",
+        tablespoon: String = "tbsp",
+        cup: String = "cup",
+        germanCup: String = "Tasse",
+        fluidOunce: String = "fl oz",
+        gram: String = "g",
+        kilogram: String = "kg",
+        ounce: String = "oz",
+        pound: String = "lb",
+        count: String = ""
+    ) {
+        self.milliliter = milliliter
+        self.liter = liter
+        self.teaspoon = teaspoon
+        self.tablespoon = tablespoon
+        self.cup = cup
+        self.germanCup = germanCup
+        self.fluidOunce = fluidOunce
+        self.gram = gram
+        self.kilogram = kilogram
+        self.ounce = ounce
+        self.pound = pound
+        self.count = count
+    }
+
+    public static let canonical = IngredientMeasurementUnitSymbols()
+
+    public static func localized(for locale: Locale) -> IngredientMeasurementUnitSymbols {
+        locale.language.languageCode == .german
+            ? IngredientMeasurementUnitSymbols(teaspoon: "TL", tablespoon: "EL")
+            : .canonical
+    }
+
+    fileprivate subscript(unit: IngredientMeasurementUnit) -> String {
+        switch unit {
+        case .milliliter: milliliter
+        case .liter: liter
+        case .teaspoon: teaspoon
+        case .tablespoon: tablespoon
+        case .cup: cup
+        case .germanCup: germanCup
+        case .fluidOunce: fluidOunce
+        case .gram: gram
+        case .kilogram: kilogram
+        case .ounce: ounce
+        case .pound: pound
+        case .count: count
         }
     }
 }
@@ -189,7 +378,8 @@ public struct ParsedIngredientMeasurement: Codable, Hashable, Sendable {
     /// Converts to a readable unit in `system`, without ever crossing dimensions.
     public func converted(
         to system: MeasurementSystem,
-        cupWeightRule: IngredientCupWeightRule = .automatic
+        cupWeightRule: IngredientCupWeightRule = .automatic,
+        cupDisplay: CupDisplayConvention = .convertToMetric
     ) -> Self {
         guard dimension != .count else { return self }
         // A German "Tasse" has no reliable standardized size in source recipes.
@@ -203,13 +393,15 @@ public struct ParsedIngredientMeasurement: Codable, Hashable, Sendable {
            (unit == .cup || (unit.dimension == .mass && system == .american)) {
             return self
         }
+        if unit == .cup, cupDisplay == .keepCups { return self }
         let gramsPerCup: Decimal? = switch cupWeightRule {
         case .automatic: IngredientCupWeightTable.gramsPerCup(for: normalizedIngredientIdentity)
         case .fixed(let value): value
+        case .fixedVolume: nil
         case .keepOriginal: nil
         }
         if let gramsPerCup {
-            if unit == .cup, system == .metric {
+            if unit == .cup, cupDisplay == .convertToMetric {
                 let grams = quantity.scaled(by: gramsPerCup)
                 let target: IngredientMeasurementUnit = abs(grams.lowerBound.doubleValue) >= 1_000 ? .kilogram : .gram
                 var result = self
@@ -225,16 +417,27 @@ public struct ParsedIngredientMeasurement: Codable, Hashable, Sendable {
                 return result
             }
         }
+        if case .fixedVolume(let millilitersPerCup) = cupWeightRule,
+           unit == .cup,
+           cupDisplay == .convertToMetric {
+            let milliliters = quantity.scaled(by: millilitersPerCup)
+            let target: IngredientMeasurementUnit = abs(milliliters.lowerBound.doubleValue) >= 1_000 ? .liter : .milliliter
+            var result = self
+            result.unit = target
+            result.quantity = milliliters.scaled(by: 1 / target.baseFactor)
+            return result
+        }
         // An unknown cup ingredient may be dry. Only identities in the explicit
         // liquid table use the 240 ml convention; all others remain cups.
         if unit == .cup,
-           system == .metric,
+           cupDisplay == .convertToMetric,
            IngredientLiquidVolumeTable.profile(for: normalizedIngredientIdentity) == nil {
             return self
         }
 
         let base = quantity.scaled(by: unit.baseFactor)
-        let target = Self.preferredUnit(forBaseQuantity: base.lowerBound, dimension: dimension, system: system)
+        let targetSystem: MeasurementSystem = unit == .cup && cupDisplay == .convertToMetric ? .metric : system
+        let target = Self.preferredUnit(forBaseQuantity: base.lowerBound, dimension: dimension, system: targetSystem)
         var result = self
         result.unit = target
         result.quantity = MeasurementQuantity(
@@ -266,6 +469,7 @@ public struct ParsedIngredientMeasurement: Codable, Hashable, Sendable {
 public enum IngredientCupWeightRule: Hashable, Sendable {
     case automatic
     case fixed(Decimal)
+    case fixedVolume(Decimal)
     case keepOriginal
 }
 
@@ -367,6 +571,10 @@ public enum IngredientCupWeightTable {
         profile(for: normalizedIngredientIdentity)?.gramsPerCup
     }
 
+    public static func entry(profileID: String) -> Entry? {
+        entries.first { $0.profileID == profileID }
+    }
+
     public struct Match: Hashable, Sendable {
         public var profile: Entry
         public var matchedAlias: String
@@ -440,6 +648,61 @@ public enum IngredientLiquidVolumeTable {
             return entry.aliases.contains(where: { padded.contains(" \($0) ") })
                 || entry.wordSuffixes.contains(where: { suffix in words.contains(where: { $0.hasSuffix(suffix) }) })
         }
+    }
+
+    public static func entry(profileID: String) -> Entry? {
+        entries.first { $0.profileID == profileID }
+    }
+}
+
+public enum IngredientCupReferenceCatalog {
+    /// Reference-only profiles are available for explicit review and model
+    /// selection, but never auto-match ingredient text on their own.
+    public static let referenceOnlyProfiles: [IngredientCupReferenceProfile] = [
+        IngredientCupReferenceProfile(
+            profileID: "greek-yogurt",
+            aliases: ["Greek yoghurt", "Greek yogurt", "griechischer Joghurt"],
+            conversionKind: .weight,
+            amountPerCup: 245
+        )
+    ]
+
+    public static var profiles: [IngredientCupReferenceProfile] {
+        IngredientCupWeightTable.entries.map {
+            IngredientCupReferenceProfile(
+                profileID: $0.profileID,
+                aliases: $0.aliases,
+                conversionKind: .weight,
+                amountPerCup: $0.gramsPerCup
+            )
+        } + IngredientLiquidVolumeTable.entries.map {
+            IngredientCupReferenceProfile(
+                profileID: $0.profileID,
+                aliases: $0.aliases,
+                conversionKind: .volume,
+                amountPerCup: 240
+            )
+        } + referenceOnlyProfiles
+    }
+
+    public static func profile(id: String) -> IngredientCupReferenceProfile? {
+        if let entry = IngredientCupWeightTable.entry(profileID: id) {
+            return IngredientCupReferenceProfile(
+                profileID: entry.profileID,
+                aliases: entry.aliases,
+                conversionKind: .weight,
+                amountPerCup: entry.gramsPerCup
+            )
+        }
+        if let entry = IngredientLiquidVolumeTable.entry(profileID: id) {
+            return IngredientCupReferenceProfile(
+                profileID: entry.profileID,
+                aliases: entry.aliases,
+                conversionKind: .volume,
+                amountPerCup: 240
+            )
+        }
+        return referenceOnlyProfiles.first { $0.profileID == id }
     }
 }
 
@@ -608,12 +871,18 @@ public enum IngredientMeasurementFormatter {
     public static func formatLine(
         _ line: String,
         multiplier: Decimal = 1,
-        system: MeasurementSystem? = nil
+        system: MeasurementSystem? = nil,
+        cupDisplay: CupDisplayConvention = .convertToMetric,
+        symbols: IngredientMeasurementUnitSymbols = .canonical
     ) -> String {
         guard var measurement = IngredientMeasurementParser.parse(line) else { return line }
         measurement = measurement.scaled(by: multiplier)
-        if let system { measurement = measurement.converted(to: system) }
-        return format(measurement)
+        if let system { measurement = measurement.converted(to: system, cupDisplay: cupDisplay) }
+        return format(
+            measurement,
+            symbols: symbols,
+            roundConvertedMetricQuantities: system == .metric
+        )
     }
 
     /// Formats a line and reports broad density-profile matches that need a
@@ -624,58 +893,149 @@ public enum IngredientMeasurementFormatter {
         _ line: String,
         multiplier: Decimal = 1,
         system: MeasurementSystem? = nil,
-        decisions: [String: CupWeightDecision] = [:]
+        decisions: [String: CupWeightDecision] = [:],
+        inferences: [String: IngredientCupWeightInference] = [:],
+        cupDisplay: CupDisplayConvention = .convertToMetric,
+        symbols: IngredientMeasurementUnitSymbols = .canonical
     ) -> IngredientMeasurementDisplay {
         guard var measurement = IngredientMeasurementParser.parse(line) else {
             return IngredientMeasurementDisplay(text: line)
         }
         measurement = measurement.scaled(by: multiplier)
-        guard let system else { return IngredientMeasurementDisplay(text: format(measurement)) }
+        guard let system else { return IngredientMeasurementDisplay(text: format(measurement, symbols: symbols)) }
 
         let identity = measurement.normalizedIngredientIdentity
         let decision = decisions[identity]
+        let match = IngredientCupWeightTable.match(for: identity)
+        let inference = match == nil ? inferences[identity] : nil
         let rule: IngredientCupWeightRule = switch decision?.kind {
         case .confirmed, .corrected:
-            decision?.gramsPerCup.map(IngredientCupWeightRule.fixed) ?? .automatic
+            if decision?.conversionKind == .volume {
+                .fixedVolume(decision?.millilitersPerCup ?? 240)
+            } else {
+                decision?.gramsPerCup.map(IngredientCupWeightRule.fixed) ?? .automatic
+            }
         case .keepOriginal: .keepOriginal
-        case nil: .automatic
+        case nil:
+            inference.map {
+                $0.conversionKind == .volume
+                    ? .fixedVolume($0.gramsPerCup)
+                    : .fixed($0.gramsPerCup)
+            } ?? .automatic
         }
-        let converted = measurement.converted(to: system, cupWeightRule: rule)
+        let converted = measurement.converted(to: system, cupWeightRule: rule, cupDisplay: cupDisplay)
 
-        guard decision == nil,
-              let match = IngredientCupWeightTable.match(for: identity),
-              match.requiresReview,
-              (measurement.unit == .cup || (measurement.unit.dimension == .mass && system == .american)) else {
-            return IngredientMeasurementDisplay(text: format(converted))
-        }
-        let explanation = "„\(measurement.ingredientText)“ enthält den erkannten Begriff „\(match.matchedAlias)“. Deshalb wurde vorläufig das Profil „\(match.profile.profileID)“ mit \(formatNumber(match.profile.gramsPerCup, preferFractions: false)) g pro Cup verwendet. Zusätze oder Zubereitungsart können das Gewicht verändern."
-        return IngredientMeasurementDisplay(
-            text: format(converted),
-            review: MeasurementConversionReview(
+        let review: MeasurementConversionReview?
+        if decision == nil,
+           let match,
+           match.requiresReview,
+           ((measurement.unit == .cup && cupDisplay == .convertToMetric)
+               || (measurement.unit.dimension == .mass && system == .american)) {
+            review = MeasurementConversionReview(
                 ingredientIdentity: identity,
                 ingredientText: measurement.ingredientText,
                 matchedAlias: match.matchedAlias,
                 profileID: match.profile.profileID,
                 gramsPerCup: match.profile.gramsPerCup,
-                explanation: explanation
+                conversionKind: .weight,
+                explanation: "„\(measurement.ingredientText)“ enthält den erkannten Begriff „\(match.matchedAlias)“. Deshalb wurde vorläufig das Profil „\(match.profile.profileID)“ mit \(formatNumber(match.profile.gramsPerCup, preferFractions: false)) g pro Cup verwendet. Zusätze oder Zubereitungsart können das Gewicht verändern.",
+                source: nil
             )
+        } else if decision == nil,
+                  let inference,
+                  measurement.unit == .cup,
+                  cupDisplay == .convertToMetric {
+            review = MeasurementConversionReview(
+                ingredientIdentity: identity,
+                ingredientText: measurement.ingredientText,
+                matchedAlias: identity,
+                profileID: inference.profileID,
+                gramsPerCup: inference.gramsPerCup,
+                conversionKind: inference.conversionKind,
+                explanation: inference.explanation,
+                source: inference.source
+            )
+        } else {
+            review = nil
+        }
+
+        guard let review else {
+            return IngredientMeasurementDisplay(text: format(
+                converted,
+                symbols: symbols,
+                roundConvertedMetricQuantities: system == .metric
+            ))
+        }
+        return IngredientMeasurementDisplay(
+            text: format(
+                converted,
+                symbols: symbols,
+                roundConvertedMetricQuantities: system == .metric
+            ),
+            review: review
         )
     }
 
-    public static func format(_ measurement: ParsedIngredientMeasurement) -> String {
-        let quantity = formatQuantity(measurement.quantity, preferFractions: measurement.unit.system == .american)
-        let unit = measurement.unit.symbol
-        return [quantity, unit, measurement.ingredientText].filter { !$0.isEmpty }.joined(separator: " ")
+    public static func format(
+        _ measurement: ParsedIngredientMeasurement,
+        symbols: IngredientMeasurementUnitSymbols = .canonical,
+        roundConvertedMetricQuantities: Bool = false
+    ) -> String {
+        let displayed = presentationMeasurement(
+            measurement,
+            roundConvertedMetricQuantities: roundConvertedMetricQuantities
+        )
+        let roundsToWhole = roundConvertedMetricQuantities
+            && [.milliliter, .liter, .gram, .kilogram].contains(displayed.unit)
+        let quantity = formatQuantity(
+            displayed.quantity,
+            preferFractions: displayed.unit.system == .american,
+            roundToWhole: roundsToWhole
+        )
+        let unit = symbols[displayed.unit]
+        return [quantity, unit, displayed.ingredientText].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
-    public static func formatQuantity(_ quantity: MeasurementQuantity, preferFractions: Bool) -> String {
-        let lower = formatNumber(quantity.lowerBound, preferFractions: preferFractions)
+    public static func formatQuantity(
+        _ quantity: MeasurementQuantity,
+        preferFractions: Bool,
+        roundToWhole: Bool = false
+    ) -> String {
+        let lower = formatNumber(quantity.lowerBound, preferFractions: preferFractions, roundToWhole: roundToWhole)
         guard let upper = quantity.upperBound else { return lower }
-        return "\(lower)–\(formatNumber(upper, preferFractions: preferFractions))"
+        return "\(lower)–\(formatNumber(upper, preferFractions: preferFractions, roundToWhole: roundToWhole))"
     }
 
-    private static func formatNumber(_ value: Decimal, preferFractions: Bool) -> String {
+    private static func presentationMeasurement(
+        _ measurement: ParsedIngredientMeasurement,
+        roundConvertedMetricQuantities: Bool
+    ) -> ParsedIngredientMeasurement {
+        guard roundConvertedMetricQuantities,
+              measurement.unit == .kilogram || measurement.unit == .liter,
+              !boundsAreWhole(measurement.quantity) else { return measurement }
+        var displayed = measurement
+        displayed.quantity = measurement.quantity.scaled(by: 1_000)
+        displayed.unit = measurement.unit == .kilogram ? .gram : .milliliter
+        return displayed
+    }
+
+    private static func boundsAreWhole(_ quantity: MeasurementQuantity) -> Bool {
+        func isWhole(_ value: Decimal) -> Bool {
+            let number = value.doubleValue
+            return abs(number - number.rounded()) < 0.000_000_1
+        }
+        return isWhole(quantity.lowerBound) && quantity.upperBound.map(isWhole) != false
+    }
+
+    private static func formatNumber(
+        _ value: Decimal,
+        preferFractions: Bool,
+        roundToWhole: Bool = false
+    ) -> String {
         let number = value.doubleValue
+        if roundToWhole {
+            return String(Int(number.rounded(.toNearestOrAwayFromZero)))
+        }
         if preferFractions {
             let whole = Int(floor(number))
             let fractional = number - Double(whole)
@@ -766,7 +1126,10 @@ public struct ShoppingListProjection: Hashable, Sendable {
         items: [ShoppingItem] = [],
         aisleOrder: [Aisle] = Aisle.defaultOrder,
         system: MeasurementSystem = .metric,
-        decisions: [String: CupWeightDecision] = [:]
+        decisions: [String: CupWeightDecision] = [:],
+        inferences: [String: IngredientCupWeightInference] = [:],
+        cupDisplay: CupDisplayConvention = .convertToMetric,
+        symbols: IngredientMeasurementUnitSymbols = .canonical
     ) {
         var activeByAisle: [Aisle: [ShoppingItem]] = [:]
         var purchased: [ShoppingItem] = []
@@ -791,7 +1154,10 @@ public struct ShoppingListProjection: Hashable, Sendable {
             let aggregates = IngredientMeasurementAggregator.aggregate(
                 contributions,
                 system: system,
-                decisions: decisions
+                decisions: decisions,
+                inferences: inferences,
+                cupDisplay: cupDisplay,
+                symbols: symbols
             )
             let itemByID = Dictionary(uniqueKeysWithValues: aisleItems.map { ($0.id, $0) })
             let rows = aggregates.map { aggregate in
@@ -813,7 +1179,10 @@ public enum IngredientMeasurementAggregator {
     public static func aggregate(
         _ contributions: [IngredientMeasurementContribution],
         system: MeasurementSystem,
-        decisions: [String: CupWeightDecision] = [:]
+        decisions: [String: CupWeightDecision] = [:],
+        inferences: [String: IngredientCupWeightInference] = [:],
+        cupDisplay: CupDisplayConvention = .convertToMetric,
+        symbols: IngredientMeasurementUnitSymbols = .canonical
     ) -> [AggregatedIngredientMeasurement] {
         struct Candidate {
             var contribution: IngredientMeasurementContribution
@@ -828,27 +1197,53 @@ public enum IngredientMeasurementAggregator {
 
         for contribution in contributions {
             guard let parsed = IngredientMeasurementParser.parse(contribution.rawText) else {
-                separate.append(separateRow(contribution, parsed: nil, system: system))
+                separate.append(separateRow(
+                    contribution,
+                    parsed: nil,
+                    system: system,
+                    cupDisplay: cupDisplay,
+                    symbols: symbols
+                ))
                 continue
             }
             guard let exact = parsed.quantity.exactValue,
                   parsed.unit != .germanCup else {
-                separate.append(separateRow(contribution, parsed: parsed, system: system))
+                separate.append(separateRow(
+                    contribution,
+                    parsed: parsed,
+                    system: system,
+                    cupDisplay: cupDisplay,
+                    symbols: symbols
+                ))
                 continue
             }
             let identity = parsed.normalizedIngredientIdentity
             let decision = decisions[identity]
             let match = IngredientCupWeightTable.match(for: identity)
-            let density: Decimal? = switch decision?.kind {
-            case .confirmed, .corrected: decision?.gramsPerCup
+            let inference = match == nil ? inferences[identity] : nil
+            let weightPerCup: Decimal? = switch decision?.kind {
+            case .confirmed, .corrected:
+                decision?.conversionKind == .volume ? nil : decision?.gramsPerCup
             case .keepOriginal: nil
-            case nil: match?.profile.gramsPerCup
+            case nil:
+                match?.profile.gramsPerCup ?? (inference?.conversionKind == .weight ? inference?.gramsPerCup : nil)
+            }
+            let inferredVolumePerCup: Decimal? = switch decision?.kind {
+            case .confirmed, .corrected:
+                decision?.conversionKind == .volume ? (decision?.millilitersPerCup ?? 240) : nil
+            case .keepOriginal: nil
+            case nil:
+                inference?.conversionKind == .volume ? inference?.gramsPerCup : nil
             }
             let knownLiquid = IngredientLiquidVolumeTable.profile(for: parsed.normalizedIngredientIdentity) != nil
-            let isDryCup = parsed.unit == .cup && density != nil
+                || inferredVolumePerCup != nil
+            let isDryCup = parsed.unit == .cup && weightPerCup != nil && cupDisplay == .convertToMetric
             let effectiveDimension: MeasurementDimension = isDryCup ? .mass : parsed.dimension
-            let unresolvedCup = parsed.unit == .cup && density == nil && !knownLiquid
-            let factor = isDryCup ? density! : parsed.unit.baseFactor
+            let unresolvedCup = parsed.unit == .cup
+                && (cupDisplay == .keepCups || (weightPerCup == nil && !knownLiquid))
+            let factor = isDryCup
+                ? weightPerCup!
+                : (parsed.unit == .cup ? (inferredVolumePerCup ?? parsed.unit.baseFactor) : parsed.unit.baseFactor)
             let value = exact * contribution.multiplier * factor
             let suffix = unresolvedCup ? "unresolved-cup" : effectiveDimension.rawValue
             let key = "\(parsed.normalizedIngredientIdentity)|\(suffix)"
@@ -860,7 +1255,20 @@ public enum IngredientMeasurementAggregator {
                     matchedAlias: match.matchedAlias,
                     profileID: match.profile.profileID,
                     gramsPerCup: match.profile.gramsPerCup,
-                    explanation: "„\(parsed.ingredientText)“ enthält den erkannten Begriff „\(match.matchedAlias)“. Deshalb wurde vorläufig das Profil „\(match.profile.profileID)“ mit \(IngredientMeasurementFormatter.formatQuantity(MeasurementQuantity(match.profile.gramsPerCup), preferFractions: false)) g pro Cup verwendet. Zusätze oder Zubereitungsart können das Gewicht verändern."
+                    conversionKind: .weight,
+                    explanation: "„\(parsed.ingredientText)“ enthält den erkannten Begriff „\(match.matchedAlias)“. Deshalb wurde vorläufig das Profil „\(match.profile.profileID)“ mit \(IngredientMeasurementFormatter.formatQuantity(MeasurementQuantity(match.profile.gramsPerCup), preferFractions: false)) g pro Cup verwendet. Zusätze oder Zubereitungsart können das Gewicht verändern.",
+                    source: nil
+                )
+            } else if decision == nil, let inference, isDryCup || (parsed.unit == .cup && inferredVolumePerCup != nil) {
+                review = MeasurementConversionReview(
+                    ingredientIdentity: identity,
+                    ingredientText: parsed.ingredientText,
+                    matchedAlias: identity,
+                    profileID: inference.profileID,
+                    gramsPerCup: inference.gramsPerCup,
+                    conversionKind: inference.conversionKind,
+                    explanation: inference.explanation,
+                    source: inference.source
                 )
             } else {
                 review = nil
@@ -894,14 +1302,18 @@ public enum IngredientMeasurementAggregator {
                 ingredientText: first.parsed.ingredientText,
                 normalizedIngredientIdentity: first.parsed.normalizedIngredientIdentity
             )
-            measurement = measurement.converted(to: system)
+            measurement = measurement.converted(to: system, cupDisplay: cupDisplay)
             return AggregatedIngredientMeasurement(
                 key: key,
                 ingredientText: first.parsed.ingredientText,
                 quantity: measurement.quantity,
                 unit: measurement.unit,
                 contributions: candidates.map(\.contribution),
-                displayText: IngredientMeasurementFormatter.format(measurement),
+                displayText: IngredientMeasurementFormatter.format(
+                    measurement,
+                    symbols: symbols,
+                    roundConvertedMetricQuantities: system == .metric
+                ),
                 reviews: Dictionary(grouping: candidates.compactMap(\.review), by: \.ingredientIdentity)
                     .values.compactMap(\.first).sorted { $0.ingredientIdentity < $1.ingredientIdentity }
             )
@@ -912,16 +1324,27 @@ public enum IngredientMeasurementAggregator {
     private static func separateRow(
         _ contribution: IngredientMeasurementContribution,
         parsed: ParsedIngredientMeasurement?,
-        system: MeasurementSystem
+        system: MeasurementSystem,
+        cupDisplay: CupDisplayConvention,
+        symbols: IngredientMeasurementUnitSymbols
     ) -> AggregatedIngredientMeasurement {
-        let measurement = parsed?.scaled(by: contribution.multiplier).converted(to: system)
+        let measurement = parsed?.scaled(by: contribution.multiplier).converted(
+            to: system,
+            cupDisplay: cupDisplay
+        )
         return AggregatedIngredientMeasurement(
             key: "separate|\(contribution.id.uuidString.lowercased())",
             ingredientText: measurement?.ingredientText ?? contribution.rawText,
             quantity: measurement?.quantity,
             unit: measurement?.unit,
             contributions: [contribution],
-            displayText: measurement.map(IngredientMeasurementFormatter.format) ?? contribution.rawText
+            displayText: measurement.map {
+                IngredientMeasurementFormatter.format(
+                    $0,
+                    symbols: symbols,
+                    roundConvertedMetricQuantities: system == .metric
+                )
+            } ?? contribution.rawText
         )
     }
 }

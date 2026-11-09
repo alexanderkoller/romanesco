@@ -204,7 +204,7 @@ struct LocalPhotoView: View {
             image = loaded?.image
             finishedLoading = true
         }
-        .accessibilityLabel(reference.caption.isEmpty ? "Rezeptfoto" : reference.caption)
+        .accessibilityLabel(reference.caption.isEmpty ? String(localized: "Rezeptfoto") : reference.caption)
     }
 }
 
@@ -308,8 +308,8 @@ struct RecipePhotoViewer: View {
     }
 
     private var pageTitle: String {
-        guard let index = photos.firstIndex(where: { $0.id == selectedID }) else { return "Fotos" }
-        return "Foto \(index + 1) von \(photos.count)"
+        guard let index = photos.firstIndex(where: { $0.id == selectedID }) else { return String(localized: "Fotos") }
+        return SaffronLocalization.format("photo.pageCount", table: "Generated", index + 1, photos.count)
     }
 }
 
@@ -331,7 +331,11 @@ struct RecipePhotoEditor: View {
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Foto \(index + 1) öffnen")
+                    .accessibilityLabel(SaffronLocalization.format(
+                        "photo.open",
+                        table: "Generated",
+                        index + 1
+                    ))
                     VStack(alignment: .leading) {
                         TextField("Bildunterschrift", text: captionBinding(at: index))
                         if reference.role == .primary { Label("Titelbild", systemImage: "star.fill").font(.caption).foregroundStyle(.secondary) }
@@ -345,7 +349,11 @@ struct RecipePhotoEditor: View {
                     } label: {
                         Image(systemName: "ellipsis.circle").font(.title3)
                     }
-                    .accessibilityLabel("Aktionen für Foto \(index + 1)")
+                    .accessibilityLabel(SaffronLocalization.format(
+                        "photo.actions",
+                        table: "Generated",
+                        index + 1
+                    ))
                 }
             }
 
@@ -421,6 +429,7 @@ struct CookingModeView: View {
     @State private var keepAwakeLifecycle = CookingKeepAwakeLifecycle()
     @AppStorage("cooking.keepAwake") private var keepAwake = true
     @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
+    @AppStorage(MeasurementPreferenceDefaults.cupDisplayKey) private var cupDisplay = CupDisplayConvention.convertToMetric
     @EnvironmentObject private var model: AppModel
 
     private var steps: [String] {
@@ -430,7 +439,7 @@ struct CookingModeView: View {
         if paragraphs.count > 1 { return paragraphs }
         let lines = normalized.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        return lines.isEmpty ? ["Für dieses Rezept sind noch keine Zubereitungsschritte eingetragen."] : lines
+        return lines.isEmpty ? [String(localized: "Für dieses Rezept sind noch keine Zubereitungsschritte eingetragen.")] : lines
     }
 
     var body: some View {
@@ -477,7 +486,9 @@ struct CookingModeView: View {
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityValue(checkedIngredients.contains(ingredient.index) ? "Erledigt" : "Offen")
+                                .accessibilityValue(checkedIngredients.contains(ingredient.index)
+                                    ? String(localized: "Erledigt")
+                                    : String(localized: "Offen"))
                                 if let review = displayed.review {
                                     MeasurementReviewButton(review: review)
                                 }
@@ -490,7 +501,12 @@ struct CookingModeView: View {
                         .tint(SaffronTheme.accent)
                         .padding(.horizontal)
                         .accessibilityLabel("Fortschritt")
-                        .accessibilityValue("Schritt \(stepIndex + 1) von \(steps.count)")
+                        .accessibilityValue(SaffronLocalization.format(
+                            "cooking.stepProgress",
+                            table: "Generated",
+                            stepIndex + 1,
+                            steps.count
+                        ))
                     TabView(selection: $stepIndex) {
                         ForEach(steps.indices, id: \.self) { index in
                             ScrollView {
@@ -520,7 +536,7 @@ struct CookingModeView: View {
                             if stepIndex == steps.count - 1 { dismiss() }
                             else { stepIndex += 1 }
                         } label: {
-                            Label(stepIndex == steps.count - 1 ? "Fertig" : "Weiter", systemImage: stepIndex == steps.count - 1 ? "checkmark" : "chevron.right")
+                            Label(stepIndex == steps.count - 1 ? String(localized: "Fertig") : String(localized: "Weiter"), systemImage: stepIndex == steps.count - 1 ? "checkmark" : "chevron.right")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
@@ -551,6 +567,9 @@ struct CookingModeView: View {
             var lifecycle = keepAwakeLifecycle
             lifecycle.appear(preferenceEnabled: keepAwake, sceneIsActive: scenePhase == .active)
             apply(lifecycle)
+        }
+        .task(id: recipe.rawIngredients) {
+            await model.inferCupWeights(inIngredientLines: recipe.ingredientLines)
         }
         .onChange(of: stepIndex) { _, _ in saveProgress() }
         .onChange(of: checkedIngredients) { _, _ in saveProgress() }
@@ -587,14 +606,21 @@ struct CookingModeView: View {
             ingredient.rawText,
             multiplier: Decimal(multiplier),
             system: convertToDefault ? measurementSystem : nil,
-            decisions: model.measurementDecisions
+            decisions: model.measurementDecisions,
+            inferences: model.cupWeightInferences,
+            cupDisplay: cupDisplay,
+            symbols: SaffronLocalization.measurementUnitSymbols
         )
     }
 
     private var cookingSummary: String {
         let scale = ScaledRecipeText.multiplier(multiplier)
-        let units = convertToDefault ? (measurementSystem == .metric ? "Metrisch" : "US") : "Originalmaße"
-        guard !recipe.servingsText.isEmpty else { return "\(scale) · \(units)" }
-        return "\(ScaledRecipeText.servings(recipe.servingsText, multiplier: multiplier)) · \(units)"
+        let units = convertToDefault
+            ? (measurementSystem == .metric ? String(localized: "Metrisch") : String(localized: "US"))
+            : String(localized: "Originalmaße")
+        guard let servings = ScaledRecipeText.servings(recipe.servingsText, multiplier: multiplier) else {
+            return "\(scale) · \(units)"
+        }
+        return "\(servings) · \(scale) · \(units)"
     }
 }

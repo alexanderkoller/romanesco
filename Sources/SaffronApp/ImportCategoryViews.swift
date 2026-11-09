@@ -30,7 +30,7 @@ struct ClipboardImportView: View {
                 }
                 Section("Oder Rezepttext") {
                     TextEditor(text: $text).frame(minHeight: 150).accessibilityIdentifier("clipboardImport.text")
-                    Button(loading ? "Analysiere …" : "Text analysieren") { analyze(text) }
+                    Button(loading ? String(localized: "Analysiere …") : String(localized: "Text analysieren")) { analyze(text) }
                         .disabled(loading || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityIdentifier("clipboardImport.analyze")
                 }
@@ -162,9 +162,20 @@ struct CategoryListView: View {
                     Button("Abbrechen", role: .cancel) { pendingDelete = nil }
                 } message: { category in
                     let count = model.recipes.filter { $0.categoryIDs.contains(category.id) }.count
-                    Text(count == 1
-                         ? "„\(category.name)“ wird von einem Rezept entfernt. Das Rezept bleibt erhalten."
-                         : "„\(category.name)“ wird von \(count) Rezepten entfernt. Die Rezepte bleiben erhalten.")
+                    if count == 1 {
+                        Text(SaffronLocalization.format(
+                            "category.delete.one",
+                            table: "Generated",
+                            category.name
+                        ))
+                    } else {
+                        Text(SaffronLocalization.format(
+                            "category.delete.many",
+                            table: "Generated",
+                            category.name,
+                            count
+                        ))
+                    }
                 }
         }
     }
@@ -212,7 +223,11 @@ struct RecipeCategoryPicker: View {
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("recipeCategory.\(category.id.uuidString)")
                             Button { editing = category } label: { Image(systemName: "pencil").foregroundStyle(.secondary) }
-                                .accessibilityLabel("\(category.name) umbenennen")
+                                .accessibilityLabel(SaffronLocalization.format(
+                                    "category.rename",
+                                    table: "Generated",
+                                    category.name
+                                ))
                         }
                     }
                 }

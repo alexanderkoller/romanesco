@@ -18,9 +18,11 @@ struct RecipeLibraryView: View {
         .overlay {
             if model.recipes.isEmpty {
                 SaffronEmptyState(
-                    title: model.query.text.isEmpty ? "Noch keine Rezepte" : "Keine Treffer",
+                    title: model.query.text.isEmpty ? String(localized: "Noch keine Rezepte") : String(localized: "Keine Treffer"),
                     systemImage: "book.closed",
-                    message: model.query.text.isEmpty ? "Importiere dein erstes Rezept oder lege es selbst an." : "Ändere die Suche oder setze die Filter zurück."
+                    message: model.query.text.isEmpty
+                        ? String(localized: "Importiere dein erstes Rezept oder lege es selbst an.")
+                        : String(localized: "Ändere die Suche oder setze die Filter zurück.")
                 ) {
                     if model.query.text.isEmpty {
                         Button("Aus Zwischenablage importieren") { showPaste = true }.buttonStyle(.borderedProminent)
@@ -39,7 +41,7 @@ struct RecipeLibraryView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Menu {
                     Picker("Sortierung", selection: Binding(get: { model.query.sort }, set: { model.query.sort = $0; Task { await model.refreshRecipes() } })) {
-                        ForEach(RecipeSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        ForEach(RecipeSort.allCases, id: \.self) { Text($0.localizedDisplayName).tag($0) }
                     }
                     Divider()
                     ForEach(model.categories) { category in
@@ -83,7 +85,7 @@ struct RecipeRow: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(recipe.name).font(.headline).lineLimit(2)
                 if recipe.rating > 0 { HStack(spacing: 1) { ForEach(0..<recipe.rating, id: \.self) { _ in Image(systemName: "star.fill") } }.font(.caption).foregroundStyle(SaffronTheme.highlight) }
-                Text(categoryNames.isEmpty ? "Unkategorisiert" : categoryNames).font(.subheadline).foregroundStyle(SaffronTheme.secondaryInk).lineLimit(1)
+                Text(categoryNames.isEmpty ? String(localized: "Unkategorisiert") : categoryNames).font(.subheadline).foregroundStyle(SaffronTheme.secondaryInk).lineLimit(1)
             }
         }.padding(.vertical, 1)
     }
@@ -167,7 +169,9 @@ struct RecipeDetailView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(recipe.photos.isEmpty)
-                .accessibilityLabel(recipe.photos.isEmpty ? "Kein Rezeptfoto" : "Rezeptfotos öffnen")
+                .accessibilityLabel(recipe.photos.isEmpty
+                    ? String(localized: "Kein Rezeptfoto")
+                    : String(localized: "Rezeptfotos öffnen"))
                 .accessibilityIdentifier("recipe.openPhotos")
                 VStack(alignment: .leading, spacing: 18) {
                     Text(recipe.name).font(.largeTitle.bold()).accessibilityIdentifier("recipe.title")
@@ -187,7 +191,7 @@ struct RecipeDetailView: View {
                     RecipeSection(title: "Zubereitung", text: RecipeDirectionFormatting.withBlankLines(recipe.directions))
                     RecipeSection(title: "Notizen", text: recipe.notes)
                     RecipeSection(title: "Nährwerte", text: recipe.nutritionText)
-                    if let url = recipe.sourceURL { Link(destination: url) { Label(recipe.sourceName.isEmpty ? "Quelle öffnen" : recipe.sourceName, systemImage: "safari") } }
+                    if let url = recipe.sourceURL { Link(destination: url) { Label(recipe.sourceName.isEmpty ? String(localized: "Quelle öffnen") : recipe.sourceName, systemImage: "safari") } }
                 }.padding(.horizontal)
             }.padding(.bottom, 100)
         }
@@ -200,7 +204,7 @@ struct RecipeDetailView: View {
     @ViewBuilder private func categorySummary(_ recipe: Recipe) -> some View {
         let names = model.categories.filter { recipe.categoryIDs.contains($0.id) }.map(\.name)
         HStack {
-            Label(names.isEmpty ? "Rezept kategorisieren" : names.joined(separator: ", "), systemImage: "tag")
+            Label(names.isEmpty ? String(localized: "Rezept kategorisieren") : names.joined(separator: ", "), systemImage: "tag")
                 .lineLimit(2)
             Spacer()
             Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
@@ -225,9 +229,9 @@ struct RecipeDetailView: View {
     }
     @ViewBuilder private func metadata(_ recipe: Recipe) -> some View {
         let values = [
-            ("Vorbereitung", RecipeDurationFormatting.displayText(recipe.prepTimeText)),
-            ("Kochen", RecipeDurationFormatting.displayText(recipe.cookTimeText)),
-            ("Gesamt", RecipeDurationFormatting.displayText(recipe.totalTimeText))
+            (String(localized: "Vorbereitung"), RecipeDurationFormatting.displayText(recipe.prepTimeText, locale: SaffronLocalization.locale)),
+            (String(localized: "Kochen"), RecipeDurationFormatting.displayText(recipe.cookTimeText, locale: SaffronLocalization.locale)),
+            (String(localized: "Gesamt"), RecipeDurationFormatting.displayText(recipe.totalTimeText, locale: SaffronLocalization.locale))
         ].filter { !$0.1.isEmpty }
         if !values.isEmpty { ScrollView(.horizontal) { HStack { ForEach(values, id: \.0) { value in VStack(alignment: .leading) { Text(value.0).font(.caption).foregroundStyle(SaffronTheme.secondaryInk); Text(value.1).font(.headline) }.padding().background(SaffronTheme.surface, in: RoundedRectangle(cornerRadius: 12)).overlay { RoundedRectangle(cornerRadius: 12).stroke(SaffronTheme.divider, lineWidth: 1) } } } } }
     }
@@ -246,17 +250,30 @@ struct RecipeScalingCard: View {
     @Binding var multiplier: Double
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Stepper(value: $multiplier, in: 0.25...20, step: 0.25) {
-                LabeledContent("Menge", value: ScaledRecipeText.multiplier(multiplier))
-            }
-            .accessibilityIdentifier("recipe.scale")
-            if !servingsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(ScaledRecipeText.servings(servingsText, multiplier: multiplier))
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(SaffronTheme.secondaryInk)
+        let servings = ScaledRecipeText.servings(servingsText, multiplier: multiplier)
+        let scale = ScaledRecipeText.multiplier(multiplier)
+        Stepper(value: $multiplier, in: 0.25...20, step: 0.25) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    Text(servings ?? String(localized: "Menge"))
+                    Text(verbatim: "·").foregroundStyle(SaffronTheme.secondaryInk)
+                    Text(scale).monospacedDigit()
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(servings ?? String(localized: "Menge"))
+                    Text(scale)
+                        .monospacedDigit()
+                        .foregroundStyle(SaffronTheme.secondaryInk)
+                }
             }
         }
+        .accessibilityLabel(servings ?? String(localized: "Menge"))
+        .accessibilityValue(SaffronLocalization.format(
+            "recipe.scale.accessibilityValue",
+            table: "Generated",
+            scale
+        ))
+        .accessibilityIdentifier("recipe.scale")
         .padding(14)
         .background(SaffronTheme.surface, in: RoundedRectangle(cornerRadius: 12))
         .overlay { RoundedRectangle(cornerRadius: 12).stroke(SaffronTheme.divider, lineWidth: 1) }
@@ -265,6 +282,7 @@ struct RecipeScalingCard: View {
 
 struct ScaledIngredientSection: View {
     @EnvironmentObject private var model: AppModel
+    @AppStorage(MeasurementPreferenceDefaults.cupDisplayKey) private var cupDisplay = CupDisplayConvention.convertToMetric
     let recipe: Recipe
     let multiplier: Decimal
     let measurementSystem: MeasurementSystem
@@ -290,12 +308,19 @@ struct ScaledIngredientSection: View {
                             line.rawText,
                             multiplier: multiplier,
                             system: convertToDefault ? measurementSystem : nil,
-                            decisions: model.measurementDecisions
+                            decisions: model.measurementDecisions,
+                            inferences: model.cupWeightInferences,
+                            cupDisplay: cupDisplay,
+                            symbols: SaffronLocalization.measurementUnitSymbols
                         )
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(displayed.text)
                                 .textSelection(.enabled)
-                                .accessibilityHint(displayed.text == line.rawText ? "" : "Original: \(line.rawText)")
+                                .accessibilityHint(displayed.text == line.rawText ? "" : SaffronLocalization.format(
+                                    "recipe.ingredient.original",
+                                    table: "Generated",
+                                    line.rawText
+                                ))
                             Spacer(minLength: 4)
                             if let review = displayed.review {
                                 MeasurementReviewButton(review: review)
@@ -304,45 +329,59 @@ struct ScaledIngredientSection: View {
                     }
                 }
             }
+            .task(id: recipe.rawIngredients) {
+                await model.inferCupWeights(inIngredientLines: recipe.ingredientLines)
+            }
         }
     }
 }
 
 enum ScaledRecipeText {
     static func multiplier(_ value: Double) -> String {
-        value.formatted(.number.locale(Locale(identifier: "de_DE")).precision(.fractionLength(0...2))) + "×"
+        value.formatted(.number.locale(.autoupdatingCurrent).precision(.fractionLength(0...2))) + "×"
     }
 
-    static func servings(_ original: String, multiplier: Double) -> String {
-        guard multiplier != 1 else { return original }
-        let scaled = scaleLeadingQuantity(in: original, multiplier: multiplier) ?? original
-        let suffix = scaled == original ? "Zutaten \(self.multiplier(multiplier))" : self.multiplier(multiplier)
-        return "\(scaled) (\(suffix))"
+    static func servings(_ original: String, multiplier: Double) -> String? {
+        let trimmed = original.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        guard let scaled = scaledStructuredServings(in: trimmed, multiplier: multiplier) else {
+            return trimmed
+        }
+        return SaffronLocalization.format(
+            scaled.isSingular ? "recipe.servings.one" : "recipe.servings.many",
+            table: "Generated",
+            scaled.quantity
+        )
     }
 
-    private static func scaleLeadingQuantity(in text: String, multiplier: Double) -> String? {
-        let pattern = #"^\s*([0-9]+(?:[.,][0-9]+)?)(?:\s*[-–—]\s*([0-9]+(?:[.,][0-9]+)?))?"#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
+    private static func scaledStructuredServings(
+        in text: String,
+        multiplier: Double
+    ) -> (quantity: String, isSingular: Bool)? {
+        let pattern = #"^\s*(?:(?:servings?|serves|portions?|portionen)\s*:?[ ]*)?([0-9]+(?:[.,][0-9]+)?)(?:\s*[-–—]\s*([0-9]+(?:[.,][0-9]+)?))?\s*,?\s*(?:servings?|portions?|portionen)?\s*$"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let entire = Range(match.range(at: 0), in: text),
               let lowerRange = Range(match.range(at: 1), in: text),
               let lower = Double(text[lowerRange].replacingOccurrences(of: ",", with: ".")) else { return nil }
         let number: (Double) -> String = {
-            ($0 * multiplier).formatted(.number.locale(Locale(identifier: "de_DE")).precision(.fractionLength(0...2)))
+            ($0 * multiplier).formatted(.number.locale(.autoupdatingCurrent).precision(.fractionLength(0...2)))
         }
+        let scaledLower = lower * multiplier
         var quantity = number(lower)
+        var isSingular = abs(scaledLower - 1) < 0.000_000_1
         if match.range(at: 2).location != NSNotFound,
            let upperRange = Range(match.range(at: 2), in: text),
            let upper = Double(text[upperRange].replacingOccurrences(of: ",", with: ".")) {
             quantity += "–" + number(upper)
+            isSingular = false
         }
-        return quantity + text[entire.upperBound...]
+        return (quantity, isSingular)
     }
 }
 
 struct RecipeSection: View {
     let title: String; let text: String
-    var body: some View { if !text.isEmpty { VStack(alignment: .leading, spacing: 8) { Text(title).font(.title2.bold()); Text(text).textSelection(.enabled) } } }
+    var body: some View { if !text.isEmpty { VStack(alignment: .leading, spacing: 8) { Text(LocalizedStringKey(title)).font(.title2.bold()); Text(text).textSelection(.enabled) } } }
 }
 
 struct RecipeEditorView: View {
@@ -360,7 +399,17 @@ struct RecipeEditorView: View {
                 RecipePhotoEditor(recipe: $recipe)
                 Section("Zutaten") { TextEditor(text: $recipe.rawIngredients).frame(minHeight: 140).accessibilityIdentifier("recipeEditor.ingredients") }
                 Section("Zubereitung") { TextEditor(text: $recipe.directions).frame(minHeight: 180) }
-                Section("Details") { TextField("Portionen", text: $recipe.servingsText).accessibilityIdentifier("recipeEditor.servings"); TextField("Vorbereitungszeit", text: durationBinding(\.prepTimeText)); TextField("Kochzeit", text: durationBinding(\.cookTimeText)); Stepper("Bewertung: \(recipe.rating)", value: $recipe.rating, in: 0...5) }
+                Section("Details") {
+                    TextField("Portionen", text: $recipe.servingsText)
+                        .accessibilityIdentifier("recipeEditor.servings")
+                    TextField("Vorbereitungszeit", text: durationBinding(\.prepTimeText))
+                        .accessibilityIdentifier("recipeEditor.prepTime")
+                    TextField("Kochzeit", text: durationBinding(\.cookTimeText))
+                        .accessibilityIdentifier("recipeEditor.cookTime")
+                    Stepper(value: $recipe.rating, in: 0...5) {
+                        Text(SaffronLocalization.format("recipe.rating", table: "Generated", recipe.rating))
+                    }
+                }
                 Section("Rezeptkategorien") {
                     Button { showCategories = true } label: {
                         HStack {
@@ -374,7 +423,7 @@ struct RecipeEditorView: View {
                 Section("Notizen") { TextEditor(text: $recipe.notes).frame(minHeight: 100) }
                 Section("Quelle") { TextField("Name", text: $recipe.sourceName); TextField("https://…", text: Binding(get: { recipe.sourceURL?.absoluteString ?? "" }, set: { recipe.sourceURL = URL(string: $0) })).textInputAutocapitalization(.never).keyboardType(.URL) }
             }
-            .navigationTitle(isNew ? "Neues Rezept" : "Rezept bearbeiten")
+            .navigationTitle(isNew ? String(localized: "Neues Rezept") : String(localized: "Rezept bearbeiten"))
             .saffronScrollableBackground()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("Sichern") { Task { if await model.save(recipe, expectedRevision: isNew ? nil : baseRevision) { dismiss() } } }.disabled(recipe.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).accessibilityIdentifier("recipeEditor.save") } }
             .accessibilityIdentifier("recipeEditor.form")
@@ -383,11 +432,11 @@ struct RecipeEditorView: View {
     }
     private var categorySummary: String {
         let names = model.categories.filter { recipe.categoryIDs.contains($0.id) }.map(\.name)
-        return names.isEmpty ? "Kategorien auswählen" : names.joined(separator: ", ")
+        return names.isEmpty ? String(localized: "Kategorien auswählen") : names.joined(separator: ", ")
     }
     private func durationBinding(_ keyPath: WritableKeyPath<Recipe, String>) -> Binding<String> {
         Binding(
-            get: { RecipeDurationFormatting.displayText(recipe[keyPath: keyPath]) },
+            get: { RecipeDurationFormatting.displayText(recipe[keyPath: keyPath], locale: SaffronLocalization.locale) },
             set: { recipe[keyPath: keyPath] = $0 }
         )
     }

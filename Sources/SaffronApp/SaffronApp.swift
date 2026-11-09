@@ -45,6 +45,8 @@ final class AppModel: ObservableObject {
     @Published var shoppingItems: [ShoppingItem] = []
     @Published var aisleOrder: [Aisle] = Aisle.defaultOrder
     @Published var measurementDecisions: [String: CupWeightDecision] = [:]
+    @Published var cupWeightInferences: [String: IngredientCupWeightInference] = [:]
+    @Published private(set) var cupInferenceDiagnostics: [CupInferenceDiagnosticRecord] = []
     @Published var meals: [MealEntry] = []
     @Published var query = RecipeQuery()
     @Published var errorMessage: String?
@@ -66,16 +68,20 @@ final class AppModel: ObservableObject {
     private var backgroundRefreshTask: Task<Void, Never>?
     private var backgroundRefreshRequested = false
     private var mealRefreshGeneration = 0
+    private let cupWeightInferrer: any CupWeightInferring
+    private var pendingCupWeightInferences: Set<String> = []
 
     init(repository: (any RecipeRepository)? = nil, photoStore: (any PhotoAssetStore)? = nil,
          sharingService: (any HouseholdSharingService)? = nil,
          mutationTransport: (any MutationTransport)? = nil,
-         cloudAssets: (any CloudPhotoAssetTransport)? = nil) {
+         cloudAssets: (any CloudPhotoAssetTransport)? = nil,
+         cupWeightInferrer: (any CupWeightInferring)? = nil) {
         let runtimeConfiguration = AppRuntimeConfiguration.current
         self.runtimeConfiguration = runtimeConfiguration
         self.opensApplicationStore = repository == nil
         self.repository = repository ?? InMemoryRepository()
         self.photoStore = photoStore ?? InMemoryPhotoAssetStore()
+        self.cupWeightInferrer = cupWeightInferrer ?? AppleIntelligenceCupWeightInferrer()
         if let sharingService {
             self.sharingService = sharingService
             self.mutationTransport = mutationTransport
@@ -98,6 +104,7 @@ final class AppModel: ObservableObject {
         guard !hasStarted else { return }
         hasStarted = true
         resetUITestPreferencesIfNeeded()
+        MeasurementPreferenceDefaults.initializeMissingOrInvalidValues()
         if opensApplicationStore {
             do {
                 let configuration = runtimeConfiguration
@@ -116,7 +123,7 @@ final class AppModel: ObservableObject {
                 photoStore = services.1
                 rebuildSyncCoordinator()
             } catch {
-                storageFailureMessage = "Rezeptdaten: \(error.localizedDescription)"
+                storageFailureMessage = SaffronLocalization.errorMessage(error)
                 repository = UnavailableRepository(message: error.localizedDescription)
                 photoStore = UnavailablePhotoStore(message: error.localizedDescription)
                 isStarting = false
@@ -286,8 +293,77 @@ final class AppModel: ObservableObject {
         do {
             let saved = try await repository.saveMeasurementDecision(decision)
             measurementDecisions[saved.ingredientIdentity] = saved
+            cupWeightInferences.removeValue(forKey: saved.ingredientIdentity)
             scheduleBackgroundRefresh()
         } catch { show(error) }
+    }
+
+    func inferCupWeights(inIngredientLines lines: [IngredientLine]) async {
+        await inferCupWeights(inRawLines: lines.filter { !$0.isHeading }.map(\.rawText))
+    }
+
+    func inferCupWeights(inRawLines lines: [String]) async {
+        var candidates: [(identity: String, text: String)] = []
+        var seen: Set<String> = []
+        for line in lines {
+            guard let measurement = IngredientMeasurementParser.parse(line),
+                  measurement.unit == .cup,
+                  IngredientCupWeightTable.match(for: measurement.normalizedIngredientIdentity) == nil,
+                  IngredientLiquidVolumeTable.profile(for: measurement.normalizedIngredientIdentity) == nil else {
+                continue
+            }
+            let identity = measurement.normalizedIngredientIdentity
+            guard measurementDecisions[identity] == nil,
+                  cupWeightInferences[identity] == nil,
+                  !pendingCupWeightInferences.contains(identity),
+                  seen.insert(identity).inserted else { continue }
+            candidates.append((identity, measurement.ingredientText))
+        }
+
+        for candidate in candidates {
+            pendingCupWeightInferences.insert(candidate.identity)
+            cupWeightInferences[candidate.identity] = IngredientCupDefaultInference.inference(
+                ingredientIdentity: candidate.identity,
+                ingredientText: candidate.text
+            )
+            let outcome = await cupWeightInferrer.predict(
+                for: candidate.identity,
+                ingredientText: candidate.text
+            )
+            pendingCupWeightInferences.remove(candidate.identity)
+            recordCupInferenceDiagnostic(ingredientText: candidate.text, source: .automatic, outcome: outcome)
+            if case .predicted(let inference) = outcome,
+               measurementDecisions[candidate.identity] == nil {
+                cupWeightInferences[candidate.identity] = inference
+            }
+        }
+    }
+
+    func appleIntelligenceAvailability() async -> AppleIntelligenceAvailabilityStatus {
+        await cupWeightInferrer.availability()
+    }
+
+    @discardableResult
+    func diagnoseCupPrediction(for ingredientText: String) async -> CupInferenceDiagnosticRecord? {
+        let trimmed = ingredientText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let identity = IngredientMeasurementParser.normalizeIngredientIdentity(trimmed)
+        let outcome = await cupWeightInferrer.predict(for: identity, ingredientText: trimmed)
+        return recordCupInferenceDiagnostic(ingredientText: trimmed, source: .manual, outcome: outcome)
+    }
+
+    @discardableResult
+    private func recordCupInferenceDiagnostic(
+        ingredientText: String,
+        source: CupInferenceDiagnosticSource,
+        outcome: CupInferenceDiagnosticOutcome
+    ) -> CupInferenceDiagnosticRecord {
+        let record = CupInferenceDiagnosticRecord(ingredientText: ingredientText, source: source, outcome: outcome)
+        cupInferenceDiagnostics.insert(record, at: 0)
+        if cupInferenceDiagnostics.count > 50 {
+            cupInferenceDiagnostics.removeLast(cupInferenceDiagnostics.count - 50)
+        }
+        return record
     }
     func deleteMeasurementDecision(identity: String) async {
         do {
@@ -349,7 +425,7 @@ final class AppModel: ObservableObject {
         guard let household else { return }
         var copy = revision.recipe
         copy.id = UUID(); copy.revisionID = UUID(); copy.householdID = household.id
-        copy.name += " (Kopie)"; copy.isDeleted = false; copy.externalID = nil
+        copy.name += " (\(SaffronLocalization.text("recipe.copySuffix", table: "Generated")))"; copy.isDeleted = false; copy.externalID = nil
         _ = await save(copy, expectedRevision: nil)
     }
     func pendingMutationCount() async -> Int {
@@ -389,7 +465,11 @@ final class AppModel: ObservableObject {
             rebuildSyncCoordinator()
             storageFailureMessage = nil
             if let backupURL = recovery.backupURL {
-                errorMessage = "Die Sicherung wurde wiederhergestellt. Die beschädigte Datenbank wurde als \(backupURL.lastPathComponent) aufbewahrt."
+                errorMessage = SaffronLocalization.format(
+                    "recovery.restored",
+                    table: "Generated",
+                    backupURL.lastPathComponent
+                )
             }
             await reload()
             return true
@@ -508,6 +588,7 @@ final class AppModel: ObservableObject {
         defaults.set("light", forKey: "appearance")
         defaults.set(true, forKey: "cooking.keepAwake")
         defaults.set(MeasurementSystem.metric.rawValue, forKey: "measurements.defaultSystem")
+        defaults.removeObject(forKey: MeasurementPreferenceDefaults.cupDisplayKey)
         defaults.removeObject(forKey: CupWeightDecisionStorage.key)
     }
 
@@ -520,7 +601,11 @@ final class AppModel: ObservableObject {
             await reloadLocalProjections()
             await downloadMissingPhotos()
         } catch {
-            errorMessage = "iCloud-Synchronisierung: \(error.localizedDescription)"
+            errorMessage = SaffronLocalization.format(
+                "error.cloudSync",
+                table: "Generated",
+                SaffronLocalization.errorMessage(error)
+            )
         }
     }
 
@@ -547,7 +632,7 @@ final class AppModel: ObservableObject {
                 id: UUID(uuidString: "20000000-0000-0000-0000-000000000001")!,
                 householdID: household.id,
                 name: "Test-Pasta",
-                rawIngredients: "250 g Pasta\n1 EL Olivenöl",
+                rawIngredients: "250 g Pasta\n1 EL Olivenöl\n1 cup Mehl",
                 directions: "Pasta kochen.",
                 servingsText: "2 Portionen",
                 categoryIDs: [category.id]
@@ -574,7 +659,13 @@ final class AppModel: ObservableObject {
                 if let data = try await photoStore.data(for: reference.assetHash) {
                     try await cloudAssets.uploadJPEG(data, hash: reference.assetHash, householdID: recipe.householdID)
                 }
-            } catch { errorMessage = "Foto-Synchronisierung: \(error.localizedDescription)" }
+            } catch {
+                errorMessage = SaffronLocalization.format(
+                    "error.photoSync",
+                    table: "Generated",
+                    SaffronLocalization.errorMessage(error)
+                )
+            }
         }
     }
 
@@ -587,15 +678,27 @@ final class AppModel: ObservableObject {
                    let data = try await cloudAssets.downloadJPEG(hash: hash, householdID: household.id) {
                     downloads[hash] = data
                 }
-            } catch { errorMessage = "Foto-Synchronisierung: \(error.localizedDescription)" }
+            } catch {
+                errorMessage = SaffronLocalization.format(
+                    "error.photoSync",
+                    table: "Generated",
+                    SaffronLocalization.errorMessage(error)
+                )
+            }
         }
         if !downloads.isEmpty {
             do { try await photoStore.saveJPEGBatch(downloads) }
-            catch { errorMessage = "Fotospeicher: \(error.localizedDescription)" }
+            catch {
+                errorMessage = SaffronLocalization.format(
+                    "error.photoStore",
+                    table: "Generated",
+                    SaffronLocalization.errorMessage(error)
+                )
+            }
         }
     }
     func report(_ error: Error) { show(error) }
-    private func show(_ error: Error) { errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
+    private func show(_ error: Error) { errorMessage = SaffronLocalization.errorMessage(error) }
 }
 
 @MainActor

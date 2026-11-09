@@ -39,7 +39,11 @@ struct PlanningView: View {
                     Button { editor = MealEditorRequest(day: day) } label: {
                         Label("Mahlzeit hinzufügen", systemImage: "plus.circle")
                     }
-                    .accessibilityLabel("Mahlzeit für \(day.description) hinzufügen")
+                    .accessibilityLabel(SaffronLocalization.format(
+                        "planning.addMeal",
+                        table: "Generated",
+                        PlanningCalendar.dayFormatter.string(from: day.date(in: .current))
+                    ))
                     .accessibilityIdentifier("planning.add.\(day.description)")
                 } header: {
                     HStack(spacing: 8) {
@@ -74,7 +78,7 @@ struct PlanningView: View {
         Button { editor = MealEditorRequest(day: meal.date, meal: meal) } label: {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(meal.slot.rawValue)
+                    Text(meal.slot.localizedDisplayName)
                         .font(.caption.weight(.semibold)).foregroundStyle(SaffronTheme.secondaryInk)
                     Text(meal.recipeTitleSnapshot).foregroundStyle(.primary)
                     HStack(spacing: 8) {
@@ -86,7 +90,13 @@ struct PlanningView: View {
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
             }
         }
-        .accessibilityLabel("\(meal.slot.rawValue), \(meal.recipeTitleSnapshot), Faktor \(meal.multiplier.formatted())")
+        .accessibilityLabel(SaffronLocalization.format(
+            "planning.mealAccessibility",
+            table: "Generated",
+            meal.slot.localizedDisplayName,
+            meal.recipeTitleSnapshot,
+            meal.multiplier.formatted()
+        ))
         .accessibilityIdentifier("planning.meal.\(meal.id.uuidString)")
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
             if index > 0 {
@@ -194,13 +204,13 @@ private struct MealEditorView: View {
                         RecipePickerView(selection: $recipeID, title: $title)
                     } label: {
                         LabeledContent("Rezept") {
-                            Text(recipeID.flatMap { id in model.recipes.first { $0.id == id }?.name } ?? "Freier Eintrag")
+                            Text(recipeID.flatMap { id in model.recipes.first { $0.id == id }?.name } ?? String(localized: "Freier Eintrag"))
                         }
                     }
                     .accessibilityIdentifier("mealEditor.recipePicker")
                     TextField("Bezeichnung", text: $title).accessibilityIdentifier("mealEditor.title")
                     Picker("Zeit", selection: $slot) {
-                        ForEach(MealSlot.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        ForEach(MealSlot.allCases, id: \.self) { Text($0.localizedDisplayName).tag($0) }
                     }
                     DatePicker("Tag", selection: $date, displayedComponents: .date).accessibilityIdentifier("mealEditor.date")
                 }
@@ -227,7 +237,7 @@ private struct MealEditorView: View {
                     Section { Button("Eintrag löschen", role: .destructive) { Task { await model.delete(original); dismiss() } } }
                 }
             }
-            .navigationTitle(original == nil ? "Mahlzeit hinzufügen" : "Mahlzeit bearbeiten")
+            .navigationTitle(original == nil ? String(localized: "Mahlzeit hinzufügen") : String(localized: "Mahlzeit bearbeiten"))
             .saffronScrollableBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -312,7 +322,7 @@ private struct RecipePickerView: View {
 }
 
 private enum PlanningCalendar {
-    static let locale = Locale(identifier: "de_DE")
+    static let locale = Locale.autoupdatingCurrent
     static let dayFormatter = formatter("EEEE, d. MMMM")
     static let fullDayFormatter = formatter("EEEE, d. MMMM yyyy")
     static let shortDayFormatter = formatter("d. MMM yyyy")

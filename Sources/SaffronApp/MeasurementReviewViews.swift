@@ -41,12 +41,14 @@ struct MeasurementSystemToggleButton: View {
         .controlSize(.small)
         .tint(isConverted ? SaffronTheme.accent : SaffronTheme.secondaryInk)
         .accessibilityLabel("Zutatenmaße")
-        .accessibilityValue(isConverted ? "\(systemName), ein" : "Originalmaße, aus")
+        .accessibilityValue(isConverted
+            ? "\(systemName), \(String(localized: "Ein"))"
+            : String(localized: "Originalmaße, aus"))
         .accessibilityHint("Wechselt zwischen dem Standardmaßsystem und den Originalmaßen")
     }
 
-    private var label: String { isConverted ? systemName : "Original" }
-    private var systemName: String { system == .metric ? "Metrisch" : "US" }
+    private var label: String { isConverted ? systemName : String(localized: "Original") }
+    private var systemName: String { system == .metric ? String(localized: "Metrisch") : String(localized: "US") }
 }
 
 struct MeasurementReviewButton: View {
@@ -61,7 +63,11 @@ struct MeasurementReviewButton: View {
                 .foregroundStyle(SaffronTheme.information)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Unsichere Umrechnung für \(review.ingredientText) prüfen")
+        .accessibilityLabel(SaffronLocalization.format(
+            "measurement.review.open",
+            table: "Generated",
+            review.ingredientText
+        ))
         .accessibilityHint("Zeigt die angenommene Zutatendichte und ermöglicht Bestätigen oder Korrigieren")
         .sheet(item: $presentedReview) { value in
             MeasurementConversionReviewSheet(review: value) { decision in
@@ -76,12 +82,28 @@ private struct MeasurementConversionReviewSheet: View {
     let review: MeasurementConversionReview
     let save: (CupWeightDecision) -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var selectedConversionKind: IngredientCupConversionKind
     @State private var customGrams: String
+    @State private var customMilliliters: String
+    @State private var weightReferenceID: String?
+    @State private var volumeReferenceID: String?
+    @State private var referenceWasChanged = false
+    @State private var valueWasAdjusted = false
+    @State private var isReferencePickerPresented = false
 
     init(review: MeasurementConversionReview, save: @escaping (CupWeightDecision) -> Void) {
         self.review = review
         self.save = save
-        _customGrams = State(initialValue: NSDecimalNumber(decimal: review.gramsPerCup).stringValue)
+        _selectedConversionKind = State(initialValue: review.conversionKind)
+        _customGrams = State(initialValue: review.conversionKind == .weight
+            ? NSDecimalNumber(decimal: review.gramsPerCup).stringValue
+            : "240")
+        _customMilliliters = State(initialValue: review.conversionKind == .volume
+            ? NSDecimalNumber(decimal: review.gramsPerCup).stringValue
+            : "240")
+        let reference = IngredientCupReferenceCatalog.profile(id: review.profileID)
+        _weightReferenceID = State(initialValue: reference?.conversionKind == .weight ? reference?.profileID : nil)
+        _volumeReferenceID = State(initialValue: reference?.conversionKind == .volume ? reference?.profileID : nil)
     }
 
     var body: some View {
@@ -96,78 +118,99 @@ private struct MeasurementConversionReviewSheet: View {
                             .font(.title2.bold())
                             .foregroundStyle(SaffronTheme.primaryInk)
                             .fixedSize(horizontal: false, vertical: true)
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("1 Cup")
-                            Image(systemName: "arrow.right").foregroundStyle(SaffronTheme.secondaryInk)
-                            Text("\(gramsText(review.gramsPerCup)) g").font(.title3.bold())
-                            Spacer(minLength: 0)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel("Vorschlag: ein Cup entspricht \(gramsText(review.gramsPerCup)) Gramm")
-                    }
-                    .padding(16)
-                    .background(SaffronTheme.wash, in: RoundedRectangle(cornerRadius: 16))
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Warum dieser Wert?").font(.headline)
-                        Text(review.explanation)
+                        Text(headerExplanation)
                             .font(.subheadline)
                             .foregroundStyle(SaffronTheme.secondaryInk)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-
-                    Button {
-                        save(CupWeightDecision(
-                            ingredientIdentity: review.ingredientIdentity,
-                            kind: .confirmed,
-                            gramsPerCup: review.gramsPerCup,
-                            profileID: review.profileID
-                        ))
-                    } label: {
-                        Label("\(gramsText(review.gramsPerCup)) g pro Cup verwenden", systemImage: "checkmark")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(SaffronTheme.accent)
-                    .accessibilityIdentifier("measurementReview.confirm")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .background(SaffronTheme.wash, in: RoundedRectangle(cornerRadius: 16))
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Anderes Gewicht").font(.headline)
-                        Text("Wenn die Zutat anders gemahlen, gesiebt oder gepackt ist, kannst du das Gewicht korrigieren.")
-                            .font(.footnote)
-                            .foregroundStyle(SaffronTheme.secondaryInk)
-                        HStack {
-                            TextField("Gramm", text: $customGrams)
-                                .keyboardType(.decimalPad)
-                                .textFieldStyle(.roundedBorder)
-                                .accessibilityLabel("Eigenes Gewicht in Gramm pro Cup")
-                            Text("g pro Cup")
+                        Text("Umrechnung festlegen").font(.headline)
+                        Picker("Einheit", selection: $selectedConversionKind) {
+                            Text("ml").tag(IngredientCupConversionKind.volume)
+                            Text("g").tag(IngredientCupConversionKind.weight)
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("measurementReview.unit")
+
+                        if selectedConversionKind == .weight {
+                            Text(isShowingAISuggestion ? "Vorgeschlagen" : "Vergleichszutat")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(SaffronTheme.secondaryInk)
+                            Button {
+                                isReferencePickerPresented = true
+                            } label: {
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(selectedReference.map(IngredientReferencePresentation.name) ?? String(localized: "Vergleichszutat wählen"))
+                                            .foregroundStyle(SaffronTheme.primaryInk)
+                                            .multilineTextAlignment(.leading)
+                                    }
+                                    Spacer(minLength: 8)
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(SaffronTheme.secondaryInk)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(12)
+                            .background(SaffronTheme.canvas, in: RoundedRectangle(cornerRadius: 12))
+                            .overlay { RoundedRectangle(cornerRadius: 12).stroke(SaffronTheme.divider) }
+                            .accessibilityIdentifier("measurementReview.reference")
+
+                            Text("Gewicht pro Cup")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(SaffronTheme.secondaryInk)
+                            HStack {
+                                TextField("Gramm", text: amountBinding)
+                                    .accessibilityLabel("Eigenes Gewicht in Gramm pro Cup")
+                                Text(SaffronLocalization.text("measurement.review.weightUnit", table: "Generated"))
+                                    .font(.subheadline)
+                                    .foregroundStyle(SaffronTheme.secondaryInk)
+                            }
+                            .keyboardType(.decimalPad)
+                            .textFieldStyle(.roundedBorder)
+                        } else {
+                            Text(SaffronLocalization.format(
+                                "measurement.review.fixedVolume",
+                                table: "Generated",
+                                currentAmountText
+                            ))
                                 .font(.subheadline)
                                 .foregroundStyle(SaffronTheme.secondaryInk)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("measurementReview.fixedVolume")
                         }
-                        Button("Eigenes Gewicht verwenden") {
-                            guard let grams = parsedCustomGrams, grams > 0 else { return }
-                            save(CupWeightDecision(
-                                ingredientIdentity: review.ingredientIdentity,
-                                kind: .corrected,
-                                gramsPerCup: grams,
-                                profileID: review.profileID
-                            ))
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(parsedCustomGrams.map { $0 <= 0 } ?? true)
-                        .accessibilityIdentifier("measurementReview.correct")
                     }
                     .padding(16)
                     .background(SaffronTheme.surface, in: RoundedRectangle(cornerRadius: 16))
                     .overlay { RoundedRectangle(cornerRadius: 16).stroke(SaffronTheme.divider) }
 
-                    Button("Originalmaß für diese Zutat beibehalten") {
+                    Button {
+                        saveCurrentDecision()
+                    } label: {
+                        Label("Umrechnung übernehmen", systemImage: "checkmark")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(SaffronTheme.accent)
+                    .disabled(parsedCustomAmount == nil)
+                    .accessibilityIdentifier("measurementReview.confirm")
+
+                    Button {
                         save(CupWeightDecision(
                             ingredientIdentity: review.ingredientIdentity,
                             kind: .keepOriginal,
-                            profileID: review.profileID
+                            profileID: selectedReferenceID ?? review.profileID
                         ))
+                    } label: {
+                        Text("Originalmaß beibehalten")
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
                     .tint(SaffronTheme.secondaryInk)
@@ -184,17 +227,230 @@ private struct MeasurementConversionReviewSheet: View {
             .navigationTitle("Umrechnung prüfen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Abbrechen") { dismiss() } }
+            .sheet(isPresented: $isReferencePickerPresented) {
+                ReferenceIngredientPicker(
+                    conversionKind: selectedConversionKind,
+                    selectedProfileID: selectedReferenceID,
+                    suggestedProfileID: qualifiedAISuggestionID
+                ) { profile in
+                    selectReference(profile)
+                    isReferencePickerPresented = false
+                }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+            }
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 
+    private var headerExplanation: String {
+        let initialReference = IngredientCupReferenceCatalog.profile(id: review.profileID)
+        if review.source == .appleIntelligence, let initialReference {
+            return SaffronLocalization.format(
+                "measurement.review.aiReferenceExplanation",
+                table: "Generated",
+                IngredientReferencePresentation.name(initialReference)
+            )
+        }
+        if let initialReference {
+            return SaffronLocalization.format(
+                "measurement.review.referenceExplanation",
+                table: "Generated",
+                IngredientReferencePresentation.name(initialReference)
+            )
+        }
+        if review.profileID == "default-fallback" {
+            return SaffronLocalization.text(
+                review.conversionKind == .volume
+                    ? "measurement.review.defaultVolumeExplanation"
+                    : "measurement.review.defaultWeightExplanation",
+                table: "Generated"
+            )
+        }
+        return review.explanation
+    }
+
+    private var currentAmountText: String {
+        parsedCustomAmount.map(gramsText) ?? "—"
+    }
+
+    private var amountBinding: Binding<String> {
+        Binding(
+            get: { customGrams },
+            set: { newValue in
+                customGrams = newValue
+                valueWasAdjusted = parsedAmount(newValue) != selectedReference?.amountPerCup
+            }
+        )
+    }
+
+    private var selectedReferenceID: String? {
+        selectedConversionKind == .volume ? volumeReferenceID : weightReferenceID
+    }
+
+    private var selectedReference: IngredientCupReferenceProfile? {
+        selectedReferenceID.flatMap(IngredientCupReferenceCatalog.profile(id:))
+    }
+
+    private var qualifiedAISuggestionID: String? {
+        guard review.source == .appleIntelligence,
+              IngredientCupReferenceCatalog.profile(id: review.profileID) != nil else { return nil }
+        return review.profileID
+    }
+
+    private var isShowingAISuggestion: Bool {
+        selectedReferenceID == qualifiedAISuggestionID
+            && !referenceWasChanged
+            && !valueWasAdjusted
+    }
+
     private var parsedCustomGrams: Decimal? {
-        Decimal(string: customGrams.replacingOccurrences(of: ",", with: "."), locale: Locale(identifier: "en_US_POSIX"))
+        parsedAmount(customGrams)
+    }
+
+    private var parsedCustomMilliliters: Decimal? {
+        parsedAmount(customMilliliters)
+    }
+
+    private var parsedCustomAmount: Decimal? {
+        let value = selectedConversionKind == .volume ? parsedCustomMilliliters : parsedCustomGrams
+        guard let value, value > 0 else { return nil }
+        return value
+    }
+
+    private func saveCurrentDecision() {
+        guard let value = parsedCustomAmount else { return }
+        let initialReferenceID = IngredientCupReferenceCatalog.profile(id: review.profileID)?.profileID
+        let isOriginalProposal = selectedConversionKind == review.conversionKind
+            && value == review.gramsPerCup
+            && selectedReferenceID == initialReferenceID
+        save(CupWeightDecision(
+            ingredientIdentity: review.ingredientIdentity,
+            kind: isOriginalProposal ? .confirmed : .corrected,
+            gramsPerCup: selectedConversionKind == .weight ? value : nil,
+            conversionKind: selectedConversionKind,
+            millilitersPerCup: selectedConversionKind == .volume ? value : nil,
+            profileID: selectedReferenceID ?? (isOriginalProposal ? review.profileID : nil)
+        ))
+    }
+
+    private func selectReference(_ profile: IngredientCupReferenceProfile) {
+        selectedConversionKind = profile.conversionKind
+        let amount = NSDecimalNumber(decimal: profile.amountPerCup).stringValue
+        if profile.conversionKind == .volume {
+            volumeReferenceID = profile.profileID
+            customMilliliters = amount
+        } else {
+            weightReferenceID = profile.profileID
+            customGrams = amount
+        }
+        referenceWasChanged = profile.profileID != qualifiedAISuggestionID
+        valueWasAdjusted = false
+    }
+
+    private func parsedAmount(_ text: String) -> Decimal? {
+        Decimal(string: text.replacingOccurrences(of: ",", with: "."), locale: Locale(identifier: "en_US_POSIX"))
     }
 
     private func gramsText(_ value: Decimal) -> String {
-        NSDecimalNumber(decimal: value).stringValue
+        IngredientMeasurementFormatter.formatQuantity(
+            MeasurementQuantity(value),
+            preferFractions: false,
+            roundToWhole: true
+        )
+    }
+}
+
+private struct ReferenceIngredientPicker: View {
+    let conversionKind: IngredientCupConversionKind
+    let selectedProfileID: String?
+    let suggestedProfileID: String?
+    let select: (IngredientCupReferenceProfile) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var searchText = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let suggestedProfile {
+                    Section("Vorgeschlagen") {
+                        referenceRow(suggestedProfile)
+                    }
+                }
+                Section("Alle Zutaten") {
+                    ForEach(filteredProfiles, id: \.profileID) { profile in
+                        referenceRow(profile)
+                    }
+                }
+            }
+            .saffronScrollableBackground()
+            .searchable(text: $searchText, prompt: "Suchen")
+            .navigationTitle("Vergleichszutat wählen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Abbrechen") { dismiss() } }
+        }
+    }
+
+    private var profiles: [IngredientCupReferenceProfile] {
+        IngredientCupReferenceCatalog.profiles
+            .filter { $0.conversionKind == conversionKind && $0.profileID != suggestedProfileID }
+            .sorted { IngredientReferencePresentation.name($0).localizedStandardCompare(IngredientReferencePresentation.name($1)) == .orderedAscending }
+    }
+
+    private var filteredProfiles: [IngredientCupReferenceProfile] {
+        guard !searchText.isEmpty else { return profiles }
+        return profiles.filter { profile in
+            IngredientReferencePresentation.name(profile).localizedCaseInsensitiveContains(searchText)
+                || profile.aliases.contains { $0.localizedCaseInsensitiveContains(searchText) }
+        }
+    }
+
+    private var suggestedProfile: IngredientCupReferenceProfile? {
+        guard let suggestedProfileID,
+              let profile = IngredientCupReferenceCatalog.profile(id: suggestedProfileID),
+              profile.conversionKind == conversionKind else { return nil }
+        return profile
+    }
+
+    private func referenceRow(_ profile: IngredientCupReferenceProfile) -> some View {
+        Button { select(profile) } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(IngredientReferencePresentation.name(profile))
+                    .foregroundStyle(SaffronTheme.primaryInk)
+                Spacer(minLength: 8)
+                Text(verbatim: "\(format(profile.amountPerCup)) \(profile.conversionKind == .volume ? "ml" : "g")/Cup")
+                    .font(.subheadline)
+                    .foregroundStyle(SaffronTheme.secondaryInk)
+                    .fixedSize()
+                if profile.profileID == selectedProfileID {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(SaffronTheme.accent)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(profile.profileID == selectedProfileID ? .isSelected : [])
+        .accessibilityIdentifier("measurementReference.\(profile.profileID)")
+    }
+
+    private func format(_ value: Decimal) -> String {
+        IngredientMeasurementFormatter.formatQuantity(
+            MeasurementQuantity(value),
+            preferFractions: false,
+            roundToWhole: true
+        )
+    }
+}
+
+private enum IngredientReferencePresentation {
+    static func name(_ profile: IngredientCupReferenceProfile) -> String {
+        let languageCode = SaffronLocalization.locale.language.languageCode?.identifier
+        let alias = languageCode == "de" ? profile.aliases.last : profile.aliases.first
+        return (alias ?? profile.profileID.replacingOccurrences(of: "-", with: " "))
+            .localizedCapitalized
     }
 }
 
@@ -262,18 +518,39 @@ struct CupWeightDecisionListView: View {
     }
 
     private func summary(_ decision: CupWeightDecision) -> String {
+        if decision.kind != .keepOriginal, decision.conversionKind == .volume {
+            return SaffronLocalization.format(
+                "measurement.decision.volume",
+                table: "Generated",
+                gramsText(decision.millilitersPerCup ?? 240)
+            )
+        }
         switch decision.kind {
         case .confirmed:
-            return "Bestätigt · \(gramsText(decision.gramsPerCup)) g pro Cup"
+            return SaffronLocalization.format(
+                "measurement.decision.confirmed",
+                table: "Generated",
+                gramsText(decision.gramsPerCup)
+            )
         case .corrected:
-            return "Manuell korrigiert · \(gramsText(decision.gramsPerCup)) g pro Cup"
+            return SaffronLocalization.format(
+                "measurement.decision.corrected",
+                table: "Generated",
+                gramsText(decision.gramsPerCup)
+            )
         case .keepOriginal:
-            return "Originalmaß beibehalten"
+            return String(localized: "Originalmaß beibehalten")
         }
     }
 
     private func gramsText(_ value: Decimal?) -> String {
-        value.map { NSDecimalNumber(decimal: $0).stringValue } ?? "–"
+        value.map {
+            IngredientMeasurementFormatter.formatQuantity(
+                MeasurementQuantity($0),
+                preferFractions: false,
+                roundToWhole: true
+            )
+        } ?? "–"
     }
 
     private func remove(_ decision: CupWeightDecision) {
@@ -292,14 +569,18 @@ private struct MeasurementDecisionEditorSheet: View {
     let delete: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var useOriginal: Bool
+    @State private var useVolume: Bool
     @State private var grams: String
+    @State private var milliliters: String
 
     init(decision: CupWeightDecision, save: @escaping (CupWeightDecision) -> Void, delete: @escaping () -> Void) {
         self.decision = decision
         self.save = save
         self.delete = delete
         _useOriginal = State(initialValue: decision.kind == .keepOriginal)
+        _useVolume = State(initialValue: decision.conversionKind == .volume)
         _grams = State(initialValue: decision.gramsPerCup.map { NSDecimalNumber(decimal: $0).stringValue } ?? "")
+        _milliliters = State(initialValue: NSDecimalNumber(decimal: decision.millilitersPerCup ?? 240).stringValue)
     }
 
     var body: some View {
@@ -311,17 +592,32 @@ private struct MeasurementDecisionEditorSheet: View {
                 Section("Verhalten") {
                     Toggle("Originalmaß beibehalten", isOn: $useOriginal)
                     if !useOriginal {
-                        LabeledContent("Gewicht pro Cup") {
-                            HStack(spacing: 5) {
-                                TextField("Gramm", text: $grams)
-                                    .keyboardType(.decimalPad)
-                                    .multilineTextAlignment(.trailing)
-                                Text("g")
-                            }
+                        Picker(SaffronLocalization.text("measurement.decisionEditor.conversion", table: "Generated"), selection: $useVolume) {
+                            Text(SaffronLocalization.text("measurement.decisionEditor.asVolume", table: "Generated")).tag(true)
+                            Text(SaffronLocalization.text("measurement.decisionEditor.asWeight", table: "Generated")).tag(false)
                         }
-                        Text("Passe den Wert an, wenn Mahlgrad, Zubereitung oder Packweise von der ursprünglichen Annahme abweichen.")
-                            .font(.footnote)
-                            .foregroundStyle(SaffronTheme.secondaryInk)
+                        if useVolume {
+                            LabeledContent(SaffronLocalization.text("measurement.decisionEditor.volumePerCup", table: "Generated")) {
+                                HStack(spacing: 5) {
+                                    TextField("Milliliter", text: $milliliters)
+                                        .keyboardType(.decimalPad)
+                                        .multilineTextAlignment(.trailing)
+                                    Text("ml")
+                                }
+                            }
+                        } else {
+                            LabeledContent("Gewicht pro Cup") {
+                                HStack(spacing: 5) {
+                                    TextField("Gramm", text: $grams)
+                                        .keyboardType(.decimalPad)
+                                        .multilineTextAlignment(.trailing)
+                                    Text("g")
+                                }
+                            }
+                            Text("Passe den Wert an, wenn Mahlgrad, Zubereitung oder Packweise von der ursprünglichen Annahme abweichen.")
+                                .font(.footnote)
+                                .foregroundStyle(SaffronTheme.secondaryInk)
+                        }
                     }
                 }
                 Section {
@@ -335,7 +631,7 @@ private struct MeasurementDecisionEditorSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Sichern") { saveDecision() }
-                        .disabled(!useOriginal && parsedGrams == nil)
+                        .disabled(!useOriginal && (useVolume ? parsedMilliliters == nil : parsedGrams == nil))
                         .accessibilityIdentifier("measurementDecision.save")
                 }
             }
@@ -347,6 +643,11 @@ private struct MeasurementDecisionEditorSheet: View {
         return value
     }
 
+    private var parsedMilliliters: Decimal? {
+        guard let value = Decimal(string: milliliters.replacingOccurrences(of: ",", with: "."), locale: Locale(identifier: "en_US_POSIX")), value > 0 else { return nil }
+        return value
+    }
+
     private func saveDecision() {
         if useOriginal {
             save(CupWeightDecision(
@@ -354,13 +655,268 @@ private struct MeasurementDecisionEditorSheet: View {
                 kind: .keepOriginal,
                 profileID: decision.profileID
             ))
+        } else if useVolume, let value = parsedMilliliters {
+            save(CupWeightDecision(
+                ingredientIdentity: decision.ingredientIdentity,
+                kind: .corrected,
+                conversionKind: .volume,
+                millilitersPerCup: value,
+                profileID: decision.profileID
+            ))
         } else if let value = parsedGrams {
             save(CupWeightDecision(
                 ingredientIdentity: decision.ingredientIdentity,
                 kind: .corrected,
                 gramsPerCup: value,
+                conversionKind: .weight,
                 profileID: decision.profileID
             ))
+        }
+    }
+}
+
+struct AppleIntelligenceDiagnosticsView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var availability: AppleIntelligenceAvailabilityStatus?
+    @State private var ingredientText = ""
+    @State private var isTesting = false
+    @State private var latestResult: CupInferenceDiagnosticRecord?
+    @State private var diagnosticTask: Task<Void, Never>?
+
+    var body: some View {
+        Form {
+            Section("Verfügbarkeit") {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: availability == .available ? "checkmark.circle.fill" : "info.circle.fill")
+                        .foregroundStyle(availability == .available ? SaffronTheme.success : SaffronTheme.information)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(availabilityTitle)
+                            .font(.headline)
+                        Text(availabilityDetail)
+                            .font(.footnote)
+                            .foregroundStyle(SaffronTheme.secondaryInk)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("intelligence.status")
+
+                Button("Status aktualisieren") {
+                    Task { availability = await model.appleIntelligenceAvailability() }
+                }
+            }
+
+            Section {
+                TextField("Zutat", text: $ingredientText)
+                    .textInputAutocapitalization(.never)
+                    .submitLabel(.go)
+                    .onSubmit(runTest)
+                    .accessibilityIdentifier("intelligence.ingredient")
+                Button {
+                    runTest()
+                } label: {
+                    HStack {
+                        Text("Vorhersage testen")
+                        Spacer()
+                        if isTesting { ProgressView() }
+                    }
+                }
+                .disabled(isTesting || ingredientText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("intelligence.test")
+            } header: {
+                Text("Zutat testen")
+            } footer: {
+                Text("Der Test wird nicht als Umrechnungsentscheidung gespeichert oder synchronisiert.")
+            }
+
+            if let latestResult {
+                Section("Letztes Ergebnis") {
+                    AppleIntelligenceDiagnosticResultView(record: latestResult)
+                        .accessibilityIdentifier("intelligence.result")
+                }
+            }
+
+            if !recentRecords.isEmpty {
+                Section("Letzte Versuche auf diesem Gerät") {
+                    ForEach(recentRecords) { record in
+                        AppleIntelligenceDiagnosticResultView(record: record, compact: true)
+                    }
+                }
+            }
+        }
+        .saffronScrollableBackground()
+        .navigationTitle("Apple Intelligence")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            availability = await model.appleIntelligenceAvailability()
+        }
+        .onDisappear {
+            diagnosticTask?.cancel()
+        }
+    }
+
+    private var availabilityTitle: String {
+        switch availability {
+        case .available: String(localized: "Hauptmodell verfügbar")
+        case .appleIntelligenceNotEnabled: String(localized: "Apple Intelligence ist ausgeschaltet")
+        case .deviceNotEligible: String(localized: "Dieses Gerät wird nicht unterstützt")
+        case .modelNotReady: String(localized: "Modell noch nicht bereit")
+        case .unsupportedOS: String(localized: "Foundation Models werden von diesem System nicht unterstützt")
+        case .unavailable: String(localized: "Nicht verfügbar")
+        case nil: String(localized: "Wird geprüft …")
+        }
+    }
+
+    private var recentRecords: [CupInferenceDiagnosticRecord] {
+        Array(model.cupInferenceDiagnostics
+            .filter { $0.id != latestResult?.id }
+            .prefix(10))
+    }
+
+    private var availabilityDetail: String {
+        switch availability {
+        case .available:
+            String(localized: "Die Systemprüfung bestätigt nur das Hauptmodell. Der Test unten prüft zusätzlich, ob alle Komponenten tatsächlich eine Vorhersage ausführen können.")
+        case .appleIntelligenceNotEnabled:
+            String(localized: "Aktiviere Apple Intelligence in den iOS-Einstellungen, um Modellvorhersagen zu testen.")
+        case .deviceNotEligible:
+            String(localized: "Das On-Device-Modell ist auf diesem iPhone nicht verfügbar.")
+        case .modelNotReady:
+            String(localized: "Das Modell wird möglicherweise noch geladen. Versuche es später erneut.")
+        case .unsupportedOS:
+            String(localized: "Für diese Systemversion verwendet Saffron nur die geprüfte Standardregel.")
+        case .unavailable(let reason):
+            SaffronLocalization.format("intelligence.availability.unknown", table: "Generated", reason)
+        case nil:
+            String(localized: "Der Status wird direkt auf diesem Gerät abgefragt.")
+        }
+    }
+
+    private func runTest() {
+        let input = ingredientText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !input.isEmpty, !isTesting else { return }
+        diagnosticTask?.cancel()
+        isTesting = true
+        diagnosticTask = Task {
+            let record = await model.diagnoseCupPrediction(for: input)
+            guard !Task.isCancelled else { return }
+            latestResult = record
+            availability = await model.appleIntelligenceAvailability()
+            isTesting = false
+        }
+    }
+}
+
+private struct AppleIntelligenceDiagnosticResultView: View {
+    let record: CupInferenceDiagnosticRecord
+    var compact = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: compact ? 3 : 7) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(record.ingredientText)
+                    .font(compact ? .body : .headline)
+                    .lineLimit(compact ? 1 : nil)
+                Spacer()
+                Text(record.date.formatted(date: .omitted, time: .shortened))
+                    .font(.caption)
+                    .foregroundStyle(SaffronTheme.secondaryInk)
+            }
+            Text(resultTitle)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(isSuccess ? SaffronTheme.success : SaffronTheme.primaryInk)
+                .fixedSize(horizontal: false, vertical: true)
+            if !compact || !isSuccess {
+                Text(resultDetail)
+                    .font(.footnote)
+                    .foregroundStyle(SaffronTheme.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !compact, let technicalDetail {
+                DisclosureGroup("Technische Details") {
+                    ScrollView {
+                        Text(technicalDetail)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(SaffronTheme.secondaryInk)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 180)
+                }
+            }
+            Text(SaffronLocalization.text(
+                record.source == .manual
+                    ? "intelligence.source.manual"
+                    : "intelligence.source.automatic",
+                table: "Generated"
+            ))
+                .font(.caption2)
+                .foregroundStyle(SaffronTheme.secondaryInk)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var isSuccess: Bool {
+        if case .predicted = record.outcome { return true }
+        return false
+    }
+
+    private var resultTitle: String {
+        switch record.outcome {
+        case .predicted(let inference):
+            let amount = IngredientMeasurementFormatter.formatQuantity(
+                MeasurementQuantity(inference.gramsPerCup),
+                preferFractions: false,
+                roundToWhole: true
+            )
+            return inference.conversionKind == .volume
+                ? SaffronLocalization.format("intelligence.result.volume", table: "Generated", amount)
+                : SaffronLocalization.format("intelligence.result.weight", table: "Generated", amount)
+        case .unavailable(let status):
+            return unavailableTitle(status)
+        case .invalidResponse:
+            return String(localized: "Ungültige Modellantwort")
+        case .modelAssetsUnavailable:
+            return String(localized: "Modellkomponenten fehlen")
+        case .generationFailed:
+            return String(localized: "Vorhersage fehlgeschlagen")
+        }
+    }
+
+    private var resultDetail: String {
+        switch record.outcome {
+        case .predicted(let inference):
+            return inference.explanation
+        case .unavailable(let status):
+            return unavailableTitle(status)
+        case .invalidResponse:
+            return String(localized: "Die erzeugte Antwort enthielt keinen verwendbaren Cup-Wert.")
+        case .modelAssetsUnavailable(_, let isSimulator):
+            return isSimulator
+                ? String(localized: "Der Simulator meldet das Hauptmodell als verfügbar, aber eine erforderliche lokale Modellkomponente fehlt. Teste die Vorhersage auf einem unterstützten echten iPhone.")
+                : String(localized: "Eine erforderliche lokale Modellkomponente fehlt. Prüfe, ob Apple Intelligence vollständig geladen ist, und versuche es erneut.")
+        case .generationFailed:
+            return String(localized: "Das On-Device-Modell konnte diese Vorhersage nicht abschließen.")
+        }
+    }
+
+    private var technicalDetail: String? {
+        switch record.outcome {
+        case .invalidResponse(let detail),
+             .modelAssetsUnavailable(let detail, _),
+             .generationFailed(let detail): detail
+        case .predicted, .unavailable: nil
+        }
+    }
+
+    private func unavailableTitle(_ status: AppleIntelligenceAvailabilityStatus) -> String {
+        switch status {
+        case .available: String(localized: "Verfügbar")
+        case .appleIntelligenceNotEnabled: String(localized: "Apple Intelligence ist ausgeschaltet")
+        case .deviceNotEligible: String(localized: "Dieses Gerät wird nicht unterstützt")
+        case .modelNotReady: String(localized: "Modell noch nicht bereit")
+        case .unsupportedOS: String(localized: "System nicht unterstützt")
+        case .unavailable(let reason): reason
         }
     }
 }

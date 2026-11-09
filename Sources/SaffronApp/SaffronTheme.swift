@@ -60,18 +60,34 @@ extension View {
 }
 
 struct SaffronBrandMark: View {
+    enum Backdrop {
+        case tile
+        case transparent
+    }
+
     @Environment(\.colorScheme) private var colorScheme
     var size: CGFloat = 72
+    var backdrop: Backdrop = .tile
 
     var body: some View {
-        let background = colorScheme == .dark ? SaffronTheme.canvas : SaffronTheme.highlight
+        let tileColor = colorScheme == .dark ? SaffronTheme.canvas : SaffronTheme.highlight
         let foreground = colorScheme == .dark ? SaffronTheme.accent : SaffronTheme.primaryInk
 
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
-                .fill(background)
-            SaffronPotShape().fill(foreground)
-            SaffronPotLetter().fill(background)
+            if backdrop == .tile {
+                RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+                    .fill(tileColor)
+                SaffronPotShape().fill(foreground)
+                SaffronPotLetter().fill(tileColor)
+            } else {
+                ZStack {
+                    SaffronPotShape().fill(foreground)
+                    SaffronPotLetter()
+                        .fill(.black)
+                        .blendMode(.destinationOut)
+                }
+                .compositingGroup()
+            }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)

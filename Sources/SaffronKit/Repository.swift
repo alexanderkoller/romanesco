@@ -467,8 +467,14 @@ public struct StoreState: Codable, Sendable {
         let identity = input.ingredientIdentity.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !identity.isEmpty else { throw DomainError.validation("Measurement decision needs an ingredient identity.") }
         if input.kind != .keepOriginal {
-            guard let grams = input.gramsPerCup, grams > 0 else {
-                throw DomainError.validation("Cup weight must be greater than zero.")
+            if input.conversionKind == .volume {
+                guard let milliliters = input.millilitersPerCup, milliliters > 0 else {
+                    throw DomainError.validation("Cup volume must be greater than zero.")
+                }
+            } else {
+                guard let grams = input.gramsPerCup, grams > 0 else {
+                    throw DomainError.validation("Cup weight must be greater than zero.")
+                }
             }
         }
         var value = input

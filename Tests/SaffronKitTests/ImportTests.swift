@@ -84,7 +84,11 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(RecipeDurationFormatting.displayText("PT0H30M", locale: german), "30 Min.")
         XCTAssertEqual(RecipeDurationFormatting.displayText("PT4H30M", locale: german), "4 Std., 30 Min.")
         XCTAssertEqual(RecipeDurationFormatting.displayText("P1DT2H5M", locale: german), "1 Tg., 2 Std. und 5 Min.")
+        XCTAssertEqual(RecipeDurationFormatting.displayText("10 minutes", locale: german), "10 Min.")
+        XCTAssertEqual(RecipeDurationFormatting.displayText("1 hour and 30 minutes", locale: german), "1 Std., 30 Min.")
+        XCTAssertEqual(RecipeDurationFormatting.displayText("10 Minuten", locale: Locale(identifier: "en_US")), "10 min")
         XCTAssertEqual(RecipeDurationFormatting.displayText("ca. 45 Minuten", locale: german), "ca. 45 Minuten")
+        XCTAssertEqual(RecipeDurationFormatting.storageText("10 minutes"), "10 minutes")
     }
 
     func testJSONLDGraphAndSections() throws {

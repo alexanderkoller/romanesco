@@ -34,7 +34,7 @@ public enum RecipeDurationFormatting {
     /// values pass through unchanged so older recipes remain readable.
     public static func displayText(_ text: String, locale: Locale = .current) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let seconds = durationSeconds(trimmed) else { return trimmed }
+        guard let seconds = durationSeconds(trimmed) ?? legacyDurationSeconds(trimmed) else { return trimmed }
 
         let formatter = DateComponentsFormatter()
         formatter.allowedUnits = [.day, .hour, .minute, .second]
@@ -45,6 +45,44 @@ public enum RecipeDurationFormatting {
         calendar.locale = locale
         formatter.calendar = calendar
         return formatter.string(from: seconds) ?? trimmed
+    }
+
+    /// Recognizes only plain legacy duration values at display time. Persisted
+    /// free text remains untouched, and prose such as "about 10 minutes" is
+    /// deliberately not interpreted.
+    private static func legacyDurationSeconds(_ text: String) -> TimeInterval? {
+        let pattern = #"(?i)(\d+(?:[.,]\d+)?)\s*(seconds?|secs?|sec|sekunden?|sek|minutes?|mins?|min|minutes?|minuten?|hours?|hrs?|hr|stunden?|std|days?|tage?|tag)\b"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let fullRange = NSRange(text.startIndex..<text.endIndex, in: text)
+        let matches = regex.matches(in: text, range: fullRange)
+        guard !matches.isEmpty else { return nil }
+
+        var remainder = text
+        for match in matches.reversed() {
+            guard let range = Range(match.range, in: remainder) else { return nil }
+            remainder.replaceSubrange(range, with: " ")
+        }
+        remainder = remainder
+            .lowercased()
+            .replacingOccurrences(of: #"\b(?:and|und)\b"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: ",", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard remainder.isEmpty else { return nil }
+
+        return matches.reduce(0) { total, match in
+            guard let numberRange = Range(match.range(at: 1), in: text),
+                  let unitRange = Range(match.range(at: 2), in: text),
+                  let number = Double(text[numberRange].replacingOccurrences(of: ",", with: ".")) else {
+                return total
+            }
+            let unit = text[unitRange].lowercased()
+            let factor: Double
+            if unit.hasPrefix("d") || unit.hasPrefix("tag") { factor = 86_400 }
+            else if unit.hasPrefix("h") || unit.hasPrefix("st") { factor = 3_600 }
+            else if unit.hasPrefix("m") { factor = 60 }
+            else { factor = 1 }
+            return total + number * factor
+        }
     }
 
     public static func durationSeconds(_ text: String) -> TimeInterval? {

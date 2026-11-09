@@ -6,10 +6,143 @@ final class SaffronUITests: XCTestCase {
     // XCTest invokes setUpWithError outside the main-actor context it infers
     // for UI-querying test methods. Each XCTestCase instance owns this value.
     private nonisolated(unsafe) var storeID: String!
+    private nonisolated(unsafe) var language: String!
 
     override func setUpWithError() throws {
         continueAfterFailure = false
         storeID = "ui-\(UUID().uuidString.lowercased())"
+        language = "de"
+    }
+
+    func testEnglishChromePreservesGermanRecipeContent() throws {
+        launch(reset: true, seed: "demo", language: "en")
+
+        XCTAssertTrue(tab("Recipes", id: "tab.recipes").exists)
+        XCTAssertTrue(tab("Meal Plan", id: "tab.planning").exists)
+        XCTAssertTrue(tab("Shopping", id: "tab.shopping").exists)
+        XCTAssertTrue(tab("Settings", id: "tab.settings").exists)
+
+        tab("Recipes", id: "tab.recipes").tap()
+        XCTAssertTrue(app.navigationBars["Recipes"].waitForExistence(timeout: 3))
+        let recipe = app.staticTexts["Test-Pasta"]
+        XCTAssertTrue(recipe.waitForExistence(timeout: 3),
+                      "Recipe titles are user content and must not be translated")
+        recipe.tap()
+        let scale = app.steppers["recipe.scale"]
+        XCTAssertTrue(scale.waitForExistence(timeout: 3))
+        XCTAssertTrue(scale.label.contains("2 servings"))
+        XCTAssertTrue(app.staticTexts["1 tbsp Olivenöl"].waitForExistence(timeout: 3))
+
+        tab("Shopping", id: "tab.shopping").tap()
+        app.buttons["shopping.reorderAisles"].tap()
+        XCTAssertTrue(app.navigationBars["Supermarket Order"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Produce"].exists)
+        XCTAssertTrue(app.staticTexts["Miscellaneous"].exists)
+        attachScreenshot(named: "english-localization")
+    }
+
+    func testGermanSpoonSymbols() throws {
+        launch(reset: true, seed: "demo", language: "de", locale: "en_US")
+        tab("Rezepte", id: "tab.recipes").tap()
+        let recipe = app.staticTexts["Test-Pasta"]
+        XCTAssertTrue(recipe.waitForExistence(timeout: 3))
+        recipe.tap()
+        XCTAssertTrue(app.staticTexts["1 EL Olivenöl"].waitForExistence(timeout: 3))
+
+        tab("Einstellungen", id: "tab.settings").tap()
+        app.buttons["household.settings"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["settings.measurementSystem"].waitForExistence(timeout: 3))
+        let cupDisplay = app.descendants(matching: .any)["settings.cupDisplay"]
+        XCTAssertTrue(cupDisplay.exists)
+        cupDisplay.tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Metrisch umrechnen")).firstMatch.tap()
+        attachScreenshot(named: "measurement-settings-german")
+    }
+
+    func testEnglishSpoonSymbolsIgnoreGermanRegion() throws {
+        launch(reset: true, seed: "demo", language: "en", locale: "de_DE")
+        XCTAssertTrue(tab("Recipes", id: "tab.recipes").exists)
+        tab("Recipes", id: "tab.recipes").tap()
+        let recipe = app.staticTexts["Test-Pasta"]
+        XCTAssertTrue(recipe.waitForExistence(timeout: 3))
+        recipe.tap()
+        XCTAssertTrue(app.staticTexts["1 tbsp Olivenöl"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["120 g Mehl"].exists)
+    }
+
+    func testMeasurementPresentationPreferencesOverrideLocaleAndPersist() throws {
+        launch(reset: true, seed: "demo", language: "en", locale: "de_DE")
+
+        tab("Settings", id: "tab.settings").tap()
+        XCTAssertFalse(app.staticTexts["Overview"].exists)
+        XCTAssertTrue(app.buttons["household.sync"].exists)
+        XCTAssertTrue(app.buttons["household.settings"].exists)
+        attachScreenshot(named: "settings-root-hierarchy")
+        app.buttons["household.settings"].tap()
+        let measurementSystem = app.descendants(matching: .any)["settings.measurementSystem"]
+        let cups = app.descendants(matching: .any)["settings.cupDisplay"]
+        XCTAssertTrue(measurementSystem.waitForExistence(timeout: 3))
+        XCTAssertTrue(cups.exists)
+        XCTAssertFalse(app.descendants(matching: .any)["settings.spoonNotation"].exists)
+        XCTAssertTrue(measurementSystem.label.contains("Measurement System") || String(describing: measurementSystem.value).contains("Metric"))
+        XCTAssertTrue(cups.label.contains("Convert Cups to Metric") || String(describing: cups.value).contains("Convert Cups to Metric"))
+        attachScreenshot(named: "measurement-presentation-settings")
+
+        cups.tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Keep Cups")).firstMatch.tap()
+
+        tab("Recipes", id: "tab.recipes").tap()
+        app.staticTexts["Test-Pasta"].tap()
+        XCTAssertTrue(app.staticTexts["1 tbsp Olivenöl"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["1 cup Mehl"].exists)
+
+        app.terminate()
+        launch(reset: false, seed: "demo", language: "en", locale: "de_DE")
+        tab("Recipes", id: "tab.recipes").tap()
+        app.staticTexts["Test-Pasta"].tap()
+        XCTAssertTrue(app.staticTexts["1 tbsp Olivenöl"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["1 cup Mehl"].exists)
+    }
+
+    func testEnglishCupConversionEmptyStateIsFullyLocalized() throws {
+        launch(reset: true, seed: "empty", language: "en")
+        createHouseholdIfNeeded()
+
+        tab("Settings", id: "tab.settings").tap()
+        app.buttons["household.settings"].tap()
+        let conversions = app.buttons["settings.reviewedConversions"]
+        XCTAssertTrue(conversions.waitForExistence(timeout: 3))
+        conversions.tap()
+
+        XCTAssertTrue(app.navigationBars["Cup Conversions"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["No Reviewed Conversions"].exists)
+        XCTAssertTrue(app.staticTexts["Confirmed or corrected cup weights appear here."].exists)
+        XCTAssertFalse(app.staticTexts["Bestätigte oder korrigierte Cup-Gewichte erscheinen hier."].exists)
+    }
+
+    func testAppleIntelligenceDiagnosticsAreDeviceLocalAndDoNotSaveDecision() throws {
+        launch(reset: true, seed: "empty", language: "en")
+        createHouseholdIfNeeded()
+
+        tab("Settings", id: "tab.settings").tap()
+        let diagnostics = app.buttons["settings.appleIntelligenceDiagnostics"]
+        XCTAssertTrue(diagnostics.waitForExistence(timeout: 3))
+        diagnostics.tap()
+
+        XCTAssertTrue(app.navigationBars["Apple Intelligence"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["intelligence.status"].exists)
+        let ingredient = app.textFields["intelligence.ingredient"]
+        XCTAssertTrue(ingredient.exists)
+        ingredient.tap(); ingredient.typeText("unknown pepper sauce")
+        app.buttons["intelligence.test"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["intelligence.result"].waitForExistence(timeout: 10))
+        attachScreenshot(named: "apple-intelligence-diagnostics")
+
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["household.settings"].tap()
+        app.buttons["settings.reviewedConversions"].tap()
+        XCTAssertTrue(app.staticTexts["No Reviewed Conversions"].waitForExistence(timeout: 3),
+                      "A diagnostic prediction must not become a saved ingredient decision")
     }
 
     func testCriticalLocalWorkflow() throws {
@@ -151,7 +284,8 @@ final class SaffronUITests: XCTestCase {
     func testLightModeHierarchy() throws {
         if #available(iOS 15.0, *) { XCUIDevice.shared.appearance = .light }
         launch(reset: true, seed: "demo")
-        XCTAssertTrue(tab("Rezepte", id: "tab.recipes").waitForExistence(timeout: 8))
+        let recipes = language == "de" ? "Rezepte" : "Recipes"
+        XCTAssertTrue(tab(recipes, id: "tab.recipes").waitForExistence(timeout: 8))
         tab("Rezepte", id: "tab.recipes").tap()
         XCTAssertTrue(app.navigationBars["Rezepte"].waitForExistence(timeout: 3))
         let compactRecipeRow = app.buttons["recipes.row.20000000-0000-0000-0000-000000000001"]
@@ -172,10 +306,10 @@ final class SaffronUITests: XCTestCase {
         let settings = app.buttons["household.settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 3))
         settings.tap()
-        XCTAssertTrue(app.segmentedControls["settings.measurementSystem"].waitForExistence(timeout: 3))
-        let metric = app.segmentedControls["settings.measurementSystem"].buttons["Metrisch"]
-        XCTAssertTrue(metric.exists)
-        metric.tap()
+        let measurementSystem = app.descendants(matching: .any)["settings.measurementSystem"]
+        XCTAssertTrue(measurementSystem.waitForExistence(timeout: 3))
+        measurementSystem.tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Metrisch")).firstMatch.tap()
         app.navigationBars.buttons.firstMatch.tap()
 
         tab("Rezepte", id: "tab.recipes").tap()
@@ -187,14 +321,17 @@ final class SaffronUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 3))
         name.tap(); name.typeText(recipeTitle)
         let ingredients = app.textViews["recipeEditor.ingredients"]
-        ingredients.tap(); ingredients.typeText("1 cup Mehl\n1 cup \(uncertainIngredient)")
+        ingredients.tap(); ingredients.typeText("1 cup Mehl\n1 cup \(uncertainIngredient)\n⅓ cup plain, non-fat Greek yogurt")
         if app.keyboards.firstMatch.exists && app.keyboards.firstMatch.isHittable {
             app.keyboards.firstMatch.swipeDown()
         }
         app.swipeUp()
         let servings = app.textFields["recipeEditor.servings"]
         XCTAssertTrue(servings.waitForExistence(timeout: 3))
-        servings.tap(); servings.typeText("4 Portionen")
+        servings.tap(); servings.typeText("Servings 4")
+        let prepTime = app.textFields["recipeEditor.prepTime"]
+        XCTAssertTrue(prepTime.exists)
+        prepTime.tap(); prepTime.typeText("10 minutes")
         app.buttons["recipeEditor.save"].tap()
 
         let recipe = app.staticTexts[recipeTitle]
@@ -202,12 +339,17 @@ final class SaffronUITests: XCTestCase {
         recipe.tap()
         let scale = app.steppers["recipe.scale"]
         XCTAssertTrue(scale.waitForExistence(timeout: 3))
+        XCTAssertTrue(scale.label.contains("4 Portionen"))
+        XCTAssertTrue(app.staticTexts["10 Min."].exists)
         let conversion = app.descendants(matching: .any)["recipe.convertMeasurements"]
         XCTAssertTrue(conversion.exists)
         let convertedIngredient = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH %@", "120 g Mehl"))
             .firstMatch
         XCTAssertTrue(convertedIngredient.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["80 g plain, non-fat Greek yogurt"].waitForExistence(timeout: 3),
+                      "An unmatched cup must use the immediate reviewed fallback instead of remaining a cup")
+        attachScreenshot(named: "recipe-localized-scaling")
         conversion.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "1 cup Mehl")).firstMatch.waitForExistence(timeout: 3),
                       "The compact toggle must allow checking original units")
@@ -219,11 +361,41 @@ final class SaffronUITests: XCTestCase {
         XCTAssertTrue(uncertain.waitForExistence(timeout: 3))
         uncertain.tap()
         XCTAssertTrue(app.navigationBars["Umrechnung prüfen"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "vorläufig")).firstMatch.exists)
-        XCTAssertTrue(app.staticTexts["Anderes Gewicht"].exists)
+        attachScreenshot(named: "measurement-review-reference-picker")
+        XCTAssertFalse(app.staticTexts["Vorgeschlagen"].exists,
+                       "The AI-only heading must not appear when inference did not return a validated reference")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Apple Intelligence")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Umrechnung festlegen"].exists)
+        let originalExplanation = app.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@", "Vergleichszutat „Mehl“"
+        )).firstMatch
+        XCTAssertTrue(originalExplanation.exists)
+        let unit = app.segmentedControls["measurementReview.unit"]
+        XCTAssertTrue(unit.exists)
+        XCTAssertTrue(unit.buttons["g"].isSelected)
         XCTAssertTrue(app.textFields["Eigenes Gewicht in Gramm pro Cup"].exists,
                       "The correction field needs an unambiguous, fully readable accessibility label")
-        XCTAssertTrue(app.buttons["measurementReview.correct"].exists)
+        unit.buttons["ml"].tap()
+        XCTAssertFalse(app.buttons["measurementReview.reference"].exists,
+                       "Volume conversion must not ask for a density reference ingredient")
+        XCTAssertFalse(app.textFields["Eigenes Volumen in Milliliter pro Cup"].exists,
+                       "The fixed cup volume must not be presented as an editable ingredient value")
+        XCTAssertTrue(app.descendants(matching: .any)["measurementReview.fixedVolume"].exists)
+        attachScreenshot(named: "measurement-review-volume")
+        unit.buttons["g"].tap()
+        XCTAssertTrue(app.textFields["Eigenes Gewicht in Gramm pro Cup"].exists,
+                      "Switching units must preserve the independent gram value")
+        let reference = app.buttons["measurementReview.reference"]
+        XCTAssertTrue(reference.exists)
+        reference.tap()
+        XCTAssertTrue(app.navigationBars["Vergleichszutat wählen"].waitForExistence(timeout: 3))
+        let butterReference = app.descendants(matching: .any)["measurementReference.butter"]
+        XCTAssertTrue(butterReference.waitForExistence(timeout: 3))
+        butterReference.tap()
+        XCTAssertTrue(app.textFields["Eigenes Gewicht in Gramm pro Cup"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.textFields["Eigenes Gewicht in Gramm pro Cup"].value as? String, "226")
+        XCTAssertTrue(originalExplanation.exists,
+                      "Choosing a reference ingredient must not rewrite the warning explanation")
         XCTAssertTrue(app.buttons["measurementReview.keepOriginal"].exists)
         let confirm = app.buttons["measurementReview.confirm"]
         XCTAssertTrue(confirm.exists)
@@ -233,7 +405,8 @@ final class SaffronUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(scale.buttons.count, 2)
         scale.buttons.element(boundBy: 1).tap()
         scale.buttons.element(boundBy: 1).tap()
-        XCTAssertTrue(app.staticTexts["6 Portionen (1,5×)"].waitForExistence(timeout: 3))
+        XCTAssertTrue(waitUntil(timeout: 3) { scale.label.contains("6 Portionen") })
+        XCTAssertTrue(String(describing: scale.value).contains("1,5×"))
 
         tab("Einkauf", id: "tab.shopping").tap()
         let reorder = app.buttons["shopping.reorderAisles"]
@@ -302,8 +475,11 @@ final class SaffronUITests: XCTestCase {
                       "Category assignment and rename must survive relaunch")
     }
 
-    private func launch(reset: Bool, seed: String) {
+    private func launch(reset: Bool, seed: String, language: String = "de", locale: String? = nil) {
+        self.language = language
         app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(\(language))"]
+        app.launchArguments += ["-AppleLocale", locale ?? (language == "de" ? "de_DE" : "en_US")]
         app.launchEnvironment["SAFFRON_UI_TEST_STORE_ID"] = storeID
         app.launchEnvironment["SAFFRON_UI_TEST_RESET"] = reset ? "1" : "0"
         app.launchEnvironment["SAFFRON_UI_TEST_SEED"] = seed
@@ -317,8 +493,9 @@ final class SaffronUITests: XCTestCase {
 
     private func relaunch() {
         app.terminate()
-        launch(reset: false, seed: "empty")
-        XCTAssertTrue(tab("Rezepte", id: "tab.recipes").waitForExistence(timeout: 10))
+        launch(reset: false, seed: "empty", language: language)
+        let label = language == "de" ? "Rezepte" : "Recipes"
+        XCTAssertTrue(tab(label, id: "tab.recipes").waitForExistence(timeout: 10))
     }
 
     private func createHouseholdIfNeeded() {
@@ -328,7 +505,8 @@ final class SaffronUITests: XCTestCase {
             XCTAssertTrue(app.buttons["welcome.restoreBackup"].exists)
             create.tap()
         }
-        XCTAssertTrue(tab("Rezepte", id: "tab.recipes").waitForExistence(timeout: 8))
+        let recipes = language == "de" ? "Rezepte" : "Recipes"
+        XCTAssertTrue(tab(recipes, id: "tab.recipes").waitForExistence(timeout: 8))
     }
 
     private func tab(_ label: String, id: String) -> XCUIElement {

@@ -5,21 +5,29 @@ import SaffronKit
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage("appearance") private var appearance = "light"
+
+    private var preferredAppearance: ColorScheme? {
+        if model.isStarting { return .light }
+        if appearance == "light" { return .light }
+        if appearance == "dark" { return .dark }
+        return nil
+    }
+
     var body: some View {
         Group {
             if model.isStarting {
                 ZStack {
-                    SaffronTheme.canvas.ignoresSafeArea()
-                    VStack(spacing: 14) {
-                        Image(systemName: "fork.knife.circle.fill")
-                            .font(.system(size: 44))
-                            .foregroundStyle(SaffronTheme.accent)
+                    SaffronTheme.highlight.ignoresSafeArea()
+                    VStack(spacing: 24) {
+                        SaffronBrandMark(size: 240, backdrop: .transparent)
                         ProgressView("Saffron wird geöffnet …")
                     }
+                    .tint(SaffronTheme.primaryInk)
+                    .foregroundStyle(SaffronTheme.primaryInk)
                 }
                 .accessibilityIdentifier("startup.loading")
             }
-            else if let failure = model.storageFailureMessage { StorageRecoveryView(message: failure) }
+            else if model.storageFailureMessage != nil { StorageRecoveryView() }
             else if model.household == nil { WelcomeView() }
             else {
                 TabView {
@@ -35,13 +43,13 @@ struct RootView: View {
         } message: { Text(model.errorMessage ?? "") }
         .tint(SaffronTheme.accent)
         .background(SaffronTheme.canvas.ignoresSafeArea())
-        .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
+        .preferredColorScheme(preferredAppearance)
     }
 }
 
 struct WelcomeView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var name = "Unsere Küche"
+    @State private var name = String(localized: "Unsere Küche")
     @State private var showBackupImporter = false
     @State private var showJoinInformation = false
     var body: some View {
@@ -87,13 +95,12 @@ struct WelcomeView: View {
 
 struct StorageRecoveryView: View {
     @EnvironmentObject private var model: AppModel
-    let message: String
     @State private var showImporter = false
     var body: some View {
         ContentUnavailableView {
             Label("Lokale Daten nicht verfügbar", systemImage: "externaldrive.badge.exclamationmark")
         } description: {
-            Text("Saffron konnte den lokalen Speicher nicht sicher öffnen. Es werden keine flüchtigen Änderungen zugelassen.\n\n\(message)")
+            Text(SaffronLocalization.text("recovery.storageUnavailable", table: "Generated"))
         } actions: {
             Button("Erneut versuchen") { Task { await model.retryPersistentStore() } }.buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("recovery.retry")

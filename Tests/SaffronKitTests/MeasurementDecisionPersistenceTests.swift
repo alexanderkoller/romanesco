@@ -29,6 +29,34 @@ final class MeasurementDecisionPersistenceTests: XCTestCase {
         XCTAssertEqual(restoredDecisions[decision.ingredientIdentity], decision)
     }
 
+    func testVolumeDecisionPersistsAcrossRestartAndPortableRoundTrip() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SaffronVolumeDecision-\(UUID().uuidString)", isDirectory: true)
+        let file = directory.appendingPathComponent("store.json")
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let repository = try LocalRepository(fileURL: file)
+        _ = try await repository.createHousehold(name: "Volume")
+        let decision = CupWeightDecision(
+            ingredientIdentity: "sweet chili sauce",
+            kind: .confirmed,
+            conversionKind: .volume,
+            millilitersPerCup: 250,
+            profileID: "apple-intelligence"
+        )
+
+        _ = try await repository.saveMeasurementDecision(decision)
+        let reopened = try LocalRepository(fileURL: file)
+        let reopenedDecisions = try await reopened.fetchMeasurementDecisions()
+        XCTAssertEqual(reopenedDecisions[decision.ingredientIdentity], decision)
+
+        let encoded = try PortableHouseholdCodec.encode(try await reopened.exportHousehold())
+        let restored = InMemoryRepository()
+        try await restored.restoreHousehold(PortableHouseholdCodec.decode(encoded))
+        let restoredDecisions = try await restored.fetchMeasurementDecisions()
+        XCTAssertEqual(restoredDecisions[decision.ingredientIdentity], decision)
+    }
+
     func testDecisionAndDeletionConvergeBetweenDevices() async throws {
         let first = InMemoryRepository(seed: .empty(deviceID: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!))
         let second = InMemoryRepository(seed: .empty(deviceID: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!))
