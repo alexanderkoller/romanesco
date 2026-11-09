@@ -77,7 +77,9 @@ struct RecipeRow: View {
     }
     var body: some View {
         HStack(spacing: 12) {
-            RecipeImage(recipe: recipe).frame(width: 72, height: 72).clipShape(RoundedRectangle(cornerRadius: 10))
+            RecipeImage(recipe: recipe, photoLoadingMode: .thumbnail(maxPixelSize: 256))
+                .frame(width: 72, height: 72)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 5) {
                 Text(recipe.name).font(.headline).lineLimit(2)
                 if recipe.rating > 0 { HStack(spacing: 1) { ForEach(0..<recipe.rating, id: \.self) { _ in Image(systemName: "star.fill") } }.font(.caption).foregroundStyle(SaffronTheme.highlight) }
@@ -89,11 +91,18 @@ struct RecipeRow: View {
 
 struct RecipeImage: View {
     let recipe: Recipe
+    var photoLoadingMode: LocalPhotoLoadingMode = .fullResolution
     var body: some View {
         Group {
             if let reference = recipe.photos.first(where: { $0.role == .primary }) ?? recipe.photos.first {
-                LocalPhotoView(reference: reference)
-            } else if let data = recipe.primaryImageData, let image = UIImage(data: data) { Image(uiImage: image).resizable().scaledToFill() }
+                LocalPhotoView(reference: reference, loadingMode: photoLoadingMode)
+            } else if let originalJSON = recipe.originalJSON {
+                LegacyRecipePhotoView(
+                    originalJSON: originalJSON,
+                    cacheIdentity: "legacy:\(recipe.id.uuidString):\(recipe.revisionID.uuidString)",
+                    loadingMode: photoLoadingMode
+                )
+            }
             else { ZStack { Color(.secondarySystemFill); Image(systemName: "photo").foregroundStyle(.secondary) } }
         }
     }

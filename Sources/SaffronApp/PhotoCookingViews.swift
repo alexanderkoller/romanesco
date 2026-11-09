@@ -1,15 +1,177 @@
 import SwiftUI
 import PhotosUI
 import UIKit
+import ImageIO
 import SaffronKit
+
+enum LocalPhotoLoadingMode: Hashable, Sendable {
+    case thumbnail(maxPixelSize: Int)
+    case fullResolution
+}
+
+private final class CachedPhotoImage: NSObject, @unchecked Sendable {
+    let image: UIImage
+
+    init(_ image: UIImage) {
+        self.image = image
+    }
+}
+
+/// Keeps the row-sized working set bounded while ensuring JPEG decoding never
+/// happens on SwiftUI's main actor. Full-resolution viewer images deliberately
+/// bypass this cache so thumbnails cannot retain large source images.
+private actor LocalPhotoImagePipeline {
+    static let shared = LocalPhotoImagePipeline()
+
+    private let thumbnails = NSCache<NSString, CachedPhotoImage>()
+
+    init() {
+        thumbnails.countLimit = 192
+        thumbnails.totalCostLimit = 48 * 1_024 * 1_024
+    }
+
+    func image(
+        assetHash: String,
+        mode: LocalPhotoLoadingMode,
+        store: any PhotoAssetStore
+    ) async -> CachedPhotoImage? {
+        let cacheKey: NSString?
+        switch mode {
+        case .thumbnail(let maxPixelSize):
+            cacheKey = "\(assetHash):\(max(1, maxPixelSize))" as NSString
+        case .fullResolution:
+            cacheKey = nil
+        }
+
+        if let cacheKey, let cached = thumbnails.object(forKey: cacheKey) {
+            return cached
+        }
+        guard let data = try? await store.data(for: assetHash) else { return nil }
+
+        let decoded = await Task.detached(priority: .userInitiated) { Self.decode(data, mode: mode) }.value
+
+        if let cacheKey, let decoded {
+            cache(decoded, forKey: cacheKey)
+        }
+        return decoded
+    }
+
+    func legacyImage(
+        originalJSON: Data,
+        cacheIdentity: String,
+        mode: LocalPhotoLoadingMode
+    ) async -> CachedPhotoImage? {
+        let cacheKey: NSString?
+        switch mode {
+        case .thumbnail(let maxPixelSize):
+            cacheKey = "\(cacheIdentity):\(max(1, maxPixelSize))" as NSString
+        case .fullResolution:
+            cacheKey = nil
+        }
+        if let cacheKey, let cached = thumbnails.object(forKey: cacheKey) {
+            return cached
+        }
+
+        let decoded: CachedPhotoImage? = await Task.detached(priority: .userInitiated) {
+            guard let object = try? JSONSerialization.jsonObject(with: originalJSON) as? [String: Any],
+                  let encoded = object["photo_data"] as? String,
+                  let data = Data(base64Encoded: encoded) else { return nil }
+            return Self.decode(data, mode: mode)
+        }.value
+        if let cacheKey, let decoded {
+            cache(decoded, forKey: cacheKey)
+        }
+        return decoded
+    }
+
+    private func cache(_ value: CachedPhotoImage, forKey key: NSString) {
+        let image = value.image
+        let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
+        thumbnails.setObject(value, forKey: key, cost: cost)
+    }
+
+    private nonisolated static func decode(_ data: Data, mode: LocalPhotoLoadingMode) -> CachedPhotoImage? {
+        switch mode {
+        case .thumbnail(let maxPixelSize):
+            return downsample(data, maxPixelSize: max(1, maxPixelSize))
+        case .fullResolution:
+            guard let image = UIImage(data: data) else { return nil }
+            return CachedPhotoImage(image.preparingForDisplay() ?? image)
+        }
+    }
+
+    private nonisolated static func downsample(_ data: Data, maxPixelSize: Int) -> CachedPhotoImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [
+            kCGImageSourceShouldCache: false
+        ] as CFDictionary) else { return nil }
+        let options: CFDictionary = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceShouldCacheImmediately: true
+        ] as CFDictionary
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
+        return CachedPhotoImage(UIImage(cgImage: image))
+    }
+}
+
+private struct LocalPhotoLoadRequest: Hashable {
+    let assetHash: String
+    let mode: LocalPhotoLoadingMode
+}
+
+struct LegacyRecipePhotoView: View {
+    let originalJSON: Data
+    let cacheIdentity: String
+    var contentMode: ContentMode = .fill
+    var loadingMode: LocalPhotoLoadingMode = .fullResolution
+    @State private var image: UIImage?
+    @State private var finishedLoading = false
+    @State private var activeRequestID: UUID?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
+            } else if !finishedLoading {
+                ZStack {
+                    Color(.secondarySystemFill)
+                    ProgressView().accessibilityLabel("Foto wird geladen")
+                }
+            } else {
+                ZStack {
+                    Color(.secondarySystemFill)
+                    Image(systemName: "photo").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .task(id: LocalPhotoLoadRequest(assetHash: cacheIdentity, mode: loadingMode)) {
+            let requestID = UUID()
+            activeRequestID = requestID
+            image = nil
+            finishedLoading = false
+            let loaded = await LocalPhotoImagePipeline.shared.legacyImage(
+                originalJSON: originalJSON,
+                cacheIdentity: cacheIdentity,
+                mode: loadingMode
+            )
+            guard !Task.isCancelled, activeRequestID == requestID else { return }
+            image = loaded?.image
+            finishedLoading = true
+        }
+        .accessibilityLabel("Rezeptfoto")
+    }
+}
 
 /// Loads a content-addressed photo without blocking SwiftUI's main thread.
 struct LocalPhotoView: View {
     @EnvironmentObject private var model: AppModel
     let reference: PhotoReference
     var contentMode: ContentMode = .fill
+    var loadingMode: LocalPhotoLoadingMode = .fullResolution
     @State private var image: UIImage?
     @State private var finishedLoading = false
+    @State private var activeRequestID: UUID?
 
     var body: some View {
         Group {
@@ -27,10 +189,20 @@ struct LocalPhotoView: View {
                 }
             }
         }
-        .task(id: reference.assetHash) {
-            defer { finishedLoading = true }
-            guard let data = try? await model.photoStore.data(for: reference.assetHash) else { return }
-            image = UIImage(data: data)
+        .task(id: LocalPhotoLoadRequest(assetHash: reference.assetHash, mode: loadingMode)) {
+            let requestID = UUID()
+            activeRequestID = requestID
+            image = nil
+            finishedLoading = false
+
+            let loaded = await LocalPhotoImagePipeline.shared.image(
+                assetHash: reference.assetHash,
+                mode: loadingMode,
+                store: model.photoStore
+            )
+            guard !Task.isCancelled, activeRequestID == requestID else { return }
+            image = loaded?.image
+            finishedLoading = true
         }
         .accessibilityLabel(reference.caption.isEmpty ? "Rezeptfoto" : reference.caption)
     }
@@ -46,7 +218,7 @@ private struct ZoomableLocalPhoto: View {
     @State private var committedOffset: CGSize = .zero
 
     var body: some View {
-        LocalPhotoView(reference: reference, contentMode: .fit)
+        LocalPhotoView(reference: reference, contentMode: .fit, loadingMode: .fullResolution)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .scaleEffect(scale)
             .offset(offset)
@@ -154,7 +326,7 @@ struct RecipePhotoEditor: View {
             ForEach(Array(recipe.photos.enumerated()), id: \.element.id) { index, reference in
                 HStack(spacing: 12) {
                     Button { viewerPhotoID = reference.id } label: {
-                        LocalPhotoView(reference: reference)
+                        LocalPhotoView(reference: reference, loadingMode: .thumbnail(maxPixelSize: 256))
                             .frame(width: 72, height: 72)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                     }

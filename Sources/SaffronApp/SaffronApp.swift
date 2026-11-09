@@ -197,6 +197,11 @@ final class AppModel: ObservableObject {
     func refreshRecipes() async {
         do { recipes = try await repository.fetchRecipes(query: query) } catch { show(error) }
     }
+    private func refreshShoppingItemsAfterMutation() async {
+        do { shoppingItems = try await repository.fetchShoppingItems() }
+        catch { show(error) }
+        scheduleBackgroundRefresh()
+    }
     func save(_ recipe: Recipe, expectedRevision: UUID?) async -> Bool {
         do {
             let materialized = try await clipboardImporter.materializeRemotePhotos(in: recipe)
@@ -220,30 +225,44 @@ final class AppModel: ObservableObject {
         catch { show(error); return false }
     }
     func addManual(_ text: String) async -> Bool {
-        do { _ = try await repository.addManualShoppingItem(text); await reload(); return true } catch { show(error); return false }
+        do {
+            _ = try await repository.addManualShoppingItem(text)
+            await refreshShoppingItemsAfterMutation()
+            return true
+        } catch { show(error); return false }
     }
-    func save(_ item: ShoppingItem) async { do { _ = try await repository.saveShoppingItem(item); await reload() } catch { show(error) } }
+    func save(_ item: ShoppingItem) async {
+        do {
+            _ = try await repository.saveShoppingItem(item)
+            await refreshShoppingItemsAfterMutation()
+        } catch { show(error) }
+    }
     func setPurchased(_ items: [ShoppingItem], purchased: Bool) async {
         do {
             let updated = items.map { item in var value = item; value.purchased = purchased; return value }
             _ = try await repository.saveShoppingItems(updated)
-            await reload()
+            await refreshShoppingItemsAfterMutation()
         } catch { show(error) }
     }
     func move(_ items: [ShoppingItem], to aisle: Aisle) async {
         do {
             let updated = items.map { item in var value = item; value.aisle = aisle; return value }
             _ = try await repository.saveShoppingItems(updated)
-            await reload()
+            await refreshShoppingItemsAfterMutation()
         } catch { show(error) }
     }
-    func delete(_ item: ShoppingItem) async { do { try await repository.deleteShoppingItem(id: item.id); await reload() } catch { show(error) } }
+    func delete(_ item: ShoppingItem) async {
+        do {
+            try await repository.deleteShoppingItem(id: item.id)
+            await refreshShoppingItemsAfterMutation()
+        } catch { show(error) }
+    }
     @discardableResult
     func clearPurchased() async -> [ShoppingItem]? {
         let cleared = shoppingItems.filter(\.purchased)
         do {
             try await repository.clearPurchased(itemIDs: Set(cleared.map(\.id)))
-            await reload()
+            await refreshShoppingItemsAfterMutation()
             return cleared
         } catch { show(error); return nil }
     }
@@ -252,12 +271,15 @@ final class AppModel: ObservableObject {
         do {
             let restored = items.map { item in var value = item; value.isDeleted = false; return value }
             _ = try await repository.saveShoppingItems(restored)
-            await reload()
+            await refreshShoppingItemsAfterMutation()
             return true
         } catch { show(error); return false }
     }
     func saveAisleOrder(_ order: [Aisle]) async {
-        do { aisleOrder = try await repository.saveAisleOrder(order) }
+        do {
+            aisleOrder = try await repository.saveAisleOrder(order)
+            scheduleBackgroundRefresh()
+        }
         catch { show(error) }
     }
     func saveMeasurementDecision(_ decision: CupWeightDecision) async {
@@ -291,12 +313,17 @@ final class AppModel: ObservableObject {
             let saved = try await repository.saveMeal(meal, expectedRevision: expectedRevision)
             if let index = meals.firstIndex(where: { $0.id == saved.id }) { meals[index] = saved }
             else { meals.append(saved) }
+            scheduleBackgroundRefresh()
             return true
         }
         catch { show(error); return false }
     }
     func delete(_ meal: MealEntry) async {
-        do { try await repository.deleteMeal(id: meal.id); meals.removeAll { $0.id == meal.id } } catch { show(error) }
+        do {
+            try await repository.deleteMeal(id: meal.id)
+            meals.removeAll { $0.id == meal.id }
+            scheduleBackgroundRefresh()
+        } catch { show(error) }
     }
     func deletedRecipes() async -> [Recipe] {
         do { return try await repository.fetchDeletedRecipes() } catch { show(error); return [] }

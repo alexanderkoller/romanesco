@@ -743,6 +743,69 @@ public struct AggregatedIngredientMeasurement: Codable, Hashable, Sendable, Iden
     }
 }
 
+/// A stable, render-ready projection of the shopping list. Building it once per
+/// input change keeps measurement parsing and contribution lookup out of
+/// SwiftUI's body evaluation.
+public struct ShoppingListProjection: Hashable, Sendable {
+    public struct AisleSection: Hashable, Sendable, Identifiable {
+        public var id: Aisle { aisle }
+        public var aisle: Aisle
+        public var rows: [AggregateRow]
+    }
+
+    public struct AggregateRow: Hashable, Sendable, Identifiable {
+        public var id: String { aggregate.id }
+        public var aggregate: AggregatedIngredientMeasurement
+        public var items: [ShoppingItem]
+    }
+
+    public var sections: [AisleSection]
+    public var purchased: [ShoppingItem]
+
+    public init(
+        items: [ShoppingItem] = [],
+        aisleOrder: [Aisle] = Aisle.defaultOrder,
+        system: MeasurementSystem = .metric,
+        decisions: [String: CupWeightDecision] = [:]
+    ) {
+        var activeByAisle: [Aisle: [ShoppingItem]] = [:]
+        var purchased: [ShoppingItem] = []
+        for item in items {
+            if item.purchased {
+                purchased.append(item)
+            } else {
+                activeByAisle[item.aisle, default: []].append(item)
+            }
+        }
+
+        self.sections = aisleOrder.compactMap { aisle in
+            guard let aisleItems = activeByAisle[aisle], !aisleItems.isEmpty else { return nil }
+            let contributions = aisleItems.map {
+                IngredientMeasurementContribution(
+                    id: $0.id,
+                    sourceID: $0.recipeID,
+                    rawText: $0.displayText,
+                    multiplier: $0.multiplier
+                )
+            }
+            let aggregates = IngredientMeasurementAggregator.aggregate(
+                contributions,
+                system: system,
+                decisions: decisions
+            )
+            let itemByID = Dictionary(uniqueKeysWithValues: aisleItems.map { ($0.id, $0) })
+            let rows = aggregates.map { aggregate in
+                AggregateRow(
+                    aggregate: aggregate,
+                    items: aggregate.contributions.compactMap { itemByID[$0.id] }
+                )
+            }
+            return AisleSection(aisle: aisle, rows: rows)
+        }
+        self.purchased = purchased
+    }
+}
+
 public enum IngredientMeasurementAggregator {
     /// Aggregates only exact measurements with the same normalized ingredient
     /// identity and dimension. Ranges, package notation, and unparseable text are

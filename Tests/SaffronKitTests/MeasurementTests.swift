@@ -248,6 +248,72 @@ final class MeasurementTests: XCTestCase {
         XCTAssertEqual(convert("1 cup ganze Walnüsse", to: .metric), "128 g ganze Walnüsse")
     }
 
+    func testShoppingProjectionPreservesAisleOrderAggregationProvenanceAndPurchasedOrder() throws {
+        let householdID = UUID()
+        let listID = UUID()
+        let recipeA = UUID()
+        let recipeB = UUID()
+        let first = ShoppingItem(
+            householdID: householdID, listID: listID, recipeID: recipeA,
+            recipeNameSnapshot: "A", rawText: "1 l Milch", aisle: .dairy
+        )
+        let second = ShoppingItem(
+            householdID: householdID, listID: listID, recipeID: recipeB,
+            recipeNameSnapshot: "B", rawText: "500 ml milch", aisle: .dairy
+        )
+        let produce = ShoppingItem(
+            householdID: householdID, listID: listID, rawText: "2 Äpfel", aisle: .produce
+        )
+        let purchasedA = ShoppingItem(
+            householdID: householdID, listID: listID, rawText: "Brot",
+            aisle: .bakery, purchased: true
+        )
+        let purchasedB = ShoppingItem(
+            householdID: householdID, listID: listID, rawText: "Reis",
+            aisle: .pantry, purchased: true
+        )
+
+        let projection = ShoppingListProjection(
+            items: [first, purchasedA, produce, second, purchasedB],
+            aisleOrder: [.produce, .dairy, .bakery, .pantry],
+            system: .metric
+        )
+
+        XCTAssertEqual(projection.sections.map(\.aisle), [.produce, .dairy])
+        let dairy = try XCTUnwrap(projection.sections.first { $0.aisle == .dairy })
+        XCTAssertEqual(dairy.rows.count, 1)
+        XCTAssertEqual(dairy.rows[0].aggregate.displayText, "1.5 l Milch")
+        XCTAssertEqual(dairy.rows[0].items.map(\.id), [first.id, second.id])
+        XCTAssertEqual(dairy.rows[0].aggregate.contributions.map(\.sourceID), [recipeA, recipeB])
+        XCTAssertEqual(projection.purchased.map(\.id), [purchasedA.id, purchasedB.id])
+    }
+
+    func testShoppingProjectionRepresentsEveryDistinctItemExactlyOnceAtStoreScale() {
+        let householdID = UUID()
+        let listID = UUID()
+
+        for count in [25, 100, 500] {
+            let items = (0..<count).map { index in
+                ShoppingItem(
+                    householdID: householdID,
+                    listID: listID,
+                    rawText: "1 g Zutat \(index)",
+                    aisle: .pantry
+                )
+            }
+            let projection = ShoppingListProjection(
+                items: items,
+                aisleOrder: [.pantry],
+                system: .metric
+            )
+            let represented = projection.sections.flatMap(\.rows).flatMap(\.items).map(\.id)
+
+            XCTAssertEqual(represented.count, count)
+            XCTAssertEqual(Set(represented), Set(items.map(\.id)))
+            XCTAssertTrue(projection.purchased.isEmpty)
+        }
+    }
+
     private func parsed(_ line: String, file: StaticString = #filePath, lineNumber: UInt = #line) throws -> ParsedIngredientMeasurement {
         try XCTUnwrap(IngredientMeasurementParser.parse(line), file: file, line: lineNumber)
     }

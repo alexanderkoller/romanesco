@@ -10,10 +10,17 @@ struct ShoppingView: View {
     @State private var showAisleOrder = false
     @State private var recentlyCleared: [ShoppingItem] = []
     @State private var undoToken = UUID()
+    @State private var projection = ShoppingListProjection()
     @FocusState private var newItemFocused: Bool
     @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
-    private var active: [ShoppingItem] { model.shoppingItems.filter { !$0.purchased } }
-    private var purchased: [ShoppingItem] { model.shoppingItems.filter(\.purchased) }
+    private var projectionInput: ShoppingProjectionInput {
+        ShoppingProjectionInput(
+            items: model.shoppingItems,
+            aisleOrder: model.aisleOrder,
+            measurementSystem: measurementSystem,
+            decisions: model.measurementDecisions
+        )
+    }
     var body: some View {
         List {
             Section {
@@ -26,20 +33,17 @@ struct ShoppingView: View {
                         .disabled(newItem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            ForEach(model.aisleOrder, id: \.self) { aisle in
-                let items = active.filter { $0.aisle == aisle }
-                if !items.isEmpty {
-                    Section {
-                        ForEach(aggregates(items)) { aggregate in
-                            aggregateRow(aggregate, items: representedItems(aggregate, in: items))
-                        }
-                    } header: { categoryHeader(aisle) }
-                }
-            }
-            if !purchased.isEmpty {
+            ForEach(projection.sections) { section in
                 Section {
-                    ForEach(purchased) { individualRow($0) }
-                    Button("\(purchased.count) gekaufte entfernen", role: .destructive) { confirmClear = true }
+                    ForEach(section.rows) { row in
+                        aggregateRow(row.aggregate, items: row.items)
+                    }
+                } header: { categoryHeader(section.aisle) }
+            }
+            if !projection.purchased.isEmpty {
+                Section {
+                    ForEach(projection.purchased) { individualRow($0) }
+                    Button("\(projection.purchased.count) gekaufte entfernen", role: .destructive) { confirmClear = true }
                 } header: {
                     Label("Gekauft", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(SaffronTheme.success).textCase(nil)
@@ -84,8 +88,21 @@ struct ShoppingView: View {
         .sheet(item: $editing) { ShoppingItemEditor(item: $0) }
         .sheet(item: $inspecting) { ShoppingAggregateDetailView(selection: $0) }
         .sheet(isPresented: $showAisleOrder) { ShoppingAisleOrderView() }
+        .task(id: projectionInput) {
+            let input = projectionInput
+            let updated = await Task.detached(priority: .userInitiated) {
+                ShoppingListProjection(
+                    items: input.items,
+                    aisleOrder: input.aisleOrder,
+                    system: input.measurementSystem,
+                    decisions: input.decisions
+                )
+            }.value
+            guard !Task.isCancelled else { return }
+            projection = updated
+        }
         .confirmationDialog("Gekaufte Artikel entfernen?", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("\(purchased.count) Artikel entfernen", role: .destructive) { clearPurchased() }
+            Button("\(projection.purchased.count) Artikel entfernen", role: .destructive) { clearPurchased() }
             Button("Abbrechen", role: .cancel) {}
         } message: { Text("Die gekauften Artikel werden aus der gemeinsamen Liste entfernt.") }
     }
@@ -194,15 +211,6 @@ struct ShoppingView: View {
         .swipeActions(edge: .leading) { Button("Bearbeiten", systemImage: "pencil") { editing = item }.tint(SaffronTheme.information) }
         .swipeActions { Button(role: .destructive) { Task { await model.delete(item) } } label: { Label("Löschen", systemImage: "trash") } }
     }
-    private func aggregates(_ items: [ShoppingItem]) -> [AggregatedIngredientMeasurement] {
-        IngredientMeasurementAggregator.aggregate(items.map {
-            IngredientMeasurementContribution(id: $0.id, sourceID: $0.recipeID, rawText: $0.displayText, multiplier: $0.multiplier)
-        }, system: measurementSystem, decisions: model.measurementDecisions)
-    }
-    private func representedItems(_ aggregate: AggregatedIngredientMeasurement, in items: [ShoppingItem]) -> [ShoppingItem] {
-        let ids = Set(aggregate.contributions.map(\.id))
-        return items.filter { ids.contains($0.id) }
-    }
     private func sourceSummary(_ items: [ShoppingItem]) -> String {
         let recipes = Set(items.compactMap(\.recipeNameSnapshot))
         if items.count == 1 { return recipes.first ?? "Manueller Eintrag" }
@@ -229,6 +237,13 @@ struct ShoppingView: View {
         }
     }
     private func add() { let value = newItem; Task { if await model.addManual(value) { newItem = ""; newItemFocused = false } } }
+}
+
+private struct ShoppingProjectionInput: Hashable, Sendable {
+    let items: [ShoppingItem]
+    let aisleOrder: [Aisle]
+    let measurementSystem: MeasurementSystem
+    let decisions: [String: CupWeightDecision]
 }
 
 private struct ShoppingAggregateSelection: Identifiable {
