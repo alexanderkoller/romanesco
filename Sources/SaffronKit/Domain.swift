@@ -113,7 +113,7 @@ public struct RecipeCategory: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
-public enum Aisle: String, Codable, CaseIterable, Sendable {
+public enum Aisle: String, Codable, CaseIterable, Hashable, Sendable {
     case produce = "Obst & Gemüse", bakery = "Backwaren", dairy = "Milchprodukte"
     case meatFish = "Fleisch & Fisch", chilled = "Kühlung", frozen = "Tiefkühl"
     case pantry = "Vorrat", beverages = "Getränke", drugstore = "Drogerie"
@@ -127,6 +127,17 @@ public enum Aisle: String, Codable, CaseIterable, Sendable {
         case .household: "Haushaltswaren"
         default: rawValue
         }
+    }
+
+    /// Stable initial walking order. Persisted user order is normalized against
+    /// this list so aisles introduced by a later app version are appended in a
+    /// deterministic position instead of disappearing.
+    public static var defaultOrder: [Aisle] { allCases }
+
+    public static func normalizedOrder(_ order: [Aisle]) -> [Aisle] {
+        var seen = Set<Aisle>()
+        let known = order.filter { seen.insert($0).inserted }
+        return known + defaultOrder.filter { seen.insert($0).inserted }
     }
 }
 
@@ -247,18 +258,21 @@ public struct PortableHousehold: Codable, Sendable {
     public var categories: [RecipeCategory]
     public var shoppingItems: [ShoppingItem]
     public var meals: [MealEntry]
+    public var aisleOrder: [Aisle]
     public var assets: [String: Data]
     public init(formatVersion: Int = 1, exportedAt: Date = .now, household: Household,
                 recipes: [Recipe], categories: [RecipeCategory], shoppingItems: [ShoppingItem], meals: [MealEntry],
+                aisleOrder: [Aisle] = Aisle.defaultOrder,
                 assets: [String: Data] = [:]) {
         self.formatVersion = formatVersion; self.exportedAt = exportedAt; self.household = household
         self.recipes = recipes; self.categories = categories; self.shoppingItems = shoppingItems; self.meals = meals
+        self.aisleOrder = Aisle.normalizedOrder(aisleOrder)
         self.assets = assets
     }
 }
 
 public struct Mutation: Codable, Hashable, Sendable, Identifiable {
-    public enum EntityKind: String, Codable, Sendable { case household, recipe, category, shoppingItem, shoppingBatch, meal }
+    public enum EntityKind: String, Codable, Sendable { case household, recipe, category, shoppingItem, shoppingBatch, shoppingListSettings, meal }
     public var id: EntityID
     public var householdID: EntityID
     public var entityKind: EntityKind

@@ -64,16 +64,14 @@ struct SaffronBrandMark: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(SaffronTheme.wash)
-            SaffronThread()
-                .stroke(SaffronTheme.primaryInk, style: StrokeStyle(lineWidth: size * 0.065, lineCap: .round, lineJoin: .round))
-                .padding(size * 0.22).offset(x: -size * 0.08)
-            SaffronThread()
-                .stroke(SaffronTheme.highlight, style: StrokeStyle(lineWidth: size * 0.075, lineCap: .round, lineJoin: .round))
-                .padding(size * 0.22)
-            SaffronThread()
-                .stroke(SaffronTheme.primaryInk, style: StrokeStyle(lineWidth: size * 0.065, lineCap: .round, lineJoin: .round))
-                .padding(size * 0.22).offset(x: size * 0.08)
+            RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+                .fill(SaffronTheme.highlight)
+            SaffronSoftStroke()
+                .stroke(
+                    SaffronTheme.primaryInk,
+                    style: StrokeStyle(lineWidth: size * 0.133, lineCap: .round, lineJoin: .round)
+                )
+                .padding(size * 0.09)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
@@ -81,19 +79,24 @@ struct SaffronBrandMark: View {
 
 }
 
-private struct SaffronThread: Shape {
+private struct SaffronSoftStroke: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        path.move(to: CGPoint(x: rect.maxX * 0.78, y: rect.minY))
+        path.move(to: CGPoint(x: rect.minX + rect.width * 0.69, y: rect.minY + rect.height * 0.26))
         path.addCurve(
-            to: CGPoint(x: rect.minX + rect.width * 0.24, y: rect.midY),
-            control1: CGPoint(x: rect.maxX * 0.82, y: rect.minY + rect.height * 0.32),
-            control2: CGPoint(x: rect.minX + rect.width * 0.12, y: rect.minY + rect.height * 0.27)
+            to: CGPoint(x: rect.minX + rect.width * 0.37, y: rect.minY + rect.height * 0.40),
+            control1: CGPoint(x: rect.minX + rect.width * 0.62, y: rect.minY + rect.height * 0.14),
+            control2: CGPoint(x: rect.minX + rect.width * 0.22, y: rect.minY + rect.height * 0.23)
         )
         path.addCurve(
-            to: CGPoint(x: rect.maxX * 0.70, y: rect.maxY),
-            control1: CGPoint(x: rect.minX + rect.width * 0.31, y: rect.minY + rect.height * 0.72),
-            control2: CGPoint(x: rect.maxX * 0.88, y: rect.minY + rect.height * 0.66)
+            to: CGPoint(x: rect.minX + rect.width * 0.58, y: rect.minY + rect.height * 0.55),
+            control1: CGPoint(x: rect.minX + rect.width * 0.41, y: rect.minY + rect.height * 0.51),
+            control2: CGPoint(x: rect.minX + rect.width * 0.66, y: rect.minY + rect.height * 0.50)
+        )
+        path.addCurve(
+            to: CGPoint(x: rect.minX + rect.width * 0.31, y: rect.minY + rect.height * 0.74),
+            control1: CGPoint(x: rect.minX + rect.width * 0.78, y: rect.minY + rect.height * 0.67),
+            control2: CGPoint(x: rect.minX + rect.width * 0.58, y: rect.minY + rect.height * 0.91)
         )
         return path
     }

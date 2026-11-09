@@ -113,12 +113,16 @@ struct RecipePhotoEditor: View {
 /// Distraction-free, swipeable recipe instructions with an explicit progress indicator.
 struct CookingModeView: View {
     let recipe: Recipe
+    @Binding var multiplier: Double
+    @Binding var convertToDefault: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var stepIndex = 0
     @State private var section = 0
     @State private var checkedIngredients: Set<Int> = []
     @AppStorage("cooking.keepAwake") private var keepAwake = true
+    @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
+    @AppStorage(CupWeightDecisionStorage.key) private var cupWeightDecisions = "{}"
 
     private var steps: [String] {
         let normalized = recipe.directions.replacingOccurrences(of: "\r\n", with: "\n")
@@ -140,20 +144,43 @@ struct CookingModeView: View {
                 .pickerStyle(.segmented)
                 .padding()
 
+                HStack(spacing: 8) {
+                    Text(cookingSummary).font(.subheadline.weight(.medium)).lineLimit(2)
+                    Spacer()
+                    Menu("Ändern") {
+                        Picker("Menge", selection: $multiplier) {
+                            Text("½×").tag(0.5); Text("1×").tag(1.0); Text("1½×").tag(1.5)
+                            Text("2×").tag(2.0); Text("3×").tag(3.0)
+                        }
+                        Toggle(conversionLabel, isOn: $convertToDefault)
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 8)
+                .accessibilityElement(children: .combine)
+
                 if section == 0 {
                     List(recipe.ingredientLines) { ingredient in
                         if ingredient.isHeading {
                             Text(ingredient.rawText).font(.headline)
                         } else {
-                            Button {
-                                if checkedIngredients.contains(ingredient.index) { checkedIngredients.remove(ingredient.index) }
-                                else { checkedIngredients.insert(ingredient.index) }
-                            } label: {
-                                Label(ingredient.rawText, systemImage: checkedIngredients.contains(ingredient.index) ? "checkmark.circle.fill" : "circle")
-                                    .font(.title3)
-                                    .foregroundStyle(.primary)
+                            let displayed = displayedIngredient(ingredient)
+                            HStack(spacing: 10) {
+                                Button {
+                                    if checkedIngredients.contains(ingredient.index) { checkedIngredients.remove(ingredient.index) }
+                                    else { checkedIngredients.insert(ingredient.index) }
+                                } label: {
+                                    Label(displayed.text, systemImage: checkedIngredients.contains(ingredient.index) ? "checkmark.circle.fill" : "circle")
+                                        .font(.title3)
+                                        .foregroundStyle(.primary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityValue(checkedIngredients.contains(ingredient.index) ? "Erledigt" : "Offen")
+                                if let review = displayed.review {
+                                    MeasurementReviewButton(review: review, serializedDecisions: $cupWeightDecisions)
+                                }
                             }
-                            .accessibilityValue(checkedIngredients.contains(ingredient.index) ? "Erledigt" : "Offen")
                         }
                     }
                     .saffronScrollableBackground()
@@ -237,5 +264,25 @@ struct CookingModeView: View {
     }
     private func updateIdleTimer() {
         UIApplication.shared.isIdleTimerDisabled = keepAwake && scenePhase == .active
+    }
+
+    private func displayedIngredient(_ ingredient: IngredientLine) -> IngredientMeasurementDisplay {
+        IngredientMeasurementFormatter.display(
+            ingredient.rawText,
+            multiplier: Decimal(multiplier),
+            system: convertToDefault ? measurementSystem : nil,
+            decisions: CupWeightDecisionStorage.decode(cupWeightDecisions)
+        )
+    }
+
+    private var cookingSummary: String {
+        let scale = ScaledRecipeText.multiplier(multiplier)
+        let units = convertToDefault ? (measurementSystem == .metric ? "Metrisch" : "US") : "Originalmaße"
+        guard !recipe.servingsText.isEmpty else { return "\(scale) · \(units)" }
+        return "\(ScaledRecipeText.servings(recipe.servingsText, multiplier: multiplier)) · \(units)"
+    }
+
+    private var conversionLabel: String {
+        measurementSystem == .metric ? "Metrische Maße" : "US-Maße"
     }
 }

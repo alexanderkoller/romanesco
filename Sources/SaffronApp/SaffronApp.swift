@@ -25,6 +25,7 @@ final class AppModel: ObservableObject {
     @Published var recipes: [Recipe] = []
     @Published var categories: [RecipeCategory] = []
     @Published var shoppingItems: [ShoppingItem] = []
+    @Published var aisleOrder: [Aisle] = Aisle.defaultOrder
     @Published var meals: [MealEntry] = []
     @Published var query = RecipeQuery()
     @Published var errorMessage: String?
@@ -109,6 +110,7 @@ final class AppModel: ObservableObject {
             recipes = try await repository.fetchRecipes(query: query)
             categories = try await repository.fetchCategories()
             shoppingItems = try await repository.fetchShoppingItems()
+            aisleOrder = try await repository.fetchAisleOrder()
             let today = LocalDate(Date())
             let calendar = Calendar(identifier: .iso8601)
             let startDate = calendar.date(byAdding: .day, value: -35, to: today.date) ?? today.date
@@ -143,9 +145,25 @@ final class AppModel: ObservableObject {
         do { _ = try await repository.addManualShoppingItem(text); await reload(); return true } catch { show(error); return false }
     }
     func save(_ item: ShoppingItem) async { do { _ = try await repository.saveShoppingItem(item); await reload() } catch { show(error) } }
+    func setPurchased(_ items: [ShoppingItem], purchased: Bool) async {
+        do {
+            for var item in items { item.purchased = purchased; _ = try await repository.saveShoppingItem(item) }
+            await reload()
+        } catch { show(error) }
+    }
+    func move(_ items: [ShoppingItem], to aisle: Aisle) async {
+        do {
+            for var item in items { item.aisle = aisle; _ = try await repository.saveShoppingItem(item) }
+            await reload()
+        } catch { show(error) }
+    }
     func delete(_ item: ShoppingItem) async { do { try await repository.deleteShoppingItem(id: item.id); await reload() } catch { show(error) } }
     func clearPurchased() async {
         do { try await repository.clearPurchased(itemIDs: Set(shoppingItems.filter(\.purchased).map(\.id))); await reload() } catch { show(error) }
+    }
+    func saveAisleOrder(_ order: [Aisle]) async {
+        do { aisleOrder = try await repository.saveAisleOrder(order) }
+        catch { show(error) }
     }
     func refreshMeals(from: LocalDate, through: LocalDate) async {
         do { meals = try await repository.fetchMeals(from: from, through: through) } catch { show(error) }
@@ -387,6 +405,8 @@ private actor UnavailableRepository: RecipeRepository {
     func saveCategory(_ category: RecipeCategory) async throws -> RecipeCategory { throw failure() }
     func deleteCategory(id: EntityID) async throws { throw failure() }
     func fetchShoppingItems() async throws -> [ShoppingItem] { throw failure() }
+    func fetchAisleOrder() async throws -> [Aisle] { throw failure() }
+    func saveAisleOrder(_ order: [Aisle]) async throws -> [Aisle] { throw failure() }
     func addManualShoppingItem(_ text: String) async throws -> ShoppingItem { throw failure() }
     func addIngredients(recipe: Recipe, selections: [IngredientSelection], multiplier: Decimal, batchID: EntityID) async throws -> [ShoppingItem] { throw failure() }
     func saveShoppingItem(_ item: ShoppingItem) async throws -> ShoppingItem { throw failure() }

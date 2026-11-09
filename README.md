@@ -11,7 +11,8 @@ Implemented through the M4 feature slice:
 - category creation, assignment and deletion;
 - direct `.paprikarecipes` and extracted JSON migration;
 - explicit clipboard URL/text import with an editable review screen;
-- shopping list, manual items, selected recipe ingredients, editing, grouping, purchase state and clear-purchased;
+- shopping list, manual items, selected recipe ingredients, quantity/unit aggregation, persistent aisle ordering, editing, purchase state and clear-purchased;
+- recipe scaling in detail and cooking views, with device-local metric/US display preferences, a sourced dry-cup weight catalogue, and explicit review/correction of uncertain conversions;
 - atomic local persistence with an outbox, deterministic fake synchronization and a CloudKit custom-zone transport.
 - weekly meal planning, photos and cooking mode, portable recovery backups, revision/conflict tools;
 - CloudKit zone sharing for two iCloud accounts, native invitation acceptance, shared-database routing and CKAsset photo transfer;

@@ -131,6 +131,10 @@ struct RecipeDetailView: View {
     @State private var showCooking = false
     @State private var showCategories = false
     @State private var categorySelection: [EntityID] = []
+    @State private var multiplier = 1.0
+    @State private var convertToDefault = false
+    @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
+    @AppStorage(CupWeightDecisionStorage.key) private var cupWeightDecisions = "{}"
     private var recipe: Recipe? { model.recipes.first { $0.id == recipeID } }
     var body: some View {
         Group {
@@ -145,11 +149,15 @@ struct RecipeDetailView: View {
             } }
         }
         .sheet(isPresented: $showEditor) { if let recipe { RecipeEditorView(recipe: recipe, isNew: false) } }
-        .sheet(isPresented: $showIngredients) { if let recipe { IngredientSelectionView(recipe: recipe) } }
+        .sheet(isPresented: $showIngredients) {
+            if let recipe { IngredientSelectionView(recipe: recipe, multiplier: $multiplier, convertToDefault: $convertToDefault) }
+        }
         .sheet(isPresented: $showCategories, onDismiss: saveCategorySelection) {
             RecipeCategoryPicker(selection: $categorySelection)
         }
-        .fullScreenCover(isPresented: $showCooking) { if let recipe { CookingModeView(recipe: recipe) } }
+        .fullScreenCover(isPresented: $showCooking) {
+            if let recipe { CookingModeView(recipe: recipe, multiplier: $multiplier, convertToDefault: $convertToDefault) }
+        }
     }
     private func detail(_ recipe: Recipe) -> some View {
         ScrollView {
@@ -158,9 +166,24 @@ struct RecipeDetailView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     Text(recipe.name).font(.largeTitle.bold()).accessibilityIdentifier("recipe.title")
                     if !recipe.descriptionText.isEmpty { Text(recipe.descriptionText).foregroundStyle(SaffronTheme.secondaryInk) }
+                    RecipeScalingCard(
+                        servingsText: recipe.servingsText,
+                        multiplier: $multiplier,
+                        convertToDefault: $convertToDefault,
+                        measurementSystem: measurementSystem,
+                        hasConvertibleMeasurements: recipe.ingredientLines.contains { line in
+                            guard !line.isHeading, let parsed = IngredientMeasurementParser.parse(line.rawText) else { return false }
+                            return parsed.dimension != .count
+                        }
+                    )
                     categorySummary(recipe)
                     metadata(recipe)
-                    RecipeSection(title: "Zutaten", text: recipe.rawIngredients)
+                    ScaledIngredientSection(
+                        recipe: recipe,
+                        multiplier: Decimal(multiplier),
+                        system: convertToDefault ? measurementSystem : nil,
+                        serializedDecisions: $cupWeightDecisions
+                    )
                     RecipeSection(title: "Zubereitung", text: recipe.directions)
                     RecipeSection(title: "Notizen", text: recipe.notes)
                     RecipeSection(title: "Nährwerte", text: recipe.nutritionText)
@@ -197,8 +220,110 @@ struct RecipeDetailView: View {
         Task { _ = await model.save(current, expectedRevision: revision) }
     }
     @ViewBuilder private func metadata(_ recipe: Recipe) -> some View {
-        let values = [("Portionen", recipe.servingsText), ("Vorbereitung", recipe.prepTimeText), ("Kochen", recipe.cookTimeText), ("Gesamt", recipe.totalTimeText)].filter { !$0.1.isEmpty }
+        let values = [("Vorbereitung", recipe.prepTimeText), ("Kochen", recipe.cookTimeText), ("Gesamt", recipe.totalTimeText)].filter { !$0.1.isEmpty }
         if !values.isEmpty { ScrollView(.horizontal) { HStack { ForEach(values, id: \.0) { value in VStack(alignment: .leading) { Text(value.0).font(.caption).foregroundStyle(SaffronTheme.secondaryInk); Text(value.1).font(.headline) }.padding().background(SaffronTheme.surface, in: RoundedRectangle(cornerRadius: 12)).overlay { RoundedRectangle(cornerRadius: 12).stroke(SaffronTheme.divider, lineWidth: 1) } } } } }
+    }
+}
+
+struct RecipeScalingCard: View {
+    let servingsText: String
+    @Binding var multiplier: Double
+    @Binding var convertToDefault: Bool
+    let measurementSystem: MeasurementSystem
+    let hasConvertibleMeasurements: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Stepper(value: $multiplier, in: 0.25...20, step: 0.25) {
+                LabeledContent("Menge", value: ScaledRecipeText.multiplier(multiplier))
+            }
+            .accessibilityIdentifier("recipe.scale")
+            if !servingsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(ScaledRecipeText.servings(servingsText, multiplier: multiplier))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(SaffronTheme.secondaryInk)
+            }
+            if hasConvertibleMeasurements {
+                Toggle(conversionLabel, isOn: $convertToDefault)
+                    .tint(SaffronTheme.accent)
+                    .accessibilityIdentifier("recipe.convertMeasurements")
+            }
+        }
+        .padding(14)
+        .background(SaffronTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).stroke(SaffronTheme.divider, lineWidth: 1) }
+    }
+
+    private var conversionLabel: String {
+        measurementSystem == .metric ? "In metrischen Maßen anzeigen" : "In US-Maßen anzeigen"
+    }
+}
+
+struct ScaledIngredientSection: View {
+    let recipe: Recipe
+    let multiplier: Decimal
+    let system: MeasurementSystem?
+    @Binding var serializedDecisions: String
+
+    var body: some View {
+        if !recipe.rawIngredients.isEmpty {
+            VStack(alignment: .leading, spacing: 9) {
+                Text("Zutaten").font(.title2.bold())
+                ForEach(recipe.ingredientLines) { line in
+                    if line.isHeading {
+                        Text(line.rawText).font(.headline).padding(.top, 5)
+                    } else {
+                        let displayed = IngredientMeasurementFormatter.display(
+                            line.rawText,
+                            multiplier: multiplier,
+                            system: system,
+                            decisions: CupWeightDecisionStorage.decode(serializedDecisions)
+                        )
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(displayed.text)
+                                .textSelection(.enabled)
+                                .accessibilityHint(displayed.text == line.rawText ? "" : "Original: \(line.rawText)")
+                            Spacer(minLength: 4)
+                            if let review = displayed.review {
+                                MeasurementReviewButton(review: review, serializedDecisions: $serializedDecisions)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+enum ScaledRecipeText {
+    static func multiplier(_ value: Double) -> String {
+        value.formatted(.number.locale(Locale(identifier: "de_DE")).precision(.fractionLength(0...2))) + "×"
+    }
+
+    static func servings(_ original: String, multiplier: Double) -> String {
+        guard multiplier != 1 else { return original }
+        let scaled = scaleLeadingQuantity(in: original, multiplier: multiplier) ?? original
+        let suffix = scaled == original ? "Zutaten \(self.multiplier(multiplier))" : self.multiplier(multiplier)
+        return "\(scaled) (\(suffix))"
+    }
+
+    private static func scaleLeadingQuantity(in text: String, multiplier: Double) -> String? {
+        let pattern = #"^\s*([0-9]+(?:[.,][0-9]+)?)(?:\s*[-–—]\s*([0-9]+(?:[.,][0-9]+)?))?"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let entire = Range(match.range(at: 0), in: text),
+              let lowerRange = Range(match.range(at: 1), in: text),
+              let lower = Double(text[lowerRange].replacingOccurrences(of: ",", with: ".")) else { return nil }
+        let number: (Double) -> String = {
+            ($0 * multiplier).formatted(.number.locale(Locale(identifier: "de_DE")).precision(.fractionLength(0...2)))
+        }
+        var quantity = number(lower)
+        if match.range(at: 2).location != NSNotFound,
+           let upperRange = Range(match.range(at: 2), in: text),
+           let upper = Double(text[upperRange].replacingOccurrences(of: ",", with: ".")) {
+            quantity += "–" + number(upper)
+        }
+        return quantity + text[entire.upperBound...]
     }
 }
 
@@ -222,7 +347,7 @@ struct RecipeEditorView: View {
                 RecipePhotoEditor(recipe: $recipe)
                 Section("Zutaten") { TextEditor(text: $recipe.rawIngredients).frame(minHeight: 140).accessibilityIdentifier("recipeEditor.ingredients") }
                 Section("Zubereitung") { TextEditor(text: $recipe.directions).frame(minHeight: 180) }
-                Section("Details") { TextField("Portionen", text: $recipe.servingsText); TextField("Vorbereitungszeit", text: $recipe.prepTimeText); TextField("Kochzeit", text: $recipe.cookTimeText); Stepper("Bewertung: \(recipe.rating)", value: $recipe.rating, in: 0...5) }
+                Section("Details") { TextField("Portionen", text: $recipe.servingsText).accessibilityIdentifier("recipeEditor.servings"); TextField("Vorbereitungszeit", text: $recipe.prepTimeText); TextField("Kochzeit", text: $recipe.cookTimeText); Stepper("Bewertung: \(recipe.rating)", value: $recipe.rating, in: 0...5) }
                 Section("Rezeptkategorien") {
                     Button { showCategories = true } label: {
                         HStack {

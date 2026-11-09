@@ -101,6 +101,75 @@ final class SaffronUITests: XCTestCase {
         attachScreenshot(named: "light-mode-planning")
     }
 
+    func testMeasurementConversionAndAisleOrderingControls() throws {
+        createHouseholdIfNeeded()
+
+        tab("Einstellungen", id: "tab.settings").tap()
+        let settings = app.buttons["household.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 3))
+        settings.tap()
+        XCTAssertTrue(app.segmentedControls["settings.measurementSystem"].waitForExistence(timeout: 3))
+        let metric = app.segmentedControls["settings.measurementSystem"].buttons["Metrisch"]
+        XCTAssertTrue(metric.exists)
+        metric.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        tab("Rezepte", id: "tab.recipes").tap()
+        app.buttons["recipes.addMenu"].tap()
+        app.buttons["Neues Rezept"].tap()
+        let recipeTitle = "Umrechnungstest \(UUID().uuidString.prefix(6))"
+        let uncertainIngredient = "sifted flour \(UUID().uuidString.prefix(6))"
+        let name = app.textFields["recipeEditor.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        name.tap(); name.typeText(recipeTitle)
+        let ingredients = app.textViews["recipeEditor.ingredients"]
+        ingredients.tap(); ingredients.typeText("1 cup Mehl\n1 cup \(uncertainIngredient)")
+        if app.keyboards.firstMatch.exists { app.keyboards.firstMatch.swipeDown() }
+        app.swipeUp()
+        let servings = app.textFields["recipeEditor.servings"]
+        XCTAssertTrue(servings.waitForExistence(timeout: 3))
+        servings.tap(); servings.typeText("4 Portionen")
+        app.buttons["recipeEditor.save"].tap()
+
+        let recipe = app.staticTexts[recipeTitle]
+        XCTAssertTrue(recipe.waitForExistence(timeout: 5))
+        recipe.tap()
+        let scale = app.steppers["recipe.scale"]
+        XCTAssertTrue(scale.waitForExistence(timeout: 3))
+        let conversion = app.switches["recipe.convertMeasurements"]
+        XCTAssertTrue(conversion.exists)
+        conversion.tap()
+        let convertedIngredient = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "120 g Mehl"))
+            .firstMatch
+        XCTAssertTrue(convertedIngredient.waitForExistence(timeout: 3))
+        let uncertain = app.buttons.matching(NSPredicate(
+            format: "label BEGINSWITH %@", "Unsichere Umrechnung für \(uncertainIngredient)"
+        )).firstMatch
+        XCTAssertTrue(uncertain.waitForExistence(timeout: 3))
+        uncertain.tap()
+        XCTAssertTrue(app.navigationBars["Umrechnung prüfen"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "vorläufig")).firstMatch.exists)
+        let confirm = app.buttons["measurementReview.confirm"]
+        XCTAssertTrue(confirm.exists)
+        confirm.tap()
+        XCTAssertFalse(uncertain.waitForExistence(timeout: 1))
+        XCTAssertGreaterThanOrEqual(scale.buttons.count, 2)
+        scale.buttons.element(boundBy: 1).tap()
+        scale.buttons.element(boundBy: 1).tap()
+        XCTAssertTrue(app.staticTexts["6 Portionen (1,5×)"].waitForExistence(timeout: 3))
+
+        tab("Einkauf", id: "tab.shopping").tap()
+        let reorder = app.buttons["shopping.reorderAisles"]
+        XCTAssertTrue(reorder.waitForExistence(timeout: 3))
+        reorder.tap()
+        XCTAssertTrue(app.navigationBars["Reihenfolge im Supermarkt"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Obst & Gemüse"].exists)
+        XCTAssertTrue(app.staticTexts["Verschiedenes"].exists)
+        XCTAssertTrue(app.buttons["Standardreihenfolge wiederherstellen"].exists)
+        attachScreenshot(named: "measurement-and-aisle-controls")
+    }
+
     private func createHouseholdIfNeeded() {
         let create = app.buttons["welcome.createHousehold"]
         if create.waitForExistence(timeout: 2) {

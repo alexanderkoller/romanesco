@@ -184,8 +184,23 @@ private struct HouseholdMembersView: View {
 private struct HouseholdPreferencesView: View {
     @AppStorage("appearance") private var appearance = "light"
     @AppStorage("cooking.keepAwake") private var keepAwake = true
+    @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
     var body: some View {
         Form {
+            Section("Maße") {
+                Picker("Standardmaßsystem", selection: $measurementSystem) {
+                    Text("Metrisch").tag(MeasurementSystem.metric)
+                    Text("US-amerikanisch").tag(MeasurementSystem.american)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("settings.measurementSystem")
+                Text(measurementHelp)
+                    .font(.footnote)
+                    .foregroundStyle(SaffronTheme.secondaryInk)
+                NavigationLink("Geprüfte Cup-Umrechnungen") {
+                    CupWeightDecisionListView()
+                }
+            }
             Picker("Darstellung", selection: $appearance) {
                 Text("Hell (Standard)").tag("light"); Text("System").tag("system"); Text("Dunkel").tag("dark")
             }
@@ -200,6 +215,15 @@ private struct HouseholdPreferencesView: View {
         }
         .saffronScrollableBackground()
         .navigationTitle("Einstellungen")
+    }
+
+    private var measurementHelp: String {
+        switch measurementSystem {
+        case .metric:
+            "Trockene Zutaten werden mithilfe einer zutatenabhängigen Tabelle von Cups in Gramm umgerechnet. Unbekannte Zutaten bleiben unverändert."
+        case .american:
+            "Saffron verwendet 1 Cup = 240 ml, 1 EL = 15 ml, 1 TL = 5 ml und bekannte Zutatengewichte für Cups."
+        }
     }
 }
 

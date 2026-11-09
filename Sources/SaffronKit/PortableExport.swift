@@ -9,7 +9,7 @@ public enum PortableHouseholdCodec {
 
     public static func decode(_ data: Data) throws -> PortableHousehold {
         let decoder = JSONDecoder.portable
-        let value: PortableHousehold
+        var value: PortableHousehold
         do {
             value = try decoder.decode(PortableHousehold.self, from: data)
         } catch {
@@ -23,9 +23,11 @@ public enum PortableHouseholdCodec {
                 categories: legacy.categories ?? [],
                 shoppingItems: legacy.shoppingItems ?? [],
                 meals: legacy.meals ?? [],
+                aisleOrder: legacy.aisleOrder ?? Aisle.defaultOrder,
                 assets: legacy.assets ?? [:]
             )
         }
+        value.aisleOrder = Aisle.normalizedOrder(value.aisleOrder)
         try validate(value)
         return value
     }
@@ -48,6 +50,7 @@ private struct LegacyPortableHousehold: Decodable {
     var categories: [RecipeCategory]?
     var shoppingItems: [ShoppingItem]?
     var meals: [MealEntry]?
+    var aisleOrder: [Aisle]?
     var assets: [String: Data]?
 }
 
