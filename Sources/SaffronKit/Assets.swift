@@ -36,10 +36,26 @@ public actor FilePhotoAssetStore: PhotoAssetStore {
         self.directory = directory
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
-    public static func applicationStore() throws -> FilePhotoAssetStore {
+    public static func applicationStore(storeIdentifier: String? = nil, reset: Bool = false) throws -> FilePhotoAssetStore {
         let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("Saffron/Assets", isDirectory: true)
-        return try FilePhotoAssetStore(directory: root)
+            .appendingPathComponent("Saffron", isDirectory: true)
+        let directory: URL
+        if let storeIdentifier {
+            let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+            let sanitized = String(storeIdentifier.unicodeScalars.map { allowed.contains($0) ? Character(String($0)) : "-" })
+            guard !sanitized.isEmpty, sanitized.count <= 100 else {
+                throw DomainError.validation("Invalid UI test store identifier.")
+            }
+            directory = root.appendingPathComponent("UITests", isDirectory: true)
+                .appendingPathComponent(sanitized, isDirectory: true)
+                .appendingPathComponent("Assets", isDirectory: true)
+        } else {
+            directory = root.appendingPathComponent("Assets", isDirectory: true)
+        }
+        if reset, FileManager.default.fileExists(atPath: directory.path) {
+            try FileManager.default.removeItem(at: directory)
+        }
+        return try FilePhotoAssetStore(directory: directory)
     }
     public func saveJPEG(_ data: Data) async throws -> String {
         try validateJPEGData(data)

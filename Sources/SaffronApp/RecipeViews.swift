@@ -126,15 +126,14 @@ extension Recipe {
 struct RecipeDetailView: View {
     @EnvironmentObject private var model: AppModel
     let recipeID: UUID
-    @State private var showEditor = false
-    @State private var showIngredients = false
+    @State private var presentedSheet: RecipeDetailSheet?
     @State private var showCooking = false
-    @State private var showCategories = false
+    @State private var showPhotoViewer = false
     @State private var categorySelection: [EntityID] = []
+    @State private var categorySelectionBaseline: [EntityID]?
     @State private var multiplier = 1.0
-    @State private var convertToDefault = false
+    @State private var convertToDefault = true
     @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
-    @AppStorage(CupWeightDecisionStorage.key) private var cupWeightDecisions = "{}"
     private var recipe: Recipe? { model.recipes.first { $0.id == recipeID } }
     var body: some View {
         Group {
@@ -145,44 +144,52 @@ struct RecipeDetailView: View {
             if recipe != nil { ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { showCooking = true } label: { Label("Kochen", systemImage: "flame") }
                     .accessibilityIdentifier("recipe.cook")
-                Button("Bearbeiten") { showEditor = true }.accessibilityIdentifier("recipe.edit")
+                Button("Bearbeiten") { presentedSheet = .editor }.accessibilityIdentifier("recipe.edit")
             } }
         }
-        .sheet(isPresented: $showEditor) { if let recipe { RecipeEditorView(recipe: recipe, isNew: false) } }
-        .sheet(isPresented: $showIngredients) {
-            if let recipe { IngredientSelectionView(recipe: recipe, multiplier: $multiplier, convertToDefault: $convertToDefault) }
-        }
-        .sheet(isPresented: $showCategories, onDismiss: saveCategorySelection) {
-            RecipeCategoryPicker(selection: $categorySelection)
+        .sheet(item: $presentedSheet, onDismiss: saveCategorySelection) { sheet in
+            if let recipe {
+                switch sheet {
+                case .editor:
+                    RecipeEditorView(recipe: recipe, isNew: false)
+                case .ingredients:
+                    IngredientSelectionView(recipe: recipe, multiplier: $multiplier, convertToDefault: $convertToDefault)
+                case .categories:
+                    RecipeCategoryPicker(selection: $categorySelection)
+                }
+            }
         }
         .fullScreenCover(isPresented: $showCooking) {
             if let recipe { CookingModeView(recipe: recipe, multiplier: $multiplier, convertToDefault: $convertToDefault) }
+        }
+        .fullScreenCover(isPresented: $showPhotoViewer) {
+            if let recipe, !recipe.photos.isEmpty { RecipePhotoViewer(photos: recipe.photos) }
         }
     }
     private func detail(_ recipe: Recipe) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                RecipeImage(recipe: recipe).frame(maxWidth: .infinity).frame(height: 220).clipped()
+                Button { if !recipe.photos.isEmpty { showPhotoViewer = true } } label: {
+                    RecipeImage(recipe: recipe).frame(maxWidth: .infinity).frame(height: 220).clipped()
+                }
+                .buttonStyle(.plain)
+                .disabled(recipe.photos.isEmpty)
+                .accessibilityLabel(recipe.photos.isEmpty ? "Kein Rezeptfoto" : "Rezeptfotos öffnen")
+                .accessibilityIdentifier("recipe.openPhotos")
                 VStack(alignment: .leading, spacing: 18) {
                     Text(recipe.name).font(.largeTitle.bold()).accessibilityIdentifier("recipe.title")
                     if !recipe.descriptionText.isEmpty { Text(recipe.descriptionText).foregroundStyle(SaffronTheme.secondaryInk) }
                     RecipeScalingCard(
                         servingsText: recipe.servingsText,
-                        multiplier: $multiplier,
-                        convertToDefault: $convertToDefault,
-                        measurementSystem: measurementSystem,
-                        hasConvertibleMeasurements: recipe.ingredientLines.contains { line in
-                            guard !line.isHeading, let parsed = IngredientMeasurementParser.parse(line.rawText) else { return false }
-                            return parsed.dimension != .count
-                        }
+                        multiplier: $multiplier
                     )
                     categorySummary(recipe)
                     metadata(recipe)
                     ScaledIngredientSection(
                         recipe: recipe,
                         multiplier: Decimal(multiplier),
-                        system: convertToDefault ? measurementSystem : nil,
-                        serializedDecisions: $cupWeightDecisions
+                        measurementSystem: measurementSystem,
+                        convertToDefault: $convertToDefault
                     )
                     RecipeSection(title: "Zubereitung", text: recipe.directions)
                     RecipeSection(title: "Notizen", text: recipe.notes)
@@ -192,28 +199,32 @@ struct RecipeDetailView: View {
             }.padding(.bottom, 100)
         }
         .safeAreaInset(edge: .bottom) {
-            Button { showIngredients = true } label: { Label("Zur Einkaufsliste", systemImage: "cart.badge.plus").frame(maxWidth: .infinity) }
+            Button { presentedSheet = .ingredients } label: { Label("Zur Einkaufsliste", systemImage: "cart.badge.plus").frame(maxWidth: .infinity) }
                 .buttonStyle(.borderedProminent).tint(SaffronTheme.accent).padding().background(.ultraThinMaterial)
                 .accessibilityIdentifier("recipe.addToShopping")
         }
     }
     @ViewBuilder private func categorySummary(_ recipe: Recipe) -> some View {
         let names = model.categories.filter { recipe.categoryIDs.contains($0.id) }.map(\.name)
-        Button {
-            categorySelection = recipe.categoryIDs
-            showCategories = true
-        } label: {
-            HStack {
-                Label(names.isEmpty ? "Rezept kategorisieren" : names.joined(separator: ", "), systemImage: "tag")
-                    .lineLimit(2)
-                Spacer()
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-            }
+        HStack {
+            Label(names.isEmpty ? "Rezept kategorisieren" : names.joined(separator: ", "), systemImage: "tag")
+                .lineLimit(2)
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
         }
-        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            categorySelection = recipe.categoryIDs
+            categorySelectionBaseline = recipe.categoryIDs
+            presentedSheet = .categories
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("recipe.categories")
     }
     private func saveCategorySelection() {
+        guard categorySelectionBaseline != nil else { return }
+        categorySelectionBaseline = nil
         guard var current = recipe, current.categoryIDs != categorySelection else { return }
         let revision = current.revisionID
         current.categoryIDs = categorySelection
@@ -225,12 +236,17 @@ struct RecipeDetailView: View {
     }
 }
 
+private enum RecipeDetailSheet: String, Identifiable {
+    case editor
+    case ingredients
+    case categories
+
+    var id: String { rawValue }
+}
+
 struct RecipeScalingCard: View {
     let servingsText: String
     @Binding var multiplier: Double
-    @Binding var convertToDefault: Bool
-    let measurementSystem: MeasurementSystem
-    let hasConvertibleMeasurements: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -243,32 +259,32 @@ struct RecipeScalingCard: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(SaffronTheme.secondaryInk)
             }
-            if hasConvertibleMeasurements {
-                Toggle(conversionLabel, isOn: $convertToDefault)
-                    .tint(SaffronTheme.accent)
-                    .accessibilityIdentifier("recipe.convertMeasurements")
-            }
         }
         .padding(14)
         .background(SaffronTheme.surface, in: RoundedRectangle(cornerRadius: 12))
         .overlay { RoundedRectangle(cornerRadius: 12).stroke(SaffronTheme.divider, lineWidth: 1) }
     }
-
-    private var conversionLabel: String {
-        measurementSystem == .metric ? "In metrischen Maßen anzeigen" : "In US-Maßen anzeigen"
-    }
 }
 
 struct ScaledIngredientSection: View {
+    @EnvironmentObject private var model: AppModel
     let recipe: Recipe
     let multiplier: Decimal
-    let system: MeasurementSystem?
-    @Binding var serializedDecisions: String
+    let measurementSystem: MeasurementSystem
+    @Binding var convertToDefault: Bool
 
     var body: some View {
         if !recipe.rawIngredients.isEmpty {
             VStack(alignment: .leading, spacing: 9) {
-                Text("Zutaten").font(.title2.bold())
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Zutaten").font(.title2.bold())
+                    Spacer()
+                    MeasurementSystemToggleButton(
+                        isConverted: $convertToDefault,
+                        system: measurementSystem
+                    )
+                    .accessibilityIdentifier("recipe.convertMeasurements")
+                }
                 ForEach(recipe.ingredientLines) { line in
                     if line.isHeading {
                         Text(line.rawText).font(.headline).padding(.top, 5)
@@ -276,8 +292,8 @@ struct ScaledIngredientSection: View {
                         let displayed = IngredientMeasurementFormatter.display(
                             line.rawText,
                             multiplier: multiplier,
-                            system: system,
-                            decisions: CupWeightDecisionStorage.decode(serializedDecisions)
+                            system: convertToDefault ? measurementSystem : nil,
+                            decisions: model.measurementDecisions
                         )
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(displayed.text)
@@ -285,7 +301,7 @@ struct ScaledIngredientSection: View {
                                 .accessibilityHint(displayed.text == line.rawText ? "" : "Original: \(line.rawText)")
                             Spacer(minLength: 4)
                             if let review = displayed.review {
-                                MeasurementReviewButton(review: review, serializedDecisions: $serializedDecisions)
+                                MeasurementReviewButton(review: review)
                             }
                         }
                     }

@@ -8,6 +8,13 @@ public struct ImportedLibrary: Sendable {
     public var warnings: [String]
 }
 
+/// A stable identifier for an import attempt derived from the source bytes.
+/// Retrying the same file after interruption therefore reuses the repository's
+/// idempotency key, while changed source content starts a distinct run.
+public func importRunID(for sourceData: Data, householdID: EntityID) -> EntityID {
+    stableUUID("import:\(householdID.uuidString.lowercased()):\(sha256(sourceData))")
+}
+
 public enum PaprikaImporter {
     public static func decodeJSON(_ data: Data, household: Household) throws -> ImportedLibrary {
         let object = try JSONSerialization.jsonObject(with: data)

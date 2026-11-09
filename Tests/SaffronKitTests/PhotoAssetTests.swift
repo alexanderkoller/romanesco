@@ -2,6 +2,24 @@ import XCTest
 @testable import SaffronKit
 
 final class PhotoAssetTests: XCTestCase {
+    func testApplicationStoresAreIsolatedByIdentifierAndResetOnlyTheirOwnAssets() async throws {
+        let firstID = "photo-test-\(UUID().uuidString)"
+        let secondID = "photo-test-\(UUID().uuidString)"
+        let first = try FilePhotoAssetStore.applicationStore(storeIdentifier: firstID, reset: true)
+        let second = try FilePhotoAssetStore.applicationStore(storeIdentifier: secondID, reset: true)
+        let jpeg = try makeTestJPEG()
+        let hash = try await first.saveJPEG(jpeg)
+        let firstValue = try await first.data(for: hash)
+        let secondValue = try await second.data(for: hash)
+
+        XCTAssertEqual(firstValue, jpeg)
+        XCTAssertNil(secondValue)
+
+        let resetFirst = try FilePhotoAssetStore.applicationStore(storeIdentifier: firstID, reset: true)
+        let resetValue = try await resetFirst.data(for: hash)
+        XCTAssertNil(resetValue)
+    }
+
     func testFileStoreUsesStableContentHashAndRoundTripsJPEG() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }

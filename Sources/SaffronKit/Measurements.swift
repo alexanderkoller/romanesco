@@ -90,8 +90,11 @@ public enum IngredientMeasurementUnit: String, Codable, CaseIterable, Sendable {
 
     public var system: MeasurementSystem? {
         switch self {
-        case .milliliter, .liter, .gram, .kilogram: .metric
-        case .teaspoon, .tablespoon, .cup, .fluidOunce, .ounce, .pound: .american
+        // Teaspoons and tablespoons are common in metric recipes as fixed
+        // 5 ml / 15 ml kitchen measures. Treating them as metric avoids noisy
+        // rewrites to millilitres while retaining exact conversion semantics.
+        case .milliliter, .liter, .teaspoon, .tablespoon, .gram, .kilogram: .metric
+        case .cup, .fluidOunce, .ounce, .pound: .american
         case .germanCup, .count: nil
         }
     }
@@ -191,6 +194,10 @@ public struct ParsedIngredientMeasurement: Codable, Hashable, Sendable {
         guard dimension != .count else { return self }
         // A German "Tasse" has no reliable standardized size in source recipes.
         guard unit != .germanCup else { return self }
+        // Metric kitchens also use the standardized 5 ml / 15 ml spoon
+        // measures. Preserve the compact recipe notation instead of turning
+        // every tsp/tbsp into ml when metric display is selected.
+        if system == .metric, unit == .teaspoon || unit == .tablespoon { return self }
 
         if cupWeightRule == .keepOriginal,
            (unit == .cup || (unit.dimension == .mass && system == .american)) {

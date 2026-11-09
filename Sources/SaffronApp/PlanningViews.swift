@@ -68,6 +68,8 @@ struct PlanningView: View {
     }
 
     @ViewBuilder private func mealRow(_ meal: MealEntry) -> some View {
+        let siblings = orderedMeals(on: meal.date, in: meal.slot)
+        let index = siblings.firstIndex(where: { $0.id == meal.id }) ?? 0
         Button { editor = MealEditorRequest(day: meal.date, meal: meal) } label: {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -85,10 +87,56 @@ struct PlanningView: View {
         }
         .accessibilityLabel("\(meal.slot.rawValue), \(meal.recipeTitleSnapshot), Faktor \(meal.multiplier.formatted())")
         .accessibilityIdentifier("planning.meal.\(meal.id.uuidString)")
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            if index > 0 {
+                Button { move(meal, by: -1) } label: {
+                    Label("Nach oben", systemImage: "arrow.up")
+                }
+                .tint(SaffronTheme.information)
+                .accessibilityIdentifier("planning.moveUp.\(meal.id.uuidString)")
+            }
+            if index + 1 < siblings.count {
+                Button { move(meal, by: 1) } label: {
+                    Label("Nach unten", systemImage: "arrow.down")
+                }
+                .tint(SaffronTheme.information)
+                .accessibilityIdentifier("planning.moveDown.\(meal.id.uuidString)")
+            }
+        }
         .swipeActions {
             Button(role: .destructive) { Task { await model.delete(meal) } } label: {
                 Label("Löschen", systemImage: "trash")
             }
+        }
+    }
+
+    private func orderedMeals(on date: LocalDate, in slot: MealSlot) -> [MealEntry] {
+        model.meals
+            .filter { $0.date == date && $0.slot == slot }
+            .sorted {
+                if $0.position != $1.position { return $0.position < $1.position }
+                return $0.id.uuidString < $1.id.uuidString
+            }
+    }
+
+    private func move(_ meal: MealEntry, by offset: Int) {
+        var ordered = orderedMeals(on: meal.date, in: meal.slot)
+        guard let source = ordered.firstIndex(where: { $0.id == meal.id }) else { return }
+        let destination = source + offset
+        guard ordered.indices.contains(destination) else { return }
+        ordered.swapAt(source, destination)
+        Task {
+            for (index, original) in ordered.enumerated() {
+                let position = Int64(index) * 1_024
+                guard original.position != position else { continue }
+                var updated = original
+                updated.position = position
+                guard await model.save(updated, expectedRevision: original.revisionID) else {
+                    refresh()
+                    return
+                }
+            }
+            refresh()
         }
     }
 
@@ -124,7 +172,8 @@ private struct MealEditorView: View {
     @State private var title: String
     @State private var multiplier: Double
     @State private var notes: String
-    @State private var selectingRecipe = false
+    @State private var shoppingRecipe: Recipe?
+    @State private var convertShoppingMeasurements = true
 
     init(day: LocalDate, meal: MealEntry?) {
         original = meal
@@ -140,14 +189,13 @@ private struct MealEditorView: View {
         NavigationStack {
             Form {
                 Section("Mahlzeit") {
-                    Button {
-                        selectingRecipe = true
+                    NavigationLink {
+                        RecipePickerView(selection: $recipeID, title: $title)
                     } label: {
                         LabeledContent("Rezept") {
                             Text(recipeID.flatMap { id in model.recipes.first { $0.id == id }?.name } ?? "Freier Eintrag")
                         }
                     }
-                    .buttonStyle(.plain)
                     .accessibilityIdentifier("mealEditor.recipePicker")
                     TextField("Bezeichnung", text: $title).accessibilityIdentifier("mealEditor.title")
                     Picker("Zeit", selection: $slot) {
@@ -162,6 +210,18 @@ private struct MealEditorView: View {
                     .accessibilityValue(multiplier.formatted())
                 }
                 Section("Notizen") { TextField("Optional", text: $notes, axis: .vertical).lineLimit(2...6) }
+                if let recipe = selectedRecipe {
+                    Section {
+                        Button {
+                            shoppingRecipe = recipe
+                        } label: {
+                            Label("Zutaten einkaufen", systemImage: "cart.badge.plus")
+                        }
+                        .accessibilityIdentifier("mealEditor.addIngredients")
+                    } footer: {
+                        Text("Öffnet die Auswahl mit dem Mengenfaktor dieser Mahlzeit. Der Wochenplan fügt nie automatisch etwas hinzu.")
+                    }
+                }
                 if let original {
                     Section { Button("Eintrag löschen", role: .destructive) { Task { await model.delete(original); dismiss() } } }
                 }
@@ -173,23 +233,43 @@ private struct MealEditorView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Sichern") { save() }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).accessibilityIdentifier("mealEditor.save") }
             }
-            .sheet(isPresented: $selectingRecipe) {
-                RecipePickerView(selection: $recipeID, title: $title)
+            .sheet(item: $shoppingRecipe) { recipe in
+                IngredientSelectionView(
+                    recipe: recipe,
+                    multiplier: $multiplier,
+                    convertToDefault: $convertShoppingMeasurements
+                )
             }
         }
     }
 
+    private var selectedRecipe: Recipe? {
+        recipeID.flatMap { id in model.recipes.first { $0.id == id } }
+    }
+
     private func save() {
         guard let household = model.household else { return }
-        let selectedRecipe = recipeID.flatMap { id in model.recipes.first { $0.id == id } }
+        let linkedRecipe = selectedRecipe
         var value = original ?? MealEntry(householdID: household.id, date: LocalDate(date), recipeTitleSnapshot: title)
         value.date = LocalDate(date)
         value.slot = slot
-        value.recipeID = selectedRecipe?.id
+        if original == nil || original?.date != value.date || original?.slot != value.slot {
+            value.position = nextPosition(on: value.date, in: value.slot, excluding: value.id)
+        }
+        value.recipeID = linkedRecipe?.id
         value.recipeTitleSnapshot = title
         value.multiplier = Decimal(multiplier)
         value.notes = notes
         Task { if await model.save(value, expectedRevision: original?.revisionID) { dismiss() } }
+    }
+
+    private func nextPosition(on date: LocalDate, in slot: MealSlot, excluding id: UUID) -> Int64 {
+        let maximum = model.meals
+            .filter { $0.id != id && $0.date == date && $0.slot == slot }
+            .map(\.position)
+            .max()
+        guard let maximum else { return 0 }
+        return maximum <= Int64.max - 1_024 ? maximum + 1_024 : maximum
     }
 }
 
@@ -206,29 +286,27 @@ private struct RecipePickerView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Button("Freier Eintrag") { selection = nil; dismiss() }
-                ForEach(recipes) { recipe in
-                    Button {
-                        selection = recipe.id
-                        title = recipe.name
-                        dismiss()
-                    } label: {
-                        HStack {
-                            Text(recipe.name).foregroundStyle(.primary)
-                            Spacer()
-                            if selection == recipe.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
-                        }
+        List {
+            Button("Freier Eintrag") { selection = nil; dismiss() }
+            ForEach(recipes) { recipe in
+                Button {
+                    selection = recipe.id
+                    title = recipe.name
+                    dismiss()
+                } label: {
+                    HStack {
+                        Text(recipe.name).foregroundStyle(.primary)
+                        Spacer()
+                        if selection == recipe.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
                     }
                 }
+                .accessibilityIdentifier("mealRecipe.\(recipe.id.uuidString)")
             }
-            .saffronScrollableBackground()
-            .searchable(text: $query, prompt: "Rezepte suchen")
-            .navigationTitle("Rezept auswählen")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } } }
         }
+        .saffronScrollableBackground()
+        .searchable(text: $query, prompt: "Rezepte suchen")
+        .navigationTitle("Rezept auswählen")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

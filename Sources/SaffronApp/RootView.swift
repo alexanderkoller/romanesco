@@ -7,7 +7,19 @@ struct RootView: View {
     @AppStorage("appearance") private var appearance = "light"
     var body: some View {
         Group {
-            if let failure = model.storageFailureMessage { StorageRecoveryView(message: failure) }
+            if model.isStarting {
+                ZStack {
+                    SaffronTheme.canvas.ignoresSafeArea()
+                    VStack(spacing: 14) {
+                        Image(systemName: "fork.knife.circle.fill")
+                            .font(.system(size: 44))
+                            .foregroundStyle(SaffronTheme.accent)
+                        ProgressView("Saffron wird geöffnet …")
+                    }
+                }
+                .accessibilityIdentifier("startup.loading")
+            }
+            else if let failure = model.storageFailureMessage { StorageRecoveryView(message: failure) }
             else if model.household == nil { WelcomeView() }
             else {
                 TabView {

@@ -3,6 +3,24 @@ import UIKit
 import SaffronKit
 @preconcurrency import CloudKit
 
+private struct AppRuntimeConfiguration: Sendable {
+    var uiTestStoreID: String?
+    var resetUITestStore: Bool
+    var uiTestSeed: String?
+    var disableCloud: Bool
+
+    static var current: AppRuntimeConfiguration {
+        let environment = ProcessInfo.processInfo.environment
+        let storeID = environment["SAFFRON_UI_TEST_STORE_ID"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return AppRuntimeConfiguration(
+            uiTestStoreID: storeID?.isEmpty == false ? storeID : nil,
+            resetUITestStore: environment["SAFFRON_UI_TEST_RESET"] == "1",
+            uiTestSeed: environment["SAFFRON_UI_TEST_SEED"]?.lowercased(),
+            disableCloud: environment["SAFFRON_DISABLE_CLOUD"] == "1" || storeID?.isEmpty == false
+        )
+    }
+}
+
 @main
 struct SaffronApp: App {
     @UIApplicationDelegateAdaptor(SaffronAppDelegate.self) private var appDelegate
@@ -26,11 +44,13 @@ final class AppModel: ObservableObject {
     @Published var categories: [RecipeCategory] = []
     @Published var shoppingItems: [ShoppingItem] = []
     @Published var aisleOrder: [Aisle] = Aisle.defaultOrder
+    @Published var measurementDecisions: [String: CupWeightDecision] = [:]
     @Published var meals: [MealEntry] = []
     @Published var query = RecipeQuery()
     @Published var errorMessage: String?
     @Published var storageFailureMessage: String?
     @Published var isBusy = false
+    @Published private(set) var isStarting = true
     private(set) var repository: any RecipeRepository
     let clipboardImporter = ClipboardImportService()
     private(set) var photoStore: any PhotoAssetStore
@@ -40,29 +60,22 @@ final class AppModel: ObservableObject {
     private var cloudAssets: (any CloudPhotoAssetTransport)?
     private let cloudRouteDefaultsKey = "Saffron.HouseholdCloudRoute"
     private let cloudContainerIdentifier = "iCloud.local.saffron.app"
+    private let opensApplicationStore: Bool
+    private let runtimeConfiguration: AppRuntimeConfiguration
+    private var hasStarted = false
+    private var backgroundRefreshTask: Task<Void, Never>?
+    private var backgroundRefreshRequested = false
+    private var mealRefreshGeneration = 0
 
     init(repository: (any RecipeRepository)? = nil, photoStore: (any PhotoAssetStore)? = nil,
          sharingService: (any HouseholdSharingService)? = nil,
          mutationTransport: (any MutationTransport)? = nil,
          cloudAssets: (any CloudPhotoAssetTransport)? = nil) {
-        var startupFailures: [String] = []
-        if let photoStore { self.photoStore = photoStore }
-        else {
-            do { self.photoStore = try FilePhotoAssetStore.applicationStore() }
-            catch {
-                startupFailures.append("Fotospeicher: \(error.localizedDescription)")
-                self.photoStore = UnavailablePhotoStore(message: error.localizedDescription)
-            }
-        }
-        if let repository { self.repository = repository }
-        else {
-            do { self.repository = try LocalRepository.applicationRepository() }
-            catch {
-                startupFailures.append("Rezeptdaten: \(error.localizedDescription)")
-                self.repository = UnavailableRepository(message: error.localizedDescription)
-            }
-        }
-        if !startupFailures.isEmpty { storageFailureMessage = startupFailures.joined(separator: "\n") }
+        let runtimeConfiguration = AppRuntimeConfiguration.current
+        self.runtimeConfiguration = runtimeConfiguration
+        self.opensApplicationStore = repository == nil
+        self.repository = repository ?? InMemoryRepository()
+        self.photoStore = photoStore ?? InMemoryPhotoAssetStore()
         if let sharingService {
             self.sharingService = sharingService
             self.mutationTransport = mutationTransport
@@ -70,7 +83,7 @@ final class AppModel: ObservableObject {
             self.cloudAssets = cloudAssets
         }
 #if !targetEnvironment(simulator)
-        if sharingService == nil, repository == nil, startupFailures.isEmpty {
+        if sharingService == nil, repository == nil, !runtimeConfiguration.disableCloud {
             let service = CloudKitHouseholdSharingService(containerIdentifier: cloudContainerIdentifier)
             self.sharingService = service
             let transport = CloudKitMutationTransport(containerIdentifier: cloudContainerIdentifier, routes: service)
@@ -82,13 +95,56 @@ final class AppModel: ObservableObject {
     }
 
     func start() async {
+        guard !hasStarted else { return }
+        hasStarted = true
+        resetUITestPreferencesIfNeeded()
+        if opensApplicationStore {
+            do {
+                let configuration = runtimeConfiguration
+                let services = try await Task.detached(priority: .userInitiated) {
+                    let repository = try LocalRepository.applicationRepository(
+                        storeIdentifier: configuration.uiTestStoreID,
+                        reset: configuration.resetUITestStore
+                    )
+                    let photos = try FilePhotoAssetStore.applicationStore(
+                        storeIdentifier: configuration.uiTestStoreID,
+                        reset: configuration.resetUITestStore
+                    )
+                    return (repository, photos)
+                }.value
+                repository = services.0
+                photoStore = services.1
+                rebuildSyncCoordinator()
+            } catch {
+                storageFailureMessage = "Rezeptdaten: \(error.localizedDescription)"
+                repository = UnavailableRepository(message: error.localizedDescription)
+                photoStore = UnavailablePhotoStore(message: error.localizedDescription)
+                isStarting = false
+                return
+            }
+        }
+        await seedUITestStoreIfNeeded()
+        await reloadLocalProjections()
+        await migrateLegacyMeasurementDecisionsIfNeeded()
+        isStarting = false
         await restoreCloudRouteIfPresent()
-        await reload()
+        scheduleBackgroundRefresh()
     }
     func retryPersistentStore() async {
         do {
-            repository = try LocalRepository.applicationRepository()
-            photoStore = try FilePhotoAssetStore.applicationStore()
+            let configuration = runtimeConfiguration
+            let services = try await Task.detached(priority: .userInitiated) {
+                let repository = try LocalRepository.applicationRepository(
+                    storeIdentifier: configuration.uiTestStoreID,
+                    reset: false
+                )
+                return (repository, try FilePhotoAssetStore.applicationStore(
+                    storeIdentifier: configuration.uiTestStoreID,
+                    reset: false
+                ))
+            }.value
+            repository = services.0
+            photoStore = services.1
             rebuildSyncCoordinator()
             storageFailureMessage = nil
             errorMessage = nil
@@ -99,24 +155,37 @@ final class AppModel: ObservableObject {
         }
     }
     func reload() async {
-        if let syncCoordinator,
-           let localHousehold = try? await repository.currentHousehold(),
-           restoredCloudRoute()?.householdID == localHousehold.id {
-            do { try await syncCoordinator.synchronize() }
-            catch { errorMessage = "iCloud-Synchronisierung: \(error.localizedDescription)" }
-        }
+        await reloadLocalProjections()
+        scheduleBackgroundRefresh()
+    }
+
+    private func reloadLocalProjections() async {
         do {
             household = try await repository.currentHousehold()
             recipes = try await repository.fetchRecipes(query: query)
             categories = try await repository.fetchCategories()
             shoppingItems = try await repository.fetchShoppingItems()
             aisleOrder = try await repository.fetchAisleOrder()
+            measurementDecisions = try await repository.fetchMeasurementDecisions()
             let today = LocalDate(Date())
             let calendar = Calendar(identifier: .iso8601)
             let startDate = calendar.date(byAdding: .day, value: -35, to: today.date) ?? today.date
             let endDate = calendar.date(byAdding: .day, value: 70, to: today.date) ?? today.date
             meals = try await repository.fetchMeals(from: LocalDate(startDate), through: LocalDate(endDate))
-            await downloadMissingPhotos()
+        } catch { show(error) }
+    }
+    private func migrateLegacyMeasurementDecisionsIfNeeded() async {
+        guard let serialized = UserDefaults.standard.string(forKey: CupWeightDecisionStorage.key) else { return }
+        let legacy = CupWeightDecisionStorage.decode(serialized)
+        guard !legacy.isEmpty else {
+            UserDefaults.standard.removeObject(forKey: CupWeightDecisionStorage.key)
+            return
+        }
+        do {
+            for decision in legacy.values { _ = try await repository.saveMeasurementDecision(decision) }
+            measurementDecisions = try await repository.fetchMeasurementDecisions()
+            UserDefaults.standard.removeObject(forKey: CupWeightDecisionStorage.key)
+            scheduleBackgroundRefresh()
         } catch { show(error) }
     }
     func createHousehold(name: String) async {
@@ -133,40 +202,89 @@ final class AppModel: ObservableObject {
             let materialized = try await clipboardImporter.materializeRemotePhotos(in: recipe)
             try await photoStore.saveJPEGBatch(materialized.assets)
             let saved = try await repository.saveRecipe(materialized.recipe, expectedRevision: expectedRevision)
-            await uploadPhotos(for: saved)
-            await reload(); return true
+            await reloadLocalProjections()
+            schedulePhotoUploadAndRefresh([saved])
+            return true
         }
         catch { show(error); return false }
     }
     func delete(_ recipe: Recipe) async { do { try await repository.deleteRecipe(id: recipe.id); await reload() } catch { show(error) } }
-    func save(_ category: RecipeCategory) async { do { _ = try await repository.saveCategory(category); await reload() } catch { show(error) } }
-    func delete(_ category: RecipeCategory) async { do { try await repository.deleteCategory(id: category.id); await reload() } catch { show(error) } }
+    @discardableResult
+    func save(_ category: RecipeCategory) async -> Bool {
+        do { _ = try await repository.saveCategory(category); await reload(); return true }
+        catch { show(error); return false }
+    }
+    @discardableResult
+    func delete(_ category: RecipeCategory) async -> Bool {
+        do { try await repository.deleteCategory(id: category.id); await reload(); return true }
+        catch { show(error); return false }
+    }
     func addManual(_ text: String) async -> Bool {
         do { _ = try await repository.addManualShoppingItem(text); await reload(); return true } catch { show(error); return false }
     }
     func save(_ item: ShoppingItem) async { do { _ = try await repository.saveShoppingItem(item); await reload() } catch { show(error) } }
     func setPurchased(_ items: [ShoppingItem], purchased: Bool) async {
         do {
-            for var item in items { item.purchased = purchased; _ = try await repository.saveShoppingItem(item) }
+            let updated = items.map { item in var value = item; value.purchased = purchased; return value }
+            _ = try await repository.saveShoppingItems(updated)
             await reload()
         } catch { show(error) }
     }
     func move(_ items: [ShoppingItem], to aisle: Aisle) async {
         do {
-            for var item in items { item.aisle = aisle; _ = try await repository.saveShoppingItem(item) }
+            let updated = items.map { item in var value = item; value.aisle = aisle; return value }
+            _ = try await repository.saveShoppingItems(updated)
             await reload()
         } catch { show(error) }
     }
     func delete(_ item: ShoppingItem) async { do { try await repository.deleteShoppingItem(id: item.id); await reload() } catch { show(error) } }
-    func clearPurchased() async {
-        do { try await repository.clearPurchased(itemIDs: Set(shoppingItems.filter(\.purchased).map(\.id))); await reload() } catch { show(error) }
+    @discardableResult
+    func clearPurchased() async -> [ShoppingItem]? {
+        let cleared = shoppingItems.filter(\.purchased)
+        do {
+            try await repository.clearPurchased(itemIDs: Set(cleared.map(\.id)))
+            await reload()
+            return cleared
+        } catch { show(error); return nil }
+    }
+    @discardableResult
+    func restoreShoppingItems(_ items: [ShoppingItem]) async -> Bool {
+        do {
+            let restored = items.map { item in var value = item; value.isDeleted = false; return value }
+            _ = try await repository.saveShoppingItems(restored)
+            await reload()
+            return true
+        } catch { show(error); return false }
     }
     func saveAisleOrder(_ order: [Aisle]) async {
         do { aisleOrder = try await repository.saveAisleOrder(order) }
         catch { show(error) }
     }
+    func saveMeasurementDecision(_ decision: CupWeightDecision) async {
+        do {
+            let saved = try await repository.saveMeasurementDecision(decision)
+            measurementDecisions[saved.ingredientIdentity] = saved
+            scheduleBackgroundRefresh()
+        } catch { show(error) }
+    }
+    func deleteMeasurementDecision(identity: String) async {
+        do {
+            try await repository.deleteMeasurementDecision(identity: identity)
+            measurementDecisions.removeValue(forKey: identity)
+            scheduleBackgroundRefresh()
+        } catch { show(error) }
+    }
     func refreshMeals(from: LocalDate, through: LocalDate) async {
-        do { meals = try await repository.fetchMeals(from: from, through: through) } catch { show(error) }
+        mealRefreshGeneration &+= 1
+        let generation = mealRefreshGeneration
+        do {
+            let refreshed = try await repository.fetchMeals(from: from, through: through)
+            guard generation == mealRefreshGeneration else { return }
+            meals = refreshed
+        } catch {
+            guard generation == mealRefreshGeneration else { return }
+            show(error)
+        }
     }
     func save(_ meal: MealEntry, expectedRevision: UUID?) async -> Bool {
         do {
@@ -262,10 +380,14 @@ final class AppModel: ObservableObject {
         do {
             let library = try await Task.detached { try PaprikaImporter.decodeJSON(data, household: household) }.value
             try await photoStore.saveJPEGBatch(library.photoDataByHash)
-            for category in library.categories { _ = try await repository.saveCategory(category) }
-            let result = try await repository.importRecipes(library.recipes, runID: UUID())
-            for recipe in library.recipes { await uploadPhotos(for: recipe) }
-            await reload(); return result
+            let result = try await repository.importLibrary(
+                recipes: library.recipes,
+                categories: library.categories,
+                runID: importRunID(for: data, householdID: household.id)
+            )
+            await reloadLocalProjections()
+            schedulePhotoUploadAndRefresh(library.recipes)
+            return result
         } catch { show(error); return nil }
     }
     func importFile(_ data: Data) async -> ImportCommitResult? {
@@ -277,10 +399,14 @@ final class AppModel: ObservableObject {
                     : try PaprikaImporter.decodeJSON(data, household: household)
             }.value
             try await photoStore.saveJPEGBatch(library.photoDataByHash)
-            for category in library.categories { _ = try await repository.saveCategory(category) }
-            let result = try await repository.importRecipes(library.recipes, runID: UUID())
-            for recipe in library.recipes { await uploadPhotos(for: recipe) }
-            await reload(); return result
+            let result = try await repository.importLibrary(
+                recipes: library.recipes,
+                categories: library.categories,
+                runID: importRunID(for: data, householdID: household.id)
+            )
+            await reloadLocalProjections()
+            schedulePhotoUploadAndRefresh(library.recipes)
+            return result
         } catch { show(error); return nil }
     }
     func importClipboard(_ text: String) async -> [Recipe] {
@@ -332,6 +458,86 @@ final class AppModel: ObservableObject {
 
     private func rebuildSyncCoordinator() {
         syncCoordinator = mutationTransport.map { SyncCoordinator(repository: repository, transport: $0) }
+    }
+
+    private func scheduleBackgroundRefresh() {
+        guard syncCoordinator != nil else { return }
+        backgroundRefreshRequested = true
+        guard backgroundRefreshTask == nil else { return }
+        backgroundRefreshTask = Task { [weak self] in
+            guard let self else { return }
+            repeat {
+                self.backgroundRefreshRequested = false
+                await self.performBackgroundRefresh()
+            } while self.backgroundRefreshRequested && !Task.isCancelled
+            self.backgroundRefreshTask = nil
+        }
+    }
+
+    private func resetUITestPreferencesIfNeeded() {
+        guard runtimeConfiguration.uiTestStoreID != nil,
+              runtimeConfiguration.resetUITestStore else { return }
+        let defaults = UserDefaults.standard
+        defaults.set("light", forKey: "appearance")
+        defaults.set(true, forKey: "cooking.keepAwake")
+        defaults.set(MeasurementSystem.metric.rawValue, forKey: "measurements.defaultSystem")
+        defaults.removeObject(forKey: CupWeightDecisionStorage.key)
+    }
+
+    private func performBackgroundRefresh() async {
+        guard let syncCoordinator,
+              let localHousehold = try? await repository.currentHousehold(),
+              restoredCloudRoute()?.householdID == localHousehold.id else { return }
+        do {
+            try await syncCoordinator.synchronize()
+            await reloadLocalProjections()
+            await downloadMissingPhotos()
+        } catch {
+            errorMessage = "iCloud-Synchronisierung: \(error.localizedDescription)"
+        }
+    }
+
+    private func schedulePhotoUploadAndRefresh(_ recipes: [Recipe]) {
+        Task { [weak self] in
+            guard let self else { return }
+            for recipe in recipes { await self.uploadPhotos(for: recipe) }
+            self.scheduleBackgroundRefresh()
+        }
+    }
+
+    private func seedUITestStoreIfNeeded() async {
+        guard runtimeConfiguration.uiTestSeed == "demo",
+              (try? await repository.currentHousehold()) == nil else { return }
+        do {
+            let household = try await repository.createHousehold(name: "Saffron Testküche")
+            let category = RecipeCategory(
+                id: UUID(uuidString: "10000000-0000-0000-0000-000000000001")!,
+                householdID: household.id,
+                name: "Abendessen"
+            )
+            _ = try await repository.saveCategory(category)
+            let recipe = Recipe(
+                id: UUID(uuidString: "20000000-0000-0000-0000-000000000001")!,
+                householdID: household.id,
+                name: "Test-Pasta",
+                rawIngredients: "250 g Pasta\n1 EL Olivenöl",
+                directions: "Pasta kochen.",
+                servingsText: "2 Portionen",
+                categoryIDs: [category.id]
+            )
+            _ = try await repository.saveRecipe(recipe, expectedRevision: nil)
+            _ = try await repository.addManualShoppingItem("1 l Milch")
+            _ = try await repository.saveMeal(
+                MealEntry(
+                    id: UUID(uuidString: "30000000-0000-0000-0000-000000000001")!,
+                    householdID: household.id,
+                    date: LocalDate(Date()),
+                    recipeID: recipe.id,
+                    recipeTitleSnapshot: recipe.name
+                ),
+                expectedRevision: nil
+            )
+        } catch { show(error) }
     }
 
     private func uploadPhotos(for recipe: Recipe) async {
@@ -407,9 +613,13 @@ private actor UnavailableRepository: RecipeRepository {
     func fetchShoppingItems() async throws -> [ShoppingItem] { throw failure() }
     func fetchAisleOrder() async throws -> [Aisle] { throw failure() }
     func saveAisleOrder(_ order: [Aisle]) async throws -> [Aisle] { throw failure() }
+    func fetchMeasurementDecisions() async throws -> [String: CupWeightDecision] { throw failure() }
+    func saveMeasurementDecision(_ decision: CupWeightDecision) async throws -> CupWeightDecision { throw failure() }
+    func deleteMeasurementDecision(identity: String) async throws { throw failure() }
     func addManualShoppingItem(_ text: String) async throws -> ShoppingItem { throw failure() }
     func addIngredients(recipe: Recipe, selections: [IngredientSelection], multiplier: Decimal, batchID: EntityID) async throws -> [ShoppingItem] { throw failure() }
     func saveShoppingItem(_ item: ShoppingItem) async throws -> ShoppingItem { throw failure() }
+    func saveShoppingItems(_ items: [ShoppingItem]) async throws -> [ShoppingItem] { throw failure() }
     func deleteShoppingItem(id: EntityID) async throws { throw failure() }
     func clearPurchased(itemIDs: Set<EntityID>) async throws { throw failure() }
     func fetchMeals(from: LocalDate, through: LocalDate) async throws -> [MealEntry] { throw failure() }
@@ -418,6 +628,7 @@ private actor UnavailableRepository: RecipeRepository {
     func exportHousehold() async throws -> PortableHousehold { throw failure() }
     func restoreHousehold(_ portable: PortableHousehold) async throws { throw failure() }
     func importRecipes(_ recipes: [Recipe], runID: EntityID) async throws -> ImportCommitResult { throw failure() }
+    func importLibrary(recipes: [Recipe], categories: [RecipeCategory], runID: EntityID) async throws -> ImportCommitResult { throw failure() }
     func pendingMutations() async throws -> [Mutation] { throw failure() }
     func acknowledgeMutations(_ ids: Set<EntityID>) async throws { throw failure() }
     func applyRemoteMutations(_ mutations: [Mutation]) async throws { throw failure() }

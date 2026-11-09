@@ -2,6 +2,64 @@ import XCTest
 @testable import SaffronKit
 
 final class ImportTests: XCTestCase {
+    func testImportRunIdentityIsStableForRetryAndChangesWithSource() {
+        let source = Data("same archive bytes".utf8)
+        let householdID = UUID()
+        XCTAssertEqual(importRunID(for: source, householdID: householdID), importRunID(for: source, householdID: householdID))
+        XCTAssertNotEqual(importRunID(for: source, householdID: householdID), importRunID(for: Data("changed archive bytes".utf8), householdID: householdID))
+        XCTAssertNotEqual(importRunID(for: source, householdID: householdID), importRunID(for: source, householdID: UUID()))
+    }
+
+    func testLibraryImportRollsBackCategoriesAndRecipesTogetherThenSameRunCanRetry() async throws {
+        let repository = InMemoryRepository()
+        let household = try await repository.createHousehold(name: "Atomic import")
+        let category = RecipeCategory(householdID: household.id, name: "Suppen")
+        let invalid = Recipe(householdID: household.id, name: "   ", categoryIDs: [category.id])
+        let runID = UUID()
+
+        do {
+            _ = try await repository.importLibrary(recipes: [invalid], categories: [category], runID: runID)
+            XCTFail("An invalid recipe must reject the complete library transaction")
+        } catch let error as DomainError {
+            guard case .validation = error else { return XCTFail("Unexpected error: \(error)") }
+        }
+        let categoriesAfterFailure = try await repository.fetchCategories()
+        let recipesAfterFailure = try await repository.fetchRecipes(query: RecipeQuery())
+        XCTAssertTrue(categoriesAfterFailure.isEmpty)
+        XCTAssertTrue(recipesAfterFailure.isEmpty)
+
+        let valid = Recipe(householdID: household.id, name: "Kartoffelsuppe", categoryIDs: [category.id])
+        let result = try await repository.importLibrary(recipes: [valid], categories: [category], runID: runID)
+        XCTAssertEqual(result, ImportCommitResult(created: 1))
+        let categoriesAfterRetry = try await repository.fetchCategories()
+        let recipesAfterRetry = try await repository.fetchRecipes(query: RecipeQuery())
+        XCTAssertEqual(categoriesAfterRetry.map(\.name), ["Suppen"])
+        XCTAssertEqual(recipesAfterRetry.map(\.name), ["Kartoffelsuppe"])
+    }
+
+    func testCompletedLibraryImportIsDurablyIdempotentAcrossRestart() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SaffronImport-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("store.json")
+        let repository = try LocalRepository(fileURL: file)
+        let household = try await repository.createHousehold(name: "Durable import")
+        let category = RecipeCategory(householdID: household.id, name: "Alltag")
+        let recipe = Recipe(householdID: household.id, name: "Brot", categoryIDs: [category.id])
+        let runID = importRunID(for: Data("paprika archive".utf8), householdID: household.id)
+
+        let first = try await repository.importLibrary(recipes: [recipe], categories: [category], runID: runID)
+        XCTAssertEqual(first, ImportCommitResult(created: 1))
+
+        let reopened = try LocalRepository(fileURL: file)
+        let retried = try await reopened.importLibrary(recipes: [recipe], categories: [category], runID: runID)
+        let categories = try await reopened.fetchCategories()
+        let recipes = try await reopened.fetchRecipes(query: RecipeQuery())
+        XCTAssertEqual(retried, ImportCommitResult(skipped: 1))
+        XCTAssertEqual(categories.count, 1)
+        XCTAssertEqual(recipes.count, 1)
+    }
+
     func testPlainTextImportPreservesUnclassifiedText() {
         let recipe = PlainTextRecipeParser.parse("Kuchen\nEine Einleitung\nZutaten:\n1 Ei\nZubereitung:\nRühren", householdID: UUID())
         XCTAssertEqual(recipe.name, "Kuchen")

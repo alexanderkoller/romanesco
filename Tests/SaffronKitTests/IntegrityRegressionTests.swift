@@ -6,6 +6,31 @@ import XCTest
 @testable import SaffronKit
 
 final class IntegrityRegressionTests: XCTestCase {
+    func testRemoteRecipeEditPreservesArchivalOriginalJSONInImmediateExport() async throws {
+        let repository = InMemoryRepository(seed: .empty(deviceID: UUID()))
+        let household = try await repository.createHousehold(name: "Home")
+        let original = Data(#"{"uid":"paprika-1","future_field":{"nested":42}}"#.utf8)
+        var recipe = Recipe(householdID: household.id, name: "Imported", externalID: "paprika-1", originalJSON: original)
+        recipe = try await repository.saveRecipe(recipe, expectedRevision: nil)
+
+        var remote = recipe
+        remote.name = "Edited by partner"
+        remote.revisionID = UUID()
+        remote.originalJSON = nil
+        let mutation = Mutation(
+            id: UUID(), householdID: household.id, entityKind: .recipe, entityID: recipe.id,
+            fieldGroup: "content", payload: try JSONEncoder.storage.encode(remote), logicalCounter: 100,
+            deviceID: UUID(), createdAt: .now, schemaVersion: 1
+        )
+
+        try await repository.applyRemoteMutations([mutation])
+        let received = try await repository.recipe(id: recipe.id)
+        let exported = try await repository.exportHousehold()
+
+        XCTAssertEqual(received?.name, "Edited by partner")
+        XCTAssertEqual(exported.recipes.first?.originalJSON, original)
+    }
+
     func testSequentialRemoteRecipeEditsDoNotCreateFalseConflict() async throws {
         let source = InMemoryRepository(seed: .empty(deviceID: UUID()))
         let target = InMemoryRepository(seed: .empty(deviceID: UUID()))

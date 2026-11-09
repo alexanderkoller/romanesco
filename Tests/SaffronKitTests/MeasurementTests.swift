@@ -20,9 +20,9 @@ final class MeasurementTests: XCTestCase {
         let result = IngredientMeasurementAggregator.aggregate([contribution], system: .metric)
         XCTAssertEqual(result.count, 1)
         XCTAssertEqual(result[0].contributions, [contribution])
-        XCTAssertEqual(result[0].quantity?.lowerBound, 30)
-        XCTAssertEqual(result[0].quantity?.upperBound, 60)
-        XCTAssertEqual(result[0].displayText, "30–60 ml Öl")
+        XCTAssertEqual(result[0].quantity?.lowerBound, 2)
+        XCTAssertEqual(result[0].quantity?.upperBound, 4)
+        XCTAssertEqual(result[0].displayText, "2–4 tbsp Öl")
     }
 
     func testHeadingsUnparseableTextAndPackageNotationRemainVerbatim() {
@@ -50,6 +50,15 @@ final class MeasurementTests: XCTestCase {
         XCTAssertEqual(convert("15 ml Öl", to: .american), "1 tbsp Öl")
         XCTAssertEqual(convert("5 ml Vanilleextrakt", to: .american), "1 tsp Vanilleextrakt")
         XCTAssertEqual(convert("453.59237 g Kartoffeln", to: .american), "1 lb Kartoffeln")
+    }
+
+    func testMetricDisplayPreservesStandardKitchenSpoons() throws {
+        XCTAssertEqual(IngredientMeasurementUnit.teaspoon.system, .metric)
+        XCTAssertEqual(IngredientMeasurementUnit.tablespoon.system, .metric)
+        XCTAssertEqual(convert("2 tsp vanilla", to: .metric), "2 tsp vanilla")
+        XCTAssertEqual(convert("1 tbsp oil", to: .metric), "1 tbsp oil")
+        XCTAssertEqual(convert("2 TL Salz", to: .metric), "2 tsp Salz")
+        XCTAssertEqual(convert("1 EL Öl", to: .metric), "1 tbsp Öl")
     }
 
     func testDryCupWeightsDifferByIngredient() throws {

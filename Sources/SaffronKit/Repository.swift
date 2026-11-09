@@ -18,9 +18,13 @@ public protocol RecipeRepository: Sendable {
     func fetchShoppingItems() async throws -> [ShoppingItem]
     func fetchAisleOrder() async throws -> [Aisle]
     func saveAisleOrder(_ order: [Aisle]) async throws -> [Aisle]
+    func fetchMeasurementDecisions() async throws -> [String: CupWeightDecision]
+    func saveMeasurementDecision(_ decision: CupWeightDecision) async throws -> CupWeightDecision
+    func deleteMeasurementDecision(identity: String) async throws
     func addManualShoppingItem(_ text: String) async throws -> ShoppingItem
     func addIngredients(recipe: Recipe, selections: [IngredientSelection], multiplier: Decimal, batchID: EntityID) async throws -> [ShoppingItem]
     func saveShoppingItem(_ item: ShoppingItem) async throws -> ShoppingItem
+    func saveShoppingItems(_ items: [ShoppingItem]) async throws -> [ShoppingItem]
     func deleteShoppingItem(id: EntityID) async throws
     func clearPurchased(itemIDs: Set<EntityID>) async throws
     func fetchMeals(from: LocalDate, through: LocalDate) async throws -> [MealEntry]
@@ -29,6 +33,7 @@ public protocol RecipeRepository: Sendable {
     func exportHousehold() async throws -> PortableHousehold
     func restoreHousehold(_ portable: PortableHousehold) async throws
     func importRecipes(_ recipes: [Recipe], runID: EntityID) async throws -> ImportCommitResult
+    func importLibrary(recipes: [Recipe], categories: [RecipeCategory], runID: EntityID) async throws -> ImportCommitResult
     func pendingMutations() async throws -> [Mutation]
     func acknowledgeMutations(_ ids: Set<EntityID>) async throws
     func applyRemoteMutations(_ mutations: [Mutation]) async throws
@@ -72,19 +77,35 @@ public actor InMemoryRepository: RecipeRepository {
     public func fetchShoppingItems() async throws -> [ShoppingItem] { store.shoppingItems.values.filter { !$0.isDeleted }.sorted { $0.createdAt < $1.createdAt } }
     public func fetchAisleOrder() async throws -> [Aisle] { store.aisleOrder }
     public func saveAisleOrder(_ order: [Aisle]) async throws -> [Aisle] { try store.saveAisleOrder(order) }
+    public func fetchMeasurementDecisions() async throws -> [String: CupWeightDecision] { store.measurementDecisions }
+    public func saveMeasurementDecision(_ decision: CupWeightDecision) async throws -> CupWeightDecision { try store.saveMeasurementDecision(decision) }
+    public func deleteMeasurementDecision(identity: String) async throws { try store.deleteMeasurementDecision(identity: identity) }
     public func addManualShoppingItem(_ text: String) async throws -> ShoppingItem { try store.addManualItem(text) }
     public func addIngredients(recipe: Recipe, selections: [IngredientSelection], multiplier: Decimal, batchID: EntityID) async throws -> [ShoppingItem] { try store.addIngredients(recipe: recipe, selections: selections, multiplier: multiplier, batchID: batchID) }
     public func saveShoppingItem(_ item: ShoppingItem) async throws -> ShoppingItem { try store.saveShoppingItem(item) }
+    public func saveShoppingItems(_ items: [ShoppingItem]) async throws -> [ShoppingItem] {
+        var candidate = store
+        let saved = try candidate.saveShoppingItems(items)
+        store = candidate
+        return saved
+    }
     public func deleteShoppingItem(id: EntityID) async throws { try store.deleteShoppingItem(id: id) }
-    public func clearPurchased(itemIDs: Set<EntityID>) async throws { try store.clearPurchased(ids: itemIDs) }
+    public func clearPurchased(itemIDs: Set<EntityID>) async throws {
+        var candidate = store
+        try candidate.clearPurchased(ids: itemIDs)
+        store = candidate
+    }
     public func fetchMeals(from: LocalDate, through: LocalDate) async throws -> [MealEntry] { store.filteredMeals(from: from, through: through) }
     public func saveMeal(_ meal: MealEntry, expectedRevision: EntityID?) async throws -> MealEntry { try store.saveMeal(meal, expectedRevision: expectedRevision) }
     public func deleteMeal(id: EntityID) async throws { try store.deleteMeal(id: id) }
     public func exportHousehold() async throws -> PortableHousehold { try store.portableExport() }
     public func restoreHousehold(_ portable: PortableHousehold) async throws { try store.restorePortable(portable) }
     public func importRecipes(_ recipes: [Recipe], runID: EntityID) async throws -> ImportCommitResult {
+        try await importLibrary(recipes: recipes, categories: [], runID: runID)
+    }
+    public func importLibrary(recipes: [Recipe], categories: [RecipeCategory], runID: EntityID) async throws -> ImportCommitResult {
         var candidate = store
-        let result = try candidate.importRecipes(recipes, runID: runID)
+        let result = try candidate.importLibrary(recipes: recipes, categories: categories, runID: runID)
         store = candidate
         return result
     }
@@ -95,12 +116,22 @@ public actor InMemoryRepository: RecipeRepository {
 
 public actor LocalRepository: RecipeRepository {
     private let fileURL: URL
+    private let originalDocumentsURL: URL
     private var store: StoreState
 
     public init(fileURL: URL) throws {
         self.fileURL = fileURL
+        self.originalDocumentsURL = fileURL.deletingLastPathComponent()
+            .appendingPathComponent("store-v1-originals", isDirectory: true)
         if FileManager.default.fileExists(atPath: fileURL.path) {
-            self.store = try JSONDecoder.storage.decode(StoreState.self, from: Data(contentsOf: fileURL))
+            var decoded = try JSONDecoder.storage.decode(StoreState.self, from: Data(contentsOf: fileURL))
+            let containedInlineOriginals = decoded.recipes.values.contains { $0.originalJSON != nil }
+            try Self.persistOriginalDocuments(from: decoded, changedFrom: nil, in: originalDocumentsURL)
+            Self.hydrateOriginalDocuments(in: &decoded, from: originalDocumentsURL)
+            self.store = decoded
+            if containedInlineOriginals {
+                try JSONEncoder.storage.encode(Self.persistenceProjection(decoded)).write(to: fileURL, options: .atomic)
+            }
         } else {
             self.store = .empty()
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -108,11 +139,31 @@ public actor LocalRepository: RecipeRepository {
         }
     }
 
-    public static func applicationRepository() throws -> LocalRepository {
+    public static func applicationRepository(storeIdentifier: String? = nil, reset: Bool = false) throws -> LocalRepository {
         let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("Saffron", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        return try LocalRepository(fileURL: root.appendingPathComponent("store-v1.json"))
+        let fileURL: URL
+        if let storeIdentifier {
+            let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+            let sanitized = String(storeIdentifier.unicodeScalars.map { allowed.contains($0) ? Character(String($0)) : "-" })
+            guard !sanitized.isEmpty, sanitized.count <= 100 else {
+                throw DomainError.validation("Invalid UI test store identifier.")
+            }
+            fileURL = root.appendingPathComponent("UITests", isDirectory: true)
+                .appendingPathComponent(sanitized, isDirectory: true)
+                .appendingPathComponent("store-v1.json")
+        } else {
+            fileURL = root.appendingPathComponent("store-v1.json")
+        }
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if reset, FileManager.default.fileExists(atPath: fileURL.path) {
+            try FileManager.default.removeItem(at: fileURL)
+        }
+        if reset {
+            let originals = fileURL.deletingLastPathComponent().appendingPathComponent("store-v1-originals", isDirectory: true)
+            if FileManager.default.fileExists(atPath: originals.path) { try FileManager.default.removeItem(at: originals) }
+        }
+        return try LocalRepository(fileURL: fileURL)
     }
 
     /// Opens the application store, preserving an unreadable snapshot before
@@ -146,15 +197,51 @@ public actor LocalRepository: RecipeRepository {
         }
     }
 
-    private func commit(_ update: (inout StoreState) throws -> Void) throws {
+    private func commit(archivesOriginalDocuments: Bool = false, _ update: (inout StoreState) throws -> Void) throws {
         var candidate = store
         try update(&candidate)
-        let data = try JSONEncoder.storage.encode(candidate)
+        if archivesOriginalDocuments {
+            try Self.persistOriginalDocuments(from: candidate, changedFrom: store, in: originalDocumentsURL)
+        }
+        let data = try JSONEncoder.storage.encode(Self.persistenceProjection(candidate))
         try data.write(to: fileURL, options: .atomic)
 #if os(iOS)
         try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: fileURL.path)
 #endif
         store = candidate
+    }
+
+    private static func persistenceProjection(_ source: StoreState) -> StoreState {
+        var projected = source
+        for id in projected.recipes.keys { projected.recipes[id]?.originalJSON = nil }
+        for id in projected.recipeRevisions.keys {
+            projected.recipeRevisions[id] = projected.recipeRevisions[id]?.map { revision in
+                var value = revision
+                value.recipe.originalJSON = nil
+                return value
+            }
+        }
+        return projected
+    }
+
+    private static func persistOriginalDocuments(from source: StoreState, changedFrom previous: StoreState?, in directory: URL) throws {
+        let values = source.recipes.values.compactMap { recipe -> (EntityID, Data)? in
+            guard let data = recipe.originalJSON, previous?.recipes[recipe.id]?.originalJSON != data else { return nil }
+            return (recipe.id, data)
+        }
+        guard !values.isEmpty else { return }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for (id, data) in values {
+            let url = directory.appendingPathComponent(id.uuidString.lowercased()).appendingPathExtension("json")
+            try data.write(to: url, options: .atomic)
+        }
+    }
+
+    private static func hydrateOriginalDocuments(in state: inout StoreState, from directory: URL) {
+        for id in state.recipes.keys where state.recipes[id]?.originalJSON == nil {
+            let url = directory.appendingPathComponent(id.uuidString.lowercased()).appendingPathExtension("json")
+            state.recipes[id]?.originalJSON = try? Data(contentsOf: url)
+        }
     }
 
     public func currentHousehold() async throws -> Household? { store.household }
@@ -164,7 +251,7 @@ public actor LocalRepository: RecipeRepository {
     public func fetchRecipes(query: RecipeQuery) async throws -> [Recipe] { store.filteredRecipes(query) }
     public func recipe(id: EntityID) async throws -> Recipe? { store.recipes[id].flatMap { $0.isDeleted ? nil : $0 } }
     public func saveRecipe(_ recipe: Recipe, expectedRevision: EntityID?) async throws -> Recipe {
-        var result: Recipe!; try commit { result = try $0.saveRecipe(recipe, expectedRevision: expectedRevision) }; return result
+        var result: Recipe!; try commit(archivesOriginalDocuments: true) { result = try $0.saveRecipe(recipe, expectedRevision: expectedRevision) }; return result
     }
     public func deleteRecipe(id: EntityID) async throws { try commit { try $0.deleteRecipe(id: id) } }
     public func fetchDeletedRecipes() async throws -> [Recipe] { store.recipes.values.filter(\.isDeleted).sorted { $0.updatedAt > $1.updatedAt } }
@@ -182,6 +269,11 @@ public actor LocalRepository: RecipeRepository {
     public func saveAisleOrder(_ order: [Aisle]) async throws -> [Aisle] {
         var result: [Aisle] = []; try commit { result = try $0.saveAisleOrder(order) }; return result
     }
+    public func fetchMeasurementDecisions() async throws -> [String: CupWeightDecision] { store.measurementDecisions }
+    public func saveMeasurementDecision(_ decision: CupWeightDecision) async throws -> CupWeightDecision {
+        var result: CupWeightDecision!; try commit { result = try $0.saveMeasurementDecision(decision) }; return result
+    }
+    public func deleteMeasurementDecision(identity: String) async throws { try commit { try $0.deleteMeasurementDecision(identity: identity) } }
     public func addManualShoppingItem(_ text: String) async throws -> ShoppingItem {
         var result: ShoppingItem!; try commit { result = try $0.addManualItem(text) }; return result
     }
@@ -191,6 +283,11 @@ public actor LocalRepository: RecipeRepository {
     public func saveShoppingItem(_ item: ShoppingItem) async throws -> ShoppingItem {
         var result: ShoppingItem!; try commit { result = try $0.saveShoppingItem(item) }; return result
     }
+    public func saveShoppingItems(_ items: [ShoppingItem]) async throws -> [ShoppingItem] {
+        var result: [ShoppingItem] = []
+        try commit { result = try $0.saveShoppingItems(items) }
+        return result
+    }
     public func deleteShoppingItem(id: EntityID) async throws { try commit { try $0.deleteShoppingItem(id: id) } }
     public func clearPurchased(itemIDs: Set<EntityID>) async throws { try commit { try $0.clearPurchased(ids: itemIDs) } }
     public func fetchMeals(from: LocalDate, through: LocalDate) async throws -> [MealEntry] { store.filteredMeals(from: from, through: through) }
@@ -199,13 +296,20 @@ public actor LocalRepository: RecipeRepository {
     }
     public func deleteMeal(id: EntityID) async throws { try commit { try $0.deleteMeal(id: id) } }
     public func exportHousehold() async throws -> PortableHousehold { try store.portableExport() }
-    public func restoreHousehold(_ portable: PortableHousehold) async throws { try commit { try $0.restorePortable(portable) } }
+    public func restoreHousehold(_ portable: PortableHousehold) async throws { try commit(archivesOriginalDocuments: true) { try $0.restorePortable(portable) } }
     public func importRecipes(_ recipes: [Recipe], runID: EntityID) async throws -> ImportCommitResult {
-        var result = ImportCommitResult(); try commit { result = try $0.importRecipes(recipes, runID: runID) }; return result
+        try await importLibrary(recipes: recipes, categories: [], runID: runID)
+    }
+    public func importLibrary(recipes: [Recipe], categories: [RecipeCategory], runID: EntityID) async throws -> ImportCommitResult {
+        var result = ImportCommitResult()
+        try commit(archivesOriginalDocuments: true) {
+            result = try $0.importLibrary(recipes: recipes, categories: categories, runID: runID)
+        }
+        return result
     }
     public func pendingMutations() async throws -> [Mutation] { store.outbox }
     public func acknowledgeMutations(_ ids: Set<EntityID>) async throws { try commit { $0.outbox.removeAll { ids.contains($0.id) } } }
-    public func applyRemoteMutations(_ mutations: [Mutation]) async throws { try commit { try $0.applyRemote(mutations) } }
+    public func applyRemoteMutations(_ mutations: [Mutation]) async throws { try commit(archivesOriginalDocuments: true) { try $0.applyRemote(mutations) } }
 }
 
 public struct StoreState: Codable, Sendable {
@@ -218,6 +322,7 @@ public struct StoreState: Codable, Sendable {
     public var categories: [EntityID: RecipeCategory]
     public var shoppingItems: [EntityID: ShoppingItem]
     public var aisleOrder: [Aisle]
+    public var measurementDecisions: [String: CupWeightDecision]
     public var meals: [EntityID: MealEntry]
     public var recipeRevisions: [EntityID: [RecipeRevision]]
     public var conflictingRecipeIDs: Set<EntityID>
@@ -231,19 +336,21 @@ public struct StoreState: Codable, Sendable {
                 recipes: [EntityID: Recipe], categories: [EntityID: RecipeCategory],
                 shoppingItems: [EntityID: ShoppingItem], meals: [EntityID: MealEntry] = [:],
                 aisleOrder: [Aisle] = Aisle.defaultOrder,
+                measurementDecisions: [String: CupWeightDecision] = [:],
                 recipeRevisions: [EntityID: [RecipeRevision]] = [:], conflictingRecipeIDs: Set<EntityID> = [],
                 batchIDs: Set<EntityID>, importRunIDs: Set<EntityID>, outbox: [Mutation],
                 appliedMutationIDs: Set<EntityID>, winningVersions: [String: MutationVersion]) {
         self.schemaVersion = schemaVersion; self.deviceID = deviceID; self.logicalCounter = logicalCounter
         self.household = household; self.recipes = recipes; self.categories = categories
         self.shoppingItems = shoppingItems; self.aisleOrder = Aisle.normalizedOrder(aisleOrder)
+        self.measurementDecisions = measurementDecisions
         self.meals = meals; self.recipeRevisions = recipeRevisions
         self.conflictingRecipeIDs = conflictingRecipeIDs; self.batchIDs = batchIDs; self.importRunIDs = importRunIDs
         self.outbox = outbox; self.appliedMutationIDs = appliedMutationIDs; self.winningVersions = winningVersions
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, deviceID, logicalCounter, household, recipes, categories, shoppingItems, aisleOrder, meals
+        case schemaVersion, deviceID, logicalCounter, household, recipes, categories, shoppingItems, aisleOrder, measurementDecisions, meals
         case recipeRevisions, conflictingRecipeIDs, batchIDs, importRunIDs, outbox, appliedMutationIDs, winningVersions
     }
 
@@ -261,6 +368,7 @@ public struct StoreState: Codable, Sendable {
         categories = try values.decodeIfPresent([EntityID: RecipeCategory].self, forKey: .categories) ?? [:]
         shoppingItems = try values.decodeIfPresent([EntityID: ShoppingItem].self, forKey: .shoppingItems) ?? [:]
         aisleOrder = Aisle.normalizedOrder(try values.decodeIfPresent([Aisle].self, forKey: .aisleOrder) ?? Aisle.defaultOrder)
+        measurementDecisions = try values.decodeIfPresent([String: CupWeightDecision].self, forKey: .measurementDecisions) ?? [:]
         meals = try values.decodeIfPresent([EntityID: MealEntry].self, forKey: .meals) ?? [:]
         recipeRevisions = try values.decodeIfPresent([EntityID: [RecipeRevision]].self, forKey: .recipeRevisions) ?? [:]
         conflictingRecipeIDs = try values.decodeIfPresent(Set<EntityID>.self, forKey: .conflictingRecipeIDs) ?? []
@@ -354,6 +462,30 @@ public struct StoreState: Codable, Sendable {
         return normalized
     }
 
+    mutating func saveMeasurementDecision(_ input: CupWeightDecision) throws -> CupWeightDecision {
+        guard household != nil else { throw DomainError.notFound }
+        let identity = input.ingredientIdentity.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !identity.isEmpty else { throw DomainError.validation("Measurement decision needs an ingredient identity.") }
+        if input.kind != .keepOriginal {
+            guard let grams = input.gramsPerCup, grams > 0 else {
+                throw DomainError.validation("Cup weight must be greater than zero.")
+            }
+        }
+        var value = input
+        value.ingredientIdentity = identity
+        measurementDecisions[identity] = value
+        try enqueue(value, kind: .measurementDecision, id: measurementDecisionID(identity), field: "content")
+        return value
+    }
+
+    mutating func deleteMeasurementDecision(identity input: String) throws {
+        let identity = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !identity.isEmpty else { return }
+        measurementDecisions.removeValue(forKey: identity)
+        try enqueue(MeasurementDecisionDeletion(ingredientIdentity: identity), kind: .measurementDecision,
+                    id: measurementDecisionID(identity), field: "deleted")
+    }
+
     mutating func addManualItem(_ input: String) throws -> ShoppingItem {
         guard let household else { throw DomainError.accessDenied }
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -394,6 +526,13 @@ public struct StoreState: Codable, Sendable {
         return value
     }
 
+    mutating func saveShoppingItems(_ inputs: [ShoppingItem]) throws -> [ShoppingItem] {
+        var saved: [ShoppingItem] = []
+        saved.reserveCapacity(inputs.count)
+        for input in inputs { saved.append(try saveShoppingItem(input)) }
+        return saved
+    }
+
     mutating func deleteShoppingItem(id: EntityID) throws {
         guard var value = shoppingItems[id] else { throw DomainError.notFound }
         value.isDeleted = true; value.updatedAt = .now; shoppingItems[id] = value
@@ -408,15 +547,19 @@ public struct StoreState: Codable, Sendable {
     /// tombstones. This makes the preference durable, synced and backup-safe
     /// without maintaining a second source of truth.
     private func preferredAisle(for text: String) -> Aisle {
-        let identity = shoppingIdentity(text)
+        let identity = ingredientIdentity(text)
         if let remembered = shoppingItems.values
-            .filter({ shoppingIdentity($0.displayText) == identity })
+            .filter({ ingredientIdentity($0.displayText) == identity })
             .max(by: { $0.updatedAt < $1.updatedAt })?.aisle {
             return remembered
         }
         let dairyTerms = ["milch", "joghurt", "jogurt", "kase", "kaese", "quark", "sahne", "butter"]
         if dairyTerms.contains(where: { identity.contains($0) }) { return .dairy }
         return .other
+    }
+
+    private func ingredientIdentity(_ text: String) -> String {
+        IngredientMeasurementParser.parse(text)?.normalizedIngredientIdentity ?? shoppingIdentity(text)
     }
 
     private func shoppingIdentity(_ text: String) -> String {
@@ -452,7 +595,8 @@ public struct StoreState: Codable, Sendable {
     func portableExport() throws -> PortableHousehold {
         guard let household else { throw DomainError.notFound }
         return PortableHousehold(household: household, recipes: Array(recipes.values), categories: Array(categories.values),
-                                 shoppingItems: Array(shoppingItems.values), meals: Array(meals.values), aisleOrder: aisleOrder)
+                                 shoppingItems: Array(shoppingItems.values), meals: Array(meals.values), aisleOrder: aisleOrder,
+                                 measurementDecisions: measurementDecisions)
     }
 
     mutating func restorePortable(_ portable: PortableHousehold) throws {
@@ -464,6 +608,7 @@ public struct StoreState: Codable, Sendable {
             categories = Dictionary(uniqueKeysWithValues: portable.categories.map { ($0.id, $0) })
             shoppingItems = Dictionary(uniqueKeysWithValues: portable.shoppingItems.map { ($0.id, $0) })
             aisleOrder = Aisle.normalizedOrder(portable.aisleOrder)
+            measurementDecisions = portable.measurementDecisions
             meals = Dictionary(uniqueKeysWithValues: portable.meals.map { ($0.id, $0) })
             recipeRevisions = Dictionary(uniqueKeysWithValues: portable.recipes.map {
                 ($0.id, [RecipeRevision(recipe: $0, recordedAt: portable.exportedAt, source: "backup-restore")])
@@ -472,6 +617,7 @@ public struct StoreState: Codable, Sendable {
             batchIDs.formUnion(portable.shoppingItems.map(\.batchID))
             try enqueue(portable.household, kind: .household, id: portable.household.id, field: "content")
             try enqueue(aisleOrder, kind: .shoppingListSettings, id: portable.household.defaultListID, field: "aisleOrder")
+            for decision in portable.measurementDecisions.values { _ = try saveMeasurementDecision(decision) }
             for category in portable.categories { try enqueue(category, kind: .category, id: category.id, field: category.isDeleted ? "deleted" : "content") }
             for recipe in portable.recipes { try enqueue(recipe, kind: .recipe, id: recipe.id, field: recipe.isDeleted ? "deleted" : "content") }
             for item in portable.shoppingItems { try enqueue(item, kind: .shoppingItem, id: item.id, field: item.isDeleted ? "deleted" : "content") }
@@ -480,6 +626,7 @@ public struct StoreState: Codable, Sendable {
         }
         guard let target = household else { throw DomainError.storage("Household could not be restored.") }
         _ = try saveAisleOrder(portable.aisleOrder)
+        for decision in portable.measurementDecisions.values { _ = try saveMeasurementDecision(decision) }
         for var category in portable.categories { category.householdID = target.id; _ = try saveCategory(category) }
         for var recipe in portable.recipes { recipe.householdID = target.id; _ = try saveRecipe(recipe, expectedRevision: recipes[recipe.id]?.revisionID) }
         for var item in portable.shoppingItems { item.householdID = target.id; item.listID = target.defaultListID; _ = try saveShoppingItem(item) }
@@ -496,8 +643,17 @@ public struct StoreState: Codable, Sendable {
     }
 
     mutating func importRecipes(_ values: [Recipe], runID: EntityID) throws -> ImportCommitResult {
+        try importLibrary(recipes: values, categories: [], runID: runID)
+    }
+
+    mutating func importLibrary(
+        recipes values: [Recipe],
+        categories importedCategories: [RecipeCategory],
+        runID: EntityID
+    ) throws -> ImportCommitResult {
         guard !importRunIDs.contains(runID) else { return ImportCommitResult(skipped: values.count) }
         importRunIDs.insert(runID)
+        for category in importedCategories { _ = try saveCategory(category) }
         var result = ImportCommitResult()
         for var recipe in values {
             if let externalID = recipe.externalID,
@@ -571,7 +727,15 @@ public struct StoreState: Codable, Sendable {
             switch mutation.entityKind {
             case .household: household = try JSONDecoder.storage.decode(Household.self, from: mutation.payload)
             case .recipe:
-                let value = try JSONDecoder.storage.decode(Recipe.self, from: mutation.payload)
+                var value = try JSONDecoder.storage.decode(Recipe.self, from: mutation.payload)
+                // Recipe mutations intentionally omit the potentially large
+                // Paprika source document. Keep the receiver's archival copy
+                // available immediately; otherwise an export between this
+                // mutation and the next process restart loses provenance even
+                // though the sidecar still exists on disk.
+                if value.originalJSON == nil {
+                    value.originalJSON = recipes[value.id]?.originalJSON
+                }
                 let hasPendingLocalEdit = outbox.contains {
                     $0.entityKind == .recipe && $0.entityID == value.id && $0.deviceID == deviceID
                 }
@@ -588,6 +752,14 @@ public struct StoreState: Codable, Sendable {
             case .shoppingBatch: break
             case .shoppingListSettings:
                 aisleOrder = Aisle.normalizedOrder(try JSONDecoder.storage.decode([Aisle].self, from: mutation.payload))
+            case .measurementDecision:
+                if mutation.fieldGroup == "deleted" {
+                    let value = try JSONDecoder.storage.decode(MeasurementDecisionDeletion.self, from: mutation.payload)
+                    measurementDecisions.removeValue(forKey: value.ingredientIdentity)
+                } else {
+                    let value = try JSONDecoder.storage.decode(CupWeightDecision.self, from: mutation.payload)
+                    measurementDecisions[value.ingredientIdentity] = value
+                }
             case .meal:
                 let value = try JSONDecoder.storage.decode(MealEntry.self, from: mutation.payload); meals[value.id] = value
             }
@@ -599,6 +771,22 @@ public struct StoreState: Codable, Sendable {
         _ = field
         return "\(kind.rawValue):\(id.uuidString)"
     }
+}
+
+private struct MeasurementDecisionDeletion: Codable {
+    let ingredientIdentity: String
+}
+
+private func measurementDecisionID(_ identity: String) -> EntityID {
+    let hex = String(sha256(Data("measurement-decision:\(identity)".utf8)).prefix(32))
+    let parts = [8, 4, 4, 4, 12]
+    var offset = hex.startIndex
+    let components = parts.map { count -> String in
+        let end = hex.index(offset, offsetBy: count)
+        defer { offset = end }
+        return String(hex[offset..<end])
+    }
+    return EntityID(uuidString: components.joined(separator: "-"))!
 }
 
 public struct MutationVersion: Codable, Comparable, Sendable {

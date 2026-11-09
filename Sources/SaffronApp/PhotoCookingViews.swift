@@ -7,13 +7,14 @@ import SaffronKit
 struct LocalPhotoView: View {
     @EnvironmentObject private var model: AppModel
     let reference: PhotoReference
+    var contentMode: ContentMode = .fill
     @State private var image: UIImage?
     @State private var finishedLoading = false
 
     var body: some View {
         Group {
             if let image {
-                Image(uiImage: image).resizable().scaledToFill()
+                Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
             } else if !finishedLoading {
                 ZStack {
                     Color(.secondarySystemFill)
@@ -35,20 +36,130 @@ struct LocalPhotoView: View {
     }
 }
 
+/// A zoomable photo surface that leaves horizontal paging available at 1× and
+/// enables panning only after the user has zoomed in.
+private struct ZoomableLocalPhoto: View {
+    let reference: PhotoReference
+    @State private var scale: CGFloat = 1
+    @State private var committedScale: CGFloat = 1
+    @State private var offset: CGSize = .zero
+    @State private var committedOffset: CGSize = .zero
+
+    var body: some View {
+        LocalPhotoView(reference: reference, contentMode: .fit)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .scaleEffect(scale)
+            .offset(offset)
+            .contentShape(Rectangle())
+            .simultaneousGesture(magnificationGesture)
+            .simultaneousGesture(panGesture)
+            .onTapGesture(count: 2) { toggleZoom() }
+            .accessibilityAction(named: "Vergrößern") { setZoom(min(4, scale + 1)) }
+            .accessibilityAction(named: "Verkleinern") { setZoom(max(1, scale - 1)) }
+            .accessibilityHint("Doppeltippen oder mit zwei Fingern zoomen")
+    }
+
+    private var magnificationGesture: some Gesture {
+        MagnifyGesture()
+            .onChanged { value in scale = min(4, max(1, committedScale * value.magnification)) }
+            .onEnded { _ in
+                committedScale = scale
+                if scale == 1 { offset = .zero; committedOffset = .zero }
+            }
+    }
+
+    private var panGesture: some Gesture {
+        DragGesture(minimumDistance: 5)
+            .onChanged { value in
+                guard scale > 1 else { return }
+                offset = CGSize(width: committedOffset.width + value.translation.width,
+                                height: committedOffset.height + value.translation.height)
+            }
+            .onEnded { _ in
+                guard scale > 1 else { offset = .zero; committedOffset = .zero; return }
+                committedOffset = offset
+            }
+    }
+
+    private func toggleZoom() { setZoom(scale > 1 ? 1 : 2) }
+
+    private func setZoom(_ value: CGFloat) {
+        scale = value
+        committedScale = value
+        if value == 1 { offset = .zero; committedOffset = .zero }
+    }
+}
+
+struct RecipePhotoViewer: View {
+    let photos: [PhotoReference]
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedID: String
+
+    init(photos: [PhotoReference], selectedID: String? = nil) {
+        self.photos = photos
+        _selectedID = State(initialValue: selectedID ?? photos.first?.id ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            TabView(selection: $selectedID) {
+                ForEach(photos) { reference in
+                    ZStack(alignment: .bottom) {
+                        Color.black.ignoresSafeArea()
+                        ZoomableLocalPhoto(reference: reference)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .padding(.bottom, reference.caption.isEmpty ? 0 : 56)
+                        if !reference.caption.isEmpty {
+                            Text(reference.caption)
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding()
+                                .background(.black.opacity(0.72))
+                        }
+                    }
+                    .tag(reference.id)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: photos.count > 1 ? .automatic : .never))
+            .background(Color.black)
+            .navigationTitle(pageTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Schließen") { dismiss() }.accessibilityIdentifier("photos.viewer.close")
+                }
+            }
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbarBackground(.black, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+        }
+    }
+
+    private var pageTitle: String {
+        guard let index = photos.firstIndex(where: { $0.id == selectedID }) else { return "Fotos" }
+        return "Foto \(index + 1) von \(photos.count)"
+    }
+}
+
 /// A reusable editor section for adding, choosing, captioning, and removing photos.
 struct RecipePhotoEditor: View {
     @EnvironmentObject private var model: AppModel
     @Binding var recipe: Recipe
     @State private var selection: PhotosPickerItem?
     @State private var isImporting = false
+    @State private var viewerPhotoID: String?
 
     var body: some View {
         Section("Fotos") {
             ForEach(Array(recipe.photos.enumerated()), id: \.element.id) { index, reference in
                 HStack(spacing: 12) {
-                    LocalPhotoView(reference: reference)
-                        .frame(width: 72, height: 72)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    Button { viewerPhotoID = reference.id } label: {
+                        LocalPhotoView(reference: reference)
+                            .frame(width: 72, height: 72)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Foto \(index + 1) öffnen")
                     VStack(alignment: .leading) {
                         TextField("Bildunterschrift", text: captionBinding(at: index))
                         if reference.role == .primary { Label("Titelbild", systemImage: "star.fill").font(.caption).foregroundStyle(.secondary) }
@@ -56,6 +167,8 @@ struct RecipePhotoEditor: View {
                     Spacer()
                     Menu {
                         if reference.role != .primary { Button("Als Titelbild", systemImage: "star") { makePrimary(index) } }
+                        if index > 0 { Button("Nach oben", systemImage: "arrow.up") { movePhoto(at: index, by: -1) } }
+                        if index + 1 < recipe.photos.count { Button("Nach unten", systemImage: "arrow.down") { movePhoto(at: index, by: 1) } }
                         Button("Foto entfernen", systemImage: "trash", role: .destructive) { recipe.photos.remove(at: index) }
                     } label: {
                         Image(systemName: "ellipsis.circle").font(.title3)
@@ -77,6 +190,13 @@ struct RecipePhotoEditor: View {
             guard let item else { return }
             Task { await importPhoto(item) }
         }
+        .fullScreenCover(isPresented: viewerPresented) {
+            if let viewerPhotoID { RecipePhotoViewer(photos: recipe.photos, selectedID: viewerPhotoID) }
+        }
+    }
+
+    private var viewerPresented: Binding<Bool> {
+        Binding(get: { viewerPhotoID != nil }, set: { if !$0 { viewerPhotoID = nil } })
     }
 
     private func captionBinding(at index: Int) -> Binding<String> {
@@ -90,6 +210,12 @@ struct RecipePhotoEditor: View {
         recipe.photos[index].role = .primary
         let selected = recipe.photos.remove(at: index)
         recipe.photos.insert(selected, at: 0)
+    }
+
+    private func movePhoto(at index: Int, by offset: Int) {
+        let destination = index + offset
+        guard recipe.photos.indices.contains(index), recipe.photos.indices.contains(destination) else { return }
+        recipe.photos.swapAt(index, destination)
     }
 
     @MainActor private func importPhoto(_ item: PhotosPickerItem) async {
@@ -120,9 +246,10 @@ struct CookingModeView: View {
     @State private var stepIndex = 0
     @State private var section = 0
     @State private var checkedIngredients: Set<Int> = []
+    @State private var keepAwakeLifecycle = CookingKeepAwakeLifecycle()
     @AppStorage("cooking.keepAwake") private var keepAwake = true
     @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
-    @AppStorage(CupWeightDecisionStorage.key) private var cupWeightDecisions = "{}"
+    @EnvironmentObject private var model: AppModel
 
     private var steps: [String] {
         let normalized = recipe.directions.replacingOccurrences(of: "\r\n", with: "\n")
@@ -152,12 +279,14 @@ struct CookingModeView: View {
                             Text("½×").tag(0.5); Text("1×").tag(1.0); Text("1½×").tag(1.5)
                             Text("2×").tag(2.0); Text("3×").tag(3.0)
                         }
-                        Toggle(conversionLabel, isOn: $convertToDefault)
+                    }
+                    if section == 0 {
+                        MeasurementSystemToggleButton(isConverted: $convertToDefault, system: measurementSystem)
+                            .accessibilityIdentifier("cooking.convertMeasurements")
                     }
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 8)
-                .accessibilityElement(children: .combine)
 
                 if section == 0 {
                     List(recipe.ingredientLines) { ingredient in
@@ -178,7 +307,7 @@ struct CookingModeView: View {
                                 .buttonStyle(.plain)
                                 .accessibilityValue(checkedIngredients.contains(ingredient.index) ? "Erledigt" : "Offen")
                                 if let review = displayed.review {
-                                    MeasurementReviewButton(review: review, serializedDecisions: $cupWeightDecisions)
+                                    MeasurementReviewButton(review: review)
                                 }
                             }
                         }
@@ -247,23 +376,38 @@ struct CookingModeView: View {
         .onAppear {
             stepIndex = min(UserDefaults.standard.integer(forKey: progressKey), steps.count - 1)
             checkedIngredients = Set(UserDefaults.standard.array(forKey: ingredientKey) as? [Int] ?? [])
-            updateIdleTimer()
+            var lifecycle = keepAwakeLifecycle
+            lifecycle.appear(preferenceEnabled: keepAwake, sceneIsActive: scenePhase == .active)
+            apply(lifecycle)
         }
         .onChange(of: stepIndex) { _, _ in saveProgress() }
         .onChange(of: checkedIngredients) { _, _ in saveProgress() }
-        .onChange(of: keepAwake) { _, _ in updateIdleTimer() }
-        .onChange(of: scenePhase) { _, _ in updateIdleTimer() }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onChange(of: keepAwake) { _, value in
+            var lifecycle = keepAwakeLifecycle
+            lifecycle.setPreference(value)
+            apply(lifecycle)
+        }
+        .onChange(of: scenePhase) { _, value in
+            var lifecycle = keepAwakeLifecycle
+            lifecycle.setSceneActive(value == .active)
+            apply(lifecycle)
+        }
+        .onDisappear {
+            var lifecycle = keepAwakeLifecycle
+            lifecycle.disappear()
+            apply(lifecycle)
+        }
     }
 
-    private var progressKey: String { "cooking.step.\(recipe.id).\(recipe.revisionID)" }
-    private var ingredientKey: String { "cooking.ingredients.\(recipe.id).\(recipe.revisionID)" }
+    private var progressKey: String { CookingProgressStorageKey.step(recipeID: recipe.id, revisionID: recipe.revisionID) }
+    private var ingredientKey: String { CookingProgressStorageKey.ingredients(recipeID: recipe.id, revisionID: recipe.revisionID) }
     private func saveProgress() {
         UserDefaults.standard.set(stepIndex, forKey: progressKey)
         UserDefaults.standard.set(Array(checkedIngredients), forKey: ingredientKey)
     }
-    private func updateIdleTimer() {
-        UIApplication.shared.isIdleTimerDisabled = keepAwake && scenePhase == .active
+    private func apply(_ lifecycle: CookingKeepAwakeLifecycle) {
+        keepAwakeLifecycle = lifecycle
+        UIApplication.shared.isIdleTimerDisabled = lifecycle.idleTimerDisabled
     }
 
     private func displayedIngredient(_ ingredient: IngredientLine) -> IngredientMeasurementDisplay {
@@ -271,7 +415,7 @@ struct CookingModeView: View {
             ingredient.rawText,
             multiplier: Decimal(multiplier),
             system: convertToDefault ? measurementSystem : nil,
-            decisions: CupWeightDecisionStorage.decode(cupWeightDecisions)
+            decisions: model.measurementDecisions
         )
     }
 
@@ -280,9 +424,5 @@ struct CookingModeView: View {
         let units = convertToDefault ? (measurementSystem == .metric ? "Metrisch" : "US") : "Originalmaße"
         guard !recipe.servingsText.isEmpty else { return "\(scale) · \(units)" }
         return "\(ScaledRecipeText.servings(recipe.servingsText, multiplier: multiplier)) · \(units)"
-    }
-
-    private var conversionLabel: String {
-        measurementSystem == .metric ? "Metrische Maße" : "US-Maße"
     }
 }

@@ -87,6 +87,44 @@ final class DomainRepositoryTests: XCTestCase {
         XCTAssertEqual(added.map(\.aisle), [.bakery])
     }
 
+    func testShoppingCategoryMemoryIgnoresQuantityAndUnitSpellingVariants() async throws {
+        let repository = InMemoryRepository()
+        _ = try await repository.createHousehold(name: "Test")
+        var remembered = try await repository.addManualShoppingItem("1 cup milk")
+        remembered.aisle = .dairy
+        _ = try await repository.saveShoppingItem(remembered)
+
+        let plural = try await repository.addManualShoppingItem("2 cups milk")
+        let metric = try await repository.addManualShoppingItem("500 ml milk")
+
+        XCTAssertEqual(plural.aisle, .dairy)
+        XCTAssertEqual(metric.aisle, .dairy)
+    }
+
+    func testBulkShoppingSaveIsAtomicWhenOneItemIsInvalid() async throws {
+        let repository = InMemoryRepository()
+        _ = try await repository.createHousehold(name: "Test")
+        let first = try await repository.addManualShoppingItem("Milch")
+        let second = try await repository.addManualShoppingItem("Brot")
+        let beforeMutationCount = try await repository.pendingMutations().count
+        var moved = first
+        moved.aisle = .dairy
+        var invalid = second
+        invalid.displayText = "   "
+
+        do {
+            _ = try await repository.saveShoppingItems([moved, invalid])
+            XCTFail("The complete bulk update must fail")
+        } catch let error as DomainError {
+            guard case .validation = error else { return XCTFail("Unexpected error: \(error)") }
+        }
+
+        let after = try await repository.fetchShoppingItems()
+        let afterMutationCount = try await repository.pendingMutations().count
+        XCTAssertEqual(after.first(where: { $0.id == first.id })?.aisle, first.aisle)
+        XCTAssertEqual(afterMutationCount, beforeMutationCount)
+    }
+
     func testKnownDairyItemsReceiveUsefulInitialCategory() async throws {
         let repository = InMemoryRepository()
         _ = try await repository.createHousehold(name: "Test")
@@ -112,6 +150,27 @@ final class DomainRepositoryTests: XCTestCase {
         let restoredMutations = try await second.pendingMutations()
         XCTAssertEqual(restoredRecipes.map(\.name), ["Persistiert"])
         XCTAssertEqual(restoredMutations.count, 2)
+    }
+
+    func testLocalRepositoryArchivesOriginalJSONOutsideHotSnapshotAndRehydratesIt() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("store.json")
+        let first = try LocalRepository(fileURL: url)
+        let household = try await first.createHousehold(name: "Test")
+        let original = Data(#"{"unknown-private-field":"archival-marker"}"#.utf8)
+        let saved = try await first.saveRecipe(
+            Recipe(householdID: household.id, name: "Archiv", originalJSON: original),
+            expectedRevision: nil
+        )
+
+        let hotSnapshot = try Data(contentsOf: url)
+        XCTAssertNil(String(decoding: hotSnapshot, as: UTF8.self).range(of: "archival-marker"))
+
+        let reopened = try LocalRepository(fileURL: url)
+        let reopenedRecipe = try await reopened.recipe(id: saved.id)
+        XCTAssertEqual(reopenedRecipe?.originalJSON, original)
     }
 
     func testFakeSyncConvergesAndRetriesAreIdempotent() async throws {

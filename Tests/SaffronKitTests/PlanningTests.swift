@@ -2,6 +2,38 @@ import XCTest
 @testable import SaffronKit
 
 final class PlanningTests: XCTestCase {
+    func testReorderedMealPositionsPersistAcrossRestartWithoutShoppingSideEffects() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SaffronPlanning-\(UUID().uuidString)", isDirectory: true)
+        let file = directory.appendingPathComponent("store.json")
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let repository = try LocalRepository(fileURL: file)
+        let household = try await repository.createHousehold(name: "Plan")
+        let day = try LocalDate(year: 2026, month: 11, day: 9)
+        var first = try await repository.saveMeal(
+            MealEntry(householdID: household.id, date: day, slot: .dinner,
+                      position: 0, recipeTitleSnapshot: "First"),
+            expectedRevision: nil
+        )
+        var second = try await repository.saveMeal(
+            MealEntry(householdID: household.id, date: day, slot: .dinner,
+                      position: 1_024, recipeTitleSnapshot: "Second"),
+            expectedRevision: nil
+        )
+
+        first.position = 1_024
+        second.position = 0
+        first = try await repository.saveMeal(first, expectedRevision: first.revisionID)
+        second = try await repository.saveMeal(second, expectedRevision: second.revisionID)
+
+        let reopened = try LocalRepository(fileURL: file)
+        let ordered = try await reopened.fetchMeals(from: day, through: day)
+        let shoppingItems = try await reopened.fetchShoppingItems()
+        XCTAssertEqual(ordered.map(\.recipeTitleSnapshot), ["Second", "First"])
+        XCTAssertTrue(shoppingItems.isEmpty)
+    }
+
     func testMealLifecycleAndRevisionConflict() async throws {
         let repository = InMemoryRepository()
         let household = try await repository.createHousehold(name: "Plan")

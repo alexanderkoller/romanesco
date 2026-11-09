@@ -259,20 +259,23 @@ public struct PortableHousehold: Codable, Sendable {
     public var shoppingItems: [ShoppingItem]
     public var meals: [MealEntry]
     public var aisleOrder: [Aisle]
+    public var measurementDecisions: [String: CupWeightDecision]
     public var assets: [String: Data]
     public init(formatVersion: Int = 1, exportedAt: Date = .now, household: Household,
                 recipes: [Recipe], categories: [RecipeCategory], shoppingItems: [ShoppingItem], meals: [MealEntry],
                 aisleOrder: [Aisle] = Aisle.defaultOrder,
+                measurementDecisions: [String: CupWeightDecision] = [:],
                 assets: [String: Data] = [:]) {
         self.formatVersion = formatVersion; self.exportedAt = exportedAt; self.household = household
         self.recipes = recipes; self.categories = categories; self.shoppingItems = shoppingItems; self.meals = meals
         self.aisleOrder = Aisle.normalizedOrder(aisleOrder)
+        self.measurementDecisions = measurementDecisions
         self.assets = assets
     }
 }
 
 public struct Mutation: Codable, Hashable, Sendable, Identifiable {
-    public enum EntityKind: String, Codable, Sendable { case household, recipe, category, shoppingItem, shoppingBatch, shoppingListSettings, meal }
+    public enum EntityKind: String, Codable, Sendable { case household, recipe, category, shoppingItem, shoppingBatch, shoppingListSettings, measurementDecision, meal }
     public var id: EntityID
     public var householdID: EntityID
     public var entityKind: EntityKind
@@ -311,4 +314,48 @@ public struct IngredientSelection: Sendable, Hashable {
     public var line: IngredientLine
     public var selected: Bool
     public init(line: IngredientLine, selected: Bool = true) { self.line = line; self.selected = selected }
+}
+
+/// Pure state machine for the cooking screen's idle-timer request. Keeping the
+/// policy outside UIKit makes backgrounding and dismissal behavior testable.
+public struct CookingKeepAwakeLifecycle: Equatable, Sendable {
+    public private(set) var isVisible = false
+    public private(set) var isSceneActive = false
+    public private(set) var preferenceEnabled = true
+
+    public init() {}
+
+    public var idleTimerDisabled: Bool {
+        isVisible && isSceneActive && preferenceEnabled
+    }
+
+    public mutating func appear(preferenceEnabled: Bool, sceneIsActive: Bool) {
+        isVisible = true
+        self.preferenceEnabled = preferenceEnabled
+        isSceneActive = sceneIsActive
+    }
+
+    public mutating func setPreference(_ enabled: Bool) {
+        preferenceEnabled = enabled
+    }
+
+    public mutating func setSceneActive(_ active: Bool) {
+        isSceneActive = active
+    }
+
+    public mutating func disappear() {
+        isVisible = false
+    }
+}
+
+/// Revision-scoped keys keep cooking progress for an edited recipe from being
+/// mistaken for progress on its previous content revision.
+public enum CookingProgressStorageKey {
+    public static func step(recipeID: EntityID, revisionID: EntityID) -> String {
+        "cooking.step.\(recipeID).\(revisionID)"
+    }
+
+    public static func ingredients(recipeID: EntityID, revisionID: EntityID) -> String {
+        "cooking.ingredients.\(recipeID).\(revisionID)"
+    }
 }

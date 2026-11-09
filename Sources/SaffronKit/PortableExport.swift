@@ -24,6 +24,7 @@ public enum PortableHouseholdCodec {
                 shoppingItems: legacy.shoppingItems ?? [],
                 meals: legacy.meals ?? [],
                 aisleOrder: legacy.aisleOrder ?? Aisle.defaultOrder,
+                measurementDecisions: legacy.measurementDecisions ?? [:],
                 assets: legacy.assets ?? [:]
             )
         }
@@ -51,6 +52,7 @@ private struct LegacyPortableHousehold: Decodable {
     var shoppingItems: [ShoppingItem]?
     var meals: [MealEntry]?
     var aisleOrder: [Aisle]?
+    var measurementDecisions: [String: CupWeightDecision]?
     var assets: [String: Data]?
 }
 

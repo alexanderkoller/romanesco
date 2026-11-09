@@ -8,9 +8,10 @@ struct ShoppingView: View {
     @State private var inspecting: ShoppingAggregateSelection?
     @State private var confirmClear = false
     @State private var showAisleOrder = false
+    @State private var recentlyCleared: [ShoppingItem] = []
+    @State private var undoToken = UUID()
     @FocusState private var newItemFocused: Bool
     @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
-    @AppStorage(CupWeightDecisionStorage.key) private var cupWeightDecisions = "{}"
     private var active: [ShoppingItem] { model.shoppingItems.filter { !$0.purchased } }
     private var purchased: [ShoppingItem] { model.shoppingItems.filter(\.purchased) }
     var body: some View {
@@ -52,6 +53,21 @@ struct ShoppingView: View {
         } }
         .navigationTitle("Einkauf")
         .environment(\.defaultMinListRowHeight, 34)
+        .safeAreaInset(edge: .bottom) {
+            if !recentlyCleared.isEmpty {
+                HStack(spacing: 12) {
+                    Text("\(recentlyCleared.count) Artikel entfernt")
+                        .font(.subheadline)
+                    Spacer()
+                    Button("Rückgängig") { undoClear() }
+                        .font(.subheadline.weight(.semibold))
+                        .accessibilityIdentifier("shopping.undoClear")
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.ultraThinMaterial)
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showAisleOrder = true } label: {
@@ -68,7 +84,7 @@ struct ShoppingView: View {
         .sheet(item: $inspecting) { ShoppingAggregateDetailView(selection: $0) }
         .sheet(isPresented: $showAisleOrder) { ShoppingAisleOrderView() }
         .confirmationDialog("Gekaufte Artikel entfernen?", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("\(purchased.count) Artikel entfernen", role: .destructive) { Task { await model.clearPurchased() } }
+            Button("\(purchased.count) Artikel entfernen", role: .destructive) { clearPurchased() }
             Button("Abbrechen", role: .cancel) {}
         } message: { Text("Die gekauften Artikel werden aus der gemeinsamen Liste entfernt.") }
     }
@@ -98,7 +114,7 @@ struct ShoppingView: View {
             .accessibilityIdentifier(items.count == 1 ? "shopping.item.\(items[0].id.uuidString)" : "shopping.aggregate.\(aggregate.id)")
 
             if let review = aggregate.reviews.first {
-                MeasurementReviewButton(review: review, serializedDecisions: $cupWeightDecisions)
+                MeasurementReviewButton(review: review)
             }
 
             Menu {
@@ -180,7 +196,7 @@ struct ShoppingView: View {
     private func aggregates(_ items: [ShoppingItem]) -> [AggregatedIngredientMeasurement] {
         IngredientMeasurementAggregator.aggregate(items.map {
             IngredientMeasurementContribution(id: $0.id, sourceID: $0.recipeID, rawText: $0.displayText, multiplier: $0.multiplier)
-        }, system: measurementSystem, decisions: CupWeightDecisionStorage.decode(cupWeightDecisions))
+        }, system: measurementSystem, decisions: model.measurementDecisions)
     }
     private func representedItems(_ aggregate: AggregatedIngredientMeasurement, in items: [ShoppingItem]) -> [ShoppingItem] {
         let ids = Set(aggregate.contributions.map(\.id))
@@ -191,6 +207,25 @@ struct ShoppingView: View {
         if items.count == 1 { return recipes.first ?? "Manueller Eintrag" }
         if recipes.count == items.count { return "\(recipes.count) Rezepte" }
         return "\(items.count) Einträge"
+    }
+    private func clearPurchased() {
+        Task {
+            guard let cleared = await model.clearPurchased(), !cleared.isEmpty else { return }
+            recentlyCleared = cleared
+            let token = UUID()
+            undoToken = token
+            try? await Task.sleep(for: .seconds(10))
+            if undoToken == token { recentlyCleared = [] }
+        }
+    }
+    private func undoClear() {
+        let values = recentlyCleared
+        Task {
+            if await model.restoreShoppingItems(values) {
+                recentlyCleared = []
+                undoToken = UUID()
+            }
+        }
     }
     private func add() { let value = newItem; Task { if await model.addManual(value) { newItem = ""; newItemFocused = false } } }
 }
@@ -275,7 +310,6 @@ private struct ShoppingAisleOrderView: View {
                 Section {
                     Button("Standardreihenfolge wiederherstellen", role: .destructive) {
                         order = Aisle.defaultOrder
-                        persist()
                     }
                 }
             }
@@ -283,7 +317,20 @@ private struct ShoppingAisleOrderView: View {
             .environment(\.editMode, .constant(.active))
             .navigationTitle("Reihenfolge im Supermarkt")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Sichern") {
+                        let value = order
+                        Task {
+                            await model.saveAisleOrder(value)
+                            dismiss()
+                        }
+                    }
+                    .disabled(order == model.aisleOrder)
+                    .accessibilityIdentifier("shopping.saveAisleOrder")
+                }
+            }
             .onAppear { if order.isEmpty { order = model.aisleOrder } }
         }
     }
@@ -294,7 +341,6 @@ private struct ShoppingAisleOrderView: View {
 
     private func move(from source: IndexSet, to destination: Int) {
         order.move(fromOffsets: source, toOffset: destination)
-        persist()
     }
 
     private func move(_ aisle: Aisle, offset: Int) {
@@ -302,12 +348,6 @@ private struct ShoppingAisleOrderView: View {
         let target = index + offset
         guard order.indices.contains(target) else { return }
         order.swapAt(index, target)
-        persist()
-    }
-
-    private func persist() {
-        let value = order
-        Task { await model.saveAisleOrder(value) }
     }
 }
 
@@ -345,7 +385,6 @@ struct IngredientSelectionView: View {
     @Binding var multiplier: Double
     @Binding var convertToDefault: Bool
     @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
-    @AppStorage(CupWeightDecisionStorage.key) private var cupWeightDecisions = "{}"
     @State private var batchID = UUID()
     @State private var submitting = false
     init(recipe: Recipe, multiplier: Binding<Double>, convertToDefault: Binding<Bool>) {
@@ -359,8 +398,15 @@ struct IngredientSelectionView: View {
             List {
                 Section {
                     Stepper("Menge: \(ScaledRecipeText.multiplier(multiplier))", value: $multiplier, in: 0.25...20, step: 0.25)
-                    Toggle(measurementSystem == .metric ? "Metrische Maße" : "US-Maße", isOn: $convertToDefault)
                     HStack { Button("Alle") { setAll(true) }; Spacer(); Button("Keine") { setAll(false) } }
+                } header: {
+                    HStack {
+                        Text("Zutaten")
+                        Spacer()
+                        MeasurementSystemToggleButton(isConverted: $convertToDefault, system: measurementSystem)
+                            .accessibilityIdentifier("ingredients.convertMeasurements")
+                    }
+                    .textCase(nil)
                 }
                 ForEach($selections, id: \.line.id) { $selection in
                     if selection.line.isHeading { Text(selection.line.rawText).font(.headline) }
@@ -369,7 +415,7 @@ struct IngredientSelectionView: View {
                         HStack(spacing: 8) {
                             Toggle(displayed.text, isOn: $selection.selected)
                             if let review = displayed.review {
-                                MeasurementReviewButton(review: review, serializedDecisions: $cupWeightDecisions)
+                                MeasurementReviewButton(review: review)
                             }
                         }
                     }
@@ -387,7 +433,7 @@ struct IngredientSelectionView: View {
             line.rawText,
             multiplier: Decimal(multiplier),
             system: convertToDefault ? measurementSystem : nil,
-            decisions: CupWeightDecisionStorage.decode(cupWeightDecisions)
+            decisions: model.measurementDecisions
         )
     }
     private func submit() { submitting = true; Task { if await model.addIngredients(recipe, selections: selections, multiplier: Decimal(multiplier), batchID: batchID) { dismiss() } else { submitting = false } } }
