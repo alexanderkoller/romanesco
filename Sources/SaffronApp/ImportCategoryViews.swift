@@ -11,21 +11,57 @@ struct ClipboardImportView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("URL oder Rezepttext") {
-                    TextEditor(text: $text).frame(minHeight: 220).accessibilityIdentifier("clipboardImport.text")
-                    PasteButton(payloadType: String.self) { values in if let value = values.first { text = value } }
+                Section {
+                    Text("Kopiere die Adresse eines Rezepts im Browser. Saffron liest die Zwischenablage erst, wenn du auf Einfügen tippst.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    PasteButton(payloadType: String.self) { values in
+                        guard let value = values.first else { return }
+                        analyze(value, openSingleResultDirectly: true)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(loading)
+                    .accessibilityLabel("URL aus Zwischenablage einfügen und analysieren")
+                    .accessibilityIdentifier("clipboardImport.pasteAndAnalyze")
+                    if loading { ProgressView("Rezept wird analysiert …") }
+                } header: {
+                    Text("URL aus Zwischenablage")
+                }
+                Section("Oder Rezepttext") {
+                    TextEditor(text: $text).frame(minHeight: 150).accessibilityIdentifier("clipboardImport.text")
+                    Button(loading ? "Analysiere …" : "Text analysieren") { analyze(text) }
+                        .disabled(loading || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("clipboardImport.analyze")
                 }
                 if !candidates.isEmpty { Section("Gefundene Rezepte") { ForEach(candidates) { value in Button(value.name) { reviewing = value } } } }
             }
             .saffronScrollableBackground()
             .navigationTitle("Importieren")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button(loading ? "Analysiere…" : "Analysieren") { loading = true; Task { candidates = await model.importClipboard(text); loading = false; if candidates.count == 1 { reviewing = candidates[0] } } }.disabled(loading || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).accessibilityIdentifier("clipboardImport.analyze") } }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } } }
             .sheet(item: $reviewing) { recipe in
                 ImportReviewView(recipe: recipe) { savedID in
                     candidates.removeAll { $0.id == savedID }
                     reviewing = nil
                     if candidates.isEmpty { dismiss() }
                 }
+            }
+        }
+    }
+
+    private func analyze(_ input: String, openSingleResultDirectly: Bool = false) {
+        guard !loading else { return }
+        loading = true
+        Task {
+            let results = await model.importClipboard(input)
+            loading = false
+            if openSingleResultDirectly, results.count == 1 {
+                candidates = []
+                reviewing = results[0]
+            } else {
+                candidates = results
+                if results.count == 1 { reviewing = results[0] }
             }
         }
     }
@@ -36,16 +72,61 @@ struct ImportReviewView: View {
     @Environment(\.dismiss) private var dismiss
     @State var recipe: Recipe
     let onSaved: (EntityID) -> Void
+    init(recipe: Recipe, onSaved: @escaping (EntityID) -> Void) {
+        var normalized = recipe
+        normalized.directions = RecipeDirectionFormatting.withBlankLines(recipe.directions)
+        _recipe = State(initialValue: normalized)
+        self.onSaved = onSaved
+    }
     var body: some View {
         NavigationStack {
             Form {
-                Section("Prüfen") { TextField("Name", text: $recipe.name); TextField("Beschreibung", text: $recipe.descriptionText, axis: .vertical) }
+                Section {
+                    TextField("Rezepttitel", text: $recipe.name)
+                        .font(.title2.bold())
+                        .accessibilityIdentifier("importReview.title")
+                }
+                if hasImportImage {
+                    Section { ImportPhotoPreview(recipe: recipe) }
+                }
                 Section("Zutaten") { TextEditor(text: $recipe.rawIngredients).frame(minHeight: 140) }
                 Section("Zubereitung") { TextEditor(text: $recipe.directions).frame(minHeight: 180) }
                 if let source = recipe.sourceURL { Section("Quelle") { Text(source.absoluteString).font(.footnote).textSelection(.enabled) } }
             }.saffronScrollableBackground().navigationTitle("Import prüfen")
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Zurück") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("Sichern") { Task { if await model.save(recipe, expectedRevision: nil) { let savedID = recipe.id; dismiss(); onSaved(savedID) } } }.disabled(recipe.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).accessibilityIdentifier("importReview.save") } }
         }
+    }
+
+    private var hasImportImage: Bool { !recipe.photos.isEmpty || recipe.primaryImageData != nil }
+}
+
+private struct ImportPhotoPreview: View {
+    let recipe: Recipe
+
+    private var remoteURL: URL? {
+        guard let value = recipe.photos.first(where: { $0.role == .primary }) ?? recipe.photos.first,
+              value.assetHash.hasPrefix("remote:") else { return nil }
+        return URL(string: String(value.assetHash.dropFirst("remote:".count)))
+    }
+
+    var body: some View {
+        Group {
+            if let remoteURL {
+                AsyncImage(url: remoteURL) { phase in
+                    switch phase {
+                    case .success(let image): image.resizable().scaledToFill()
+                    case .failure: ContentUnavailableView("Bild nicht verfügbar", systemImage: "photo.badge.exclamationmark")
+                    default: ProgressView("Bild wird geladen …")
+                    }
+                }
+            } else {
+                RecipeImage(recipe: recipe)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 220)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .accessibilityIdentifier("importReview.photo")
     }
 }
 

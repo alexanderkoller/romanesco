@@ -55,6 +55,7 @@ struct PlanningView: View {
         }
         .saffronScrollableBackground()
         .navigationTitle("Wochenplan")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Heute") { weekStart = PlanningCalendar.startOfWeek(containing: LocalDate(Date())); refresh() }

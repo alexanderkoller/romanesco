@@ -1,4 +1,8 @@
 name: Saffron
+configs:
+  Debug: debug
+  Local: debug
+  Release: release
 options:
   bundleIdPrefix: local.saffron
   deploymentTarget:
@@ -7,6 +11,9 @@ settings:
   base:
     SWIFT_VERSION: 6.0
     DEVELOPMENT_TEAM: ""
+  configs:
+    Local:
+      DEVELOPMENT_TEAM: 9NXQ4CD8SJ
 targets:
   SaffronKit:
     type: framework
@@ -39,10 +46,23 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension:
                 - saffronhousehold
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: de.saffron.paprika-recipes
+            UTTypeDescription: Paprika-Rezeptarchiv
+            UTTypeConformsTo:
+              - public.zip-archive
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - paprikarecipes
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.saffron.app
         CODE_SIGN_ENTITLEMENTS: Sources/SaffronApp/Saffron.entitlements
+      configs:
+        Local:
+          PRODUCT_BUNDLE_IDENTIFIER: de.koller.saffron.local
+          CODE_SIGN_ENTITLEMENTS: ""
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SAFFRON_LOCAL_ONLY"
   SaffronKitTests:
     type: bundle.unit-test
     platform: iOS
@@ -62,4 +82,33 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.saffron.uitests
         GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  Saffron:
+    build:
+      targets:
+        Saffron: all
+        SaffronKitTests: [test]
+        SaffronUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - SaffronKitTests
+        - SaffronUITests
+    analyze:
+      config: Debug
+    archive:
+      config: Release
+  Saffron Local:
+    build:
+      targets:
+        Saffron: all
+    run:
+      config: Local
+    analyze:
+      config: Local
+    archive:
+      config: Local
 

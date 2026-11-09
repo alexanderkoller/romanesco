@@ -130,6 +130,9 @@ final class SaffronUITests: XCTestCase {
         XCTAssertTrue(app.buttons["household.members"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["household.sync"].exists)
         XCTAssertTrue(app.buttons["household.settings"].exists)
+        let paprikaImport = app.buttons["household.importPaprika"]
+        if !paprikaImport.waitForExistence(timeout: 1) { app.swipeUp() }
+        XCTAssertTrue(paprikaImport.waitForExistence(timeout: 3))
 
         relaunch()
         tab("Wochenplan", id: "tab.planning").tap()

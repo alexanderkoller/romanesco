@@ -4,6 +4,7 @@ import SaffronKit
 
 extension UTType {
     static let saffronHousehold = UTType(exportedAs: "de.saffron.household", conformingTo: .json)
+    static let paprikaRecipes = UTType(importedAs: "de.saffron.paprika-recipes", conformingTo: .zip)
 }
 
 struct HouseholdExportDocument: FileDocument {
@@ -27,6 +28,7 @@ struct HouseholdSettingsView: View {
     @State private var exportDocument = HouseholdExportDocument()
     @State private var showExporter = false
     @State private var showImporter = false
+    @State private var showPaprikaImporter = false
     @State private var pendingImport: Data?
     @State private var confirmImport = false
     @State private var statusMessage: String?
@@ -59,6 +61,33 @@ struct HouseholdSettingsView: View {
                 NavigationLink("Darstellung & Verhalten", destination: HouseholdPreferencesView())
                     .accessibilityIdentifier("household.settings")
             }
+            Section {
+                Button { showPaprikaImporter = true } label: {
+                    Label("Paprika-Export importieren", systemImage: "square.and.arrow.down.on.square")
+                }
+                .accessibilityHint("Importiert eine Paprika-Rezeptsammlung aus einer paprikarecipes-Datei")
+                .accessibilityIdentifier("household.importPaprika")
+
+                Button {
+                    Task {
+                        guard let data = await model.portableExportData() else { return }
+                        exportDocument = HouseholdExportDocument(data: data)
+                        showExporter = true
+                    }
+                } label: { Label("Saffron-Sicherung exportieren", systemImage: "square.and.arrow.up") }
+                .accessibilityHint("Erstellt eine portable JSON-Sicherungsdatei")
+                .accessibilityIdentifier("household.export")
+
+                Button { showImporter = true } label: {
+                    Label("Saffron-Sicherung importieren", systemImage: "square.and.arrow.down")
+                }
+                .accessibilityHint("Wählt eine Sicherungsdatei; vor dem Import wird nachgefragt")
+                .accessibilityIdentifier("household.import")
+            } header: {
+                Text("Daten")
+            } footer: {
+                Text("Der Paprika-Import ist für die einmalige Übernahme gedacht. Saffron-Sicherungen enthalten die vollständige Sammlung einschließlich Planung und Einkaufsliste.")
+            }
             Section("Erweitert") {
                 LabeledContent("Kategorien", value: "\(model.categories.count)")
                 NavigationLink("Gelöschte Rezepte", destination: DeletedRecipesView())
@@ -67,29 +96,11 @@ struct HouseholdSettingsView: View {
                     .accessibilityHint("Zeigt gespeicherte Versionen der Rezepte")
                 NavigationLink("Konflikte", destination: ConflictListView())
                     .accessibilityHint("Zeigt konkurrierende Rezeptversionen")
-                Button {
-                    Task {
-                        guard let data = await model.portableExportData() else { return }
-                        exportDocument = HouseholdExportDocument(data: data)
-                        showExporter = true
-                    }
-                } label: { Label("Daten exportieren", systemImage: "square.and.arrow.up") }
-                .accessibilityHint("Erstellt eine portable JSON-Sicherungsdatei")
-                .accessibilityIdentifier("household.export")
-
-                Button { showImporter = true } label: {
-                    Label("Sicherung importieren", systemImage: "square.and.arrow.down")
-                }
-                .accessibilityHint("Wählt eine Sicherungsdatei; vor dem Import wird nachgefragt")
-                .accessibilityIdentifier("household.import")
-
-                Text("Beim Import werden Einträge in die aktuelle Sammlung übernommen. Vorhandene Einträge mit derselben Kennung werden aktualisiert.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
             }
         }
         .saffronScrollableBackground()
         .navigationTitle("Einstellungen")
+        .navigationBarTitleDisplayMode(.inline)
         .fileExporter(isPresented: $showExporter, document: exportDocument,
                       contentType: .saffronHousehold, defaultFilename: exportFilename) { result in
             if case .failure(let error) = result { model.report(error) }
@@ -100,6 +111,13 @@ struct HouseholdSettingsView: View {
                 return
             }
             Task { await prepareImport(from: url) }
+        }
+        .fileImporter(isPresented: $showPaprikaImporter, allowedContentTypes: [.paprikaRecipes, .json]) { result in
+            guard case .success(let url) = result else {
+                if case .failure(let error) = result { model.report(error) }
+                return
+            }
+            Task { await importPaprika(from: url) }
         }
         .alert("Sicherung importieren?", isPresented: $confirmImport) {
             Button("Abbrechen", role: .cancel) { pendingImport = nil }
@@ -134,6 +152,17 @@ struct HouseholdSettingsView: View {
             _ = try PortableHouseholdCodec.decode(data)
             pendingImport = data
             confirmImport = true
+        } catch { model.report(error) }
+    }
+
+    private func importPaprika(from url: URL) async {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try await Task.detached { try Data(contentsOf: url) }.value
+            if let result = await model.importFile(data) {
+                statusMessage = "\(result.created) importiert, \(result.updated) aktualisiert, \(result.skipped) übersprungen."
+            }
         } catch { model.report(error) }
     }
 }

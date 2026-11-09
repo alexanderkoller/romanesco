@@ -51,5 +51,25 @@
 			</dict>
 		</dict>
 	</array>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.zip-archive</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Paprika-Rezeptarchiv</string>
+			<key>UTTypeIdentifier</key>
+			<string>de.saffron.paprika-recipes</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>paprikarecipes</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
 </dict>
 </plist>

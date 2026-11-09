@@ -52,6 +52,7 @@ struct ShoppingView: View {
                 .background(SaffronTheme.canvas)
         } }
         .navigationTitle("Einkauf")
+        .navigationBarTitleDisplayMode(.inline)
         .environment(\.defaultMinListRowHeight, 34)
         .safeAreaInset(edge: .bottom) {
             if !recentlyCleared.isEmpty {

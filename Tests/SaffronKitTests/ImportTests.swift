@@ -68,11 +68,34 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(recipe.notes, "Eine Einleitung")
     }
 
+    func testDirectionFormattingSeparatesStepsAndNormalizesExistingGaps() {
+        XCTAssertEqual(
+            RecipeDirectionFormatting.withBlankLines("Erster Schritt\r\nZweiter Schritt\n\n\n Dritter Schritt "),
+            "Erster Schritt\n\nZweiter Schritt\n\nDritter Schritt"
+        )
+        XCTAssertEqual(RecipeDirectionFormatting.withBlankLines(" \n\r\n "), "")
+    }
+
+    func testRecipeDurationFormattingHandlesJSONLDAndPreservesFreeText() {
+        let german = Locale(identifier: "de_DE")
+        XCTAssertEqual(RecipeDurationFormatting.storageText(" pt4h30m "), "PT4H30M")
+        XCTAssertEqual(RecipeDurationFormatting.durationSeconds("PT4H30M"), 16_200)
+        XCTAssertEqual(RecipeDurationFormatting.displayText("PT4H0M", locale: german), "4 Std.")
+        XCTAssertEqual(RecipeDurationFormatting.displayText("PT0H30M", locale: german), "30 Min.")
+        XCTAssertEqual(RecipeDurationFormatting.displayText("PT4H30M", locale: german), "4 Std., 30 Min.")
+        XCTAssertEqual(RecipeDurationFormatting.displayText("P1DT2H5M", locale: german), "1 Tg., 2 Std. und 5 Min.")
+        XCTAssertEqual(RecipeDurationFormatting.displayText("ca. 45 Minuten", locale: german), "ca. 45 Minuten")
+    }
+
     func testJSONLDGraphAndSections() throws {
-        let html = #"<script type="application/ld+json">{"@graph":[{"@type":"Recipe","name":"Test","recipeIngredient":["1 Ei"],"recipeInstructions":[{"@type":"HowToSection","itemListElement":[{"@type":"HowToStep","text":"Rühren"}]}]}]}</script>"#
+        let html = #"<script type="application/ld+json">{"@graph":[{"@type":"Recipe","name":"Test","description":"Werblicher Vorspann","prepTime":"PT4H0M","cookTime":"PT0H30M","totalTime":"PT4H30M","recipeIngredient":["1 Ei"],"recipeInstructions":[{"@type":"HowToSection","itemListElement":[{"@type":"HowToStep","text":"Rühren"}]}]}]}</script>"#
         let values = try JSONLDRecipeParser.recipes(in: html, householdID: UUID(), sourceURL: URL(string: "https://example.com/r")!)
         XCTAssertEqual(values.count, 1)
         XCTAssertEqual(values[0].directions, "Rühren")
+        XCTAssertTrue(values[0].descriptionText.isEmpty)
+        XCTAssertEqual(values[0].prepTimeText, "PT4H0M")
+        XCTAssertEqual(values[0].cookTimeText, "PT0H30M")
+        XCTAssertEqual(values[0].totalTimeText, "PT4H30M")
     }
 
     func testPaprikaMappingAndJPEGHash() throws {

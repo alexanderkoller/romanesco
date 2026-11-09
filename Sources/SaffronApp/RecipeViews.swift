@@ -1,14 +1,11 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import SaffronKit
 
 struct RecipeLibraryView: View {
     @EnvironmentObject private var model: AppModel
     @State private var showNew = false
     @State private var showPaste = false
-    @State private var showFiles = false
     @State private var showCategories = false
-    @State private var importMessage: String?
 
     var body: some View {
         List(model.recipes) { recipe in
@@ -34,50 +31,36 @@ struct RecipeLibraryView: View {
             }
         }
         .navigationTitle("Rezepte")
+        .navigationBarTitleDisplayMode(.inline)
         .searchable(text: Binding(get: { model.query.text }, set: { model.query.text = $0; Task { await model.refreshRecipes() } }), prompt: "Name oder Zutaten")
         .navigationDestination(for: UUID.self) { id in RecipeDetailView(recipeID: id) }
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
                 Menu {
+                    Picker("Sortierung", selection: Binding(get: { model.query.sort }, set: { model.query.sort = $0; Task { await model.refreshRecipes() } })) {
+                        ForEach(RecipeSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    Divider()
                     ForEach(model.categories) { category in
                         Button { toggle(category.id) } label: { Label(category.name, systemImage: model.query.categoryIDs.contains(category.id) ? "checkmark" : "tag") }
                     }
                     if !model.query.categoryIDs.isEmpty { Button("Filter zurücksetzen", role: .destructive) { model.query.categoryIDs = []; Task { await model.refreshRecipes() } } }
                     Divider()
                     Button("Kategorien verwalten", systemImage: "pencil") { showCategories = true }
-                } label: { Image(systemName: model.query.categoryIDs.isEmpty ? "tag" : "tag.fill") }
-                    .accessibilityLabel("Kategorien filtern")
+                } label: { Image(systemName: model.query.categoryIDs.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
+                    .accessibilityLabel("Rezepte sortieren und filtern")
                     .accessibilityIdentifier("recipes.filter")
-            }
-            ToolbarItemGroup(placement: .topBarTrailing) {
                 Menu {
-                    Picker("Sortierung", selection: Binding(get: { model.query.sort }, set: { model.query.sort = $0; Task { await model.refreshRecipes() } })) {
-                        ForEach(RecipeSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    Button("Aus Zwischenablage", systemImage: "doc.on.clipboard") { showPaste = true }
-                    Button("Paprika-JSON importieren", systemImage: "square.and.arrow.down") { showFiles = true }
+                    Button("URL aus Zwischenablage importieren", systemImage: "doc.on.clipboard") { showPaste = true }
                     Button("Neues Rezept", systemImage: "square.and.pencil") { showNew = true }
                 } label: { Image(systemName: "plus") }
-                    .accessibilityLabel("Rezept hinzufügen oder importieren")
+                    .accessibilityLabel("Rezept hinzufügen")
                     .accessibilityIdentifier("recipes.addMenu")
             }
         }
         .sheet(isPresented: $showNew) { if let household = model.household { RecipeEditorView(recipe: Recipe(householdID: household.id, name: ""), isNew: true) } }
         .sheet(isPresented: $showPaste) { ClipboardImportView() }
         .sheet(isPresented: $showCategories) { CategoryListView() }
-        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.json, UTType(filenameExtension: "paprikarecipes")!]) { result in
-            guard case .success(let url) = result else { return }
-            Task {
-                let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }
-                do {
-                    let data = try await Task.detached { try Data(contentsOf: url) }.value
-                    if let result = await model.importFile(data) {
-                        importMessage = "\(result.created) importiert, \(result.updated) aktualisiert, \(result.skipped) übersprungen."
-                    }
-                } catch { model.report(error) }
-            }
-        }
-        .alert("Import abgeschlossen", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) { Button("OK") { importMessage = nil } } message: { Text(importMessage ?? "") }
     }
     private func toggle(_ id: UUID) {
         if model.query.categoryIDs.contains(id) { model.query.categoryIDs.remove(id) } else { model.query.categoryIDs.insert(id) }
@@ -191,7 +174,7 @@ struct RecipeDetailView: View {
                         measurementSystem: measurementSystem,
                         convertToDefault: $convertToDefault
                     )
-                    RecipeSection(title: "Zubereitung", text: recipe.directions)
+                    RecipeSection(title: "Zubereitung", text: RecipeDirectionFormatting.withBlankLines(recipe.directions))
                     RecipeSection(title: "Notizen", text: recipe.notes)
                     RecipeSection(title: "Nährwerte", text: recipe.nutritionText)
                     if let url = recipe.sourceURL { Link(destination: url) { Label(recipe.sourceName.isEmpty ? "Quelle öffnen" : recipe.sourceName, systemImage: "safari") } }
@@ -231,7 +214,11 @@ struct RecipeDetailView: View {
         Task { _ = await model.save(current, expectedRevision: revision) }
     }
     @ViewBuilder private func metadata(_ recipe: Recipe) -> some View {
-        let values = [("Vorbereitung", recipe.prepTimeText), ("Kochen", recipe.cookTimeText), ("Gesamt", recipe.totalTimeText)].filter { !$0.1.isEmpty }
+        let values = [
+            ("Vorbereitung", RecipeDurationFormatting.displayText(recipe.prepTimeText)),
+            ("Kochen", RecipeDurationFormatting.displayText(recipe.cookTimeText)),
+            ("Gesamt", RecipeDurationFormatting.displayText(recipe.totalTimeText))
+        ].filter { !$0.1.isEmpty }
         if !values.isEmpty { ScrollView(.horizontal) { HStack { ForEach(values, id: \.0) { value in VStack(alignment: .leading) { Text(value.0).font(.caption).foregroundStyle(SaffronTheme.secondaryInk); Text(value.1).font(.headline) }.padding().background(SaffronTheme.surface, in: RoundedRectangle(cornerRadius: 12)).overlay { RoundedRectangle(cornerRadius: 12).stroke(SaffronTheme.divider, lineWidth: 1) } } } } }
     }
 }
@@ -363,7 +350,7 @@ struct RecipeEditorView: View {
                 RecipePhotoEditor(recipe: $recipe)
                 Section("Zutaten") { TextEditor(text: $recipe.rawIngredients).frame(minHeight: 140).accessibilityIdentifier("recipeEditor.ingredients") }
                 Section("Zubereitung") { TextEditor(text: $recipe.directions).frame(minHeight: 180) }
-                Section("Details") { TextField("Portionen", text: $recipe.servingsText).accessibilityIdentifier("recipeEditor.servings"); TextField("Vorbereitungszeit", text: $recipe.prepTimeText); TextField("Kochzeit", text: $recipe.cookTimeText); Stepper("Bewertung: \(recipe.rating)", value: $recipe.rating, in: 0...5) }
+                Section("Details") { TextField("Portionen", text: $recipe.servingsText).accessibilityIdentifier("recipeEditor.servings"); TextField("Vorbereitungszeit", text: durationBinding(\.prepTimeText)); TextField("Kochzeit", text: durationBinding(\.cookTimeText)); Stepper("Bewertung: \(recipe.rating)", value: $recipe.rating, in: 0...5) }
                 Section("Rezeptkategorien") {
                     Button { showCategories = true } label: {
                         HStack {
@@ -387,5 +374,11 @@ struct RecipeEditorView: View {
     private var categorySummary: String {
         let names = model.categories.filter { recipe.categoryIDs.contains($0.id) }.map(\.name)
         return names.isEmpty ? "Kategorien auswählen" : names.joined(separator: ", ")
+    }
+    private func durationBinding(_ keyPath: WritableKeyPath<Recipe, String>) -> Binding<String> {
+        Binding(
+            get: { RecipeDurationFormatting.displayText(recipe[keyPath: keyPath]) },
+            set: { recipe[keyPath: keyPath] = $0 }
+        )
     }
 }

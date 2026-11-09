@@ -8,6 +8,67 @@ public struct ImportedLibrary: Sendable {
     public var warnings: [String]
 }
 
+public enum RecipeDirectionFormatting {
+    /// Treat every non-empty source line as a step or paragraph and separate
+    /// adjacent steps with one blank line. This also normalizes CRLF input and
+    /// collapses oversized whitespace gaps from imported documents.
+    public static func withBlankLines(_ text: String) -> String {
+        text.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n\n")
+    }
+}
+
+public enum RecipeDurationFormatting {
+    /// Keeps structured durations language-neutral in persistence. Free-form
+    /// values (including Paprika imports and user input) remain untouched.
+    public static func storageText(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return durationSeconds(trimmed) == nil ? trimmed : trimmed.uppercased()
+    }
+
+    /// Formats stored ISO-8601 durations using the device locale. Free-form
+    /// values pass through unchanged so older recipes remain readable.
+    public static func displayText(_ text: String, locale: Locale = .current) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let seconds = durationSeconds(trimmed) else { return trimmed }
+
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.day, .hour, .minute, .second]
+        formatter.unitsStyle = .short
+        formatter.maximumUnitCount = 4
+        formatter.zeroFormattingBehavior = .dropAll
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        formatter.calendar = calendar
+        return formatter.string(from: seconds) ?? trimmed
+    }
+
+    public static func durationSeconds(_ text: String) -> TimeInterval? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pattern = #"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
+        let range = NSRange(trimmed.startIndex..<trimmed.endIndex, in: trimmed)
+        guard let match = regex.firstMatch(in: trimmed, range: range), match.range == range else { return nil }
+
+        func component(_ index: Int) -> Int? {
+            guard match.range(at: index).location != NSNotFound,
+                  let range = Range(match.range(at: index), in: trimmed) else { return nil }
+            return Int(trimmed[range])
+        }
+
+        let days = component(1)
+        let hours = component(2)
+        let minutes = component(3)
+        let seconds = component(4)
+        guard days != nil || hours != nil || minutes != nil || seconds != nil else { return nil }
+        return TimeInterval((days ?? 0) * 86_400 + (hours ?? 0) * 3_600 + (minutes ?? 0) * 60 + (seconds ?? 0))
+    }
+}
+
 /// A stable identifier for an import attempt derived from the source bytes.
 /// Retrying the same file after interruption therefore reuses the repository's
 /// idempotency key, while changed source content starts a distinct run.
@@ -46,7 +107,7 @@ public enum PaprikaImporter {
             let recipe = Recipe(
                 id: stableUUID("paprika:\(string(json, "uid"))"), householdID: household.id, name: name,
                 descriptionText: string(json, "description"), rawIngredients: string(json, "ingredients"),
-                directions: string(json, "directions"), notes: string(json, "notes"),
+                directions: RecipeDirectionFormatting.withBlankLines(string(json, "directions")), notes: string(json, "notes"),
                 nutritionText: string(json, "nutritional_info"), servingsText: string(json, "servings"),
                 prepTimeText: string(json, "prep_time"), cookTimeText: string(json, "cook_time"),
                 totalTimeText: string(json, "total_time"), difficultyText: string(json, "difficulty"),
@@ -88,7 +149,7 @@ public enum PlainTextRecipeParser {
             switch section { case .ingredients: ingredients.append(raw); case .directions: directions.append(raw); default: notes.append(raw) }
         }
         return Recipe(householdID: householdID, name: title, rawIngredients: ingredients.joined(separator: "\n"),
-                      directions: directions.joined(separator: "\n"), notes: notes.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines),
+                      directions: RecipeDirectionFormatting.withBlankLines(directions.joined(separator: "\n")), notes: notes.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines),
                       sourceURL: sourceURL)
     }
 }
@@ -107,17 +168,18 @@ public enum JSONLDRecipeParser {
         return objects.compactMap { object in
             guard let name = object["name"] as? String, !name.isEmpty else { return nil }
             let ingredients = (object["recipeIngredient"] as? [String] ?? []).joined(separator: "\n")
-            let directions = instructionText(object["recipeInstructions"])
+            let directions = RecipeDirectionFormatting.withBlankLines(instructionText(object["recipeInstructions"]))
             let imageURL: URL? = {
                 if let value = object["image"] as? String { return URL(string: value, relativeTo: sourceURL)?.absoluteURL }
                 if let values = object["image"] as? [String], let first = values.first { return URL(string: first, relativeTo: sourceURL)?.absoluteURL }
                 if let value = object["image"] as? [String: Any], let url = value["url"] as? String { return URL(string: url, relativeTo: sourceURL)?.absoluteURL }
                 return nil
             }()
-            return Recipe(householdID: householdID, name: name, descriptionText: object["description"] as? String ?? "",
+            return Recipe(householdID: householdID, name: name,
                           rawIngredients: ingredients, directions: directions, servingsText: stringValue(object["recipeYield"]),
-                          prepTimeText: object["prepTime"] as? String ?? "", cookTimeText: object["cookTime"] as? String ?? "",
-                          totalTimeText: object["totalTime"] as? String ?? "", sourceName: sourceURL.host ?? "",
+                          prepTimeText: RecipeDurationFormatting.storageText(object["prepTime"] as? String ?? ""),
+                          cookTimeText: RecipeDurationFormatting.storageText(object["cookTime"] as? String ?? ""),
+                          totalTimeText: RecipeDurationFormatting.storageText(object["totalTime"] as? String ?? ""), sourceName: sourceURL.host ?? "",
                           sourceURL: sourceURL, photos: imageURL.map { [PhotoReference(assetHash: "remote:\($0.absoluteString)", originalFilename: $0.lastPathComponent, role: .primary)] } ?? [])
         }
     }

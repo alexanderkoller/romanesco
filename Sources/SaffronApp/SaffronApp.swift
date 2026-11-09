@@ -82,7 +82,7 @@ final class AppModel: ObservableObject {
             self.syncCoordinator = mutationTransport.map { SyncCoordinator(repository: self.repository, transport: $0) }
             self.cloudAssets = cloudAssets
         }
-#if !targetEnvironment(simulator)
+#if !targetEnvironment(simulator) && !SAFFRON_LOCAL_ONLY
         if sharingService == nil, repository == nil, !runtimeConfiguration.disableCloud {
             let service = CloudKitHouseholdSharingService(containerIdentifier: cloudContainerIdentifier)
             self.sharingService = service

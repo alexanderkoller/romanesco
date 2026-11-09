@@ -122,7 +122,7 @@ final class ImportArchiveAdversarialTests: XCTestCase {
         let values = try JSONLDRecipeParser.recipes(in: html, householdID: household.id, sourceURL: URL(string: "https://example.com/recipes/one")!)
         let recipe = try XCTUnwrap(values.first)
         XCTAssertEqual(recipe.rawIngredients, "1 Ei\nSalz")
-        XCTAssertEqual(recipe.directions, "Start\nMix\nBake")
+        XCTAssertEqual(recipe.directions, "Start\n\nMix\n\nBake")
         XCTAssertEqual(recipe.servingsText, "2, Portionen")
         XCTAssertEqual(recipe.photos.first?.assetHash, "remote:https://example.com/img/a.jpg")
     }
