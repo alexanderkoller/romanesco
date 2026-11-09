@@ -154,6 +154,10 @@ final class SaffronUITests: XCTestCase {
         XCTAssertTrue(tab("Rezepte", id: "tab.recipes").waitForExistence(timeout: 8))
         tab("Rezepte", id: "tab.recipes").tap()
         XCTAssertTrue(app.navigationBars["Rezepte"].waitForExistence(timeout: 3))
+        let compactRecipeRow = app.buttons["recipes.row.20000000-0000-0000-0000-000000000001"]
+        XCTAssertTrue(compactRecipeRow.waitForExistence(timeout: 3))
+        XCTAssertLessThanOrEqual(compactRecipeRow.frame.height, 106,
+                                 "A regular recipe row should not regain excessive vertical padding")
         attachScreenshot(named: "light-mode-recipes")
         tab("Wochenplan", id: "tab.planning").tap()
         XCTAssertTrue(app.buttons["planning.today"].waitForExistence(timeout: 3))

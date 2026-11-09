@@ -11,6 +11,7 @@ struct RecipeLibraryView: View {
         List(model.recipes) { recipe in
             NavigationLink(value: recipe.id) { RecipeRow(recipe: recipe) }
                 .listRowBackground(SaffronTheme.surface)
+                .accessibilityIdentifier("recipes.row.\(recipe.id.uuidString)")
                 .swipeActions { Button(role: .destructive) { Task { await model.delete(recipe) } } label: { Label("Löschen", systemImage: "trash") } }
         }
         .saffronScrollableBackground()
@@ -82,7 +83,7 @@ struct RecipeRow: View {
                 if recipe.rating > 0 { HStack(spacing: 1) { ForEach(0..<recipe.rating, id: \.self) { _ in Image(systemName: "star.fill") } }.font(.caption).foregroundStyle(SaffronTheme.highlight) }
                 Text(categoryNames.isEmpty ? "Unkategorisiert" : categoryNames).font(.subheadline).foregroundStyle(SaffronTheme.secondaryInk).lineLimit(1)
             }
-        }.padding(.vertical, 4)
+        }.padding(.vertical, 1)
     }
 }
 

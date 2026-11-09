@@ -60,18 +60,18 @@ extension View {
 }
 
 struct SaffronBrandMark: View {
+    @Environment(\.colorScheme) private var colorScheme
     var size: CGFloat = 72
 
     var body: some View {
+        let background = colorScheme == .dark ? SaffronTheme.canvas : SaffronTheme.highlight
+        let foreground = colorScheme == .dark ? SaffronTheme.accent : SaffronTheme.primaryInk
+
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
-                .fill(SaffronTheme.highlight)
-            SaffronSoftStroke()
-                .stroke(
-                    SaffronTheme.primaryInk,
-                    style: StrokeStyle(lineWidth: size * 0.133, lineCap: .round, lineJoin: .round)
-                )
-                .padding(size * 0.09)
+                .fill(background)
+            SaffronPotShape().fill(foreground)
+            SaffronPotLetter().fill(background)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
@@ -79,26 +79,110 @@ struct SaffronBrandMark: View {
 
 }
 
-private struct SaffronSoftStroke: Shape {
+private struct SaffronIconGrid {
+    let scale: CGFloat
+    let offsetX: CGFloat
+    let offsetY: CGFloat
+
+    init(in rect: CGRect) {
+        scale = min(rect.width, rect.height) / 1024
+        offsetX = rect.midX - 512 * scale
+        offsetY = rect.midY - 512 * scale
+    }
+
+    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+        CGPoint(x: offsetX + x * scale, y: offsetY + y * scale)
+    }
+}
+
+private struct SaffronPotShape: Shape {
     func path(in rect: CGRect) -> Path {
+        let grid = SaffronIconGrid(in: rect)
         var path = Path()
-        path.move(to: CGPoint(x: rect.minX + rect.width * 0.69, y: rect.minY + rect.height * 0.26))
-        path.addCurve(
-            to: CGPoint(x: rect.minX + rect.width * 0.37, y: rect.minY + rect.height * 0.40),
-            control1: CGPoint(x: rect.minX + rect.width * 0.62, y: rect.minY + rect.height * 0.14),
-            control2: CGPoint(x: rect.minX + rect.width * 0.22, y: rect.minY + rect.height * 0.23)
+
+        var body = Path()
+        body.move(to: grid.point(214, 372))
+        body.addLine(to: grid.point(810, 372))
+        body.addLine(to: grid.point(810, 728))
+        body.addQuadCurve(to: grid.point(680, 858), control: grid.point(810, 858))
+        body.addLine(to: grid.point(344, 858))
+        body.addQuadCurve(to: grid.point(214, 728), control: grid.point(214, 858))
+        body.closeSubpath()
+        path.addPath(body)
+
+        var lid = Path()
+        lid.move(to: grid.point(216, 342))
+        lid.addCurve(
+            to: grid.point(808, 342),
+            control1: grid.point(256, 256),
+            control2: grid.point(768, 256)
         )
-        path.addCurve(
-            to: CGPoint(x: rect.minX + rect.width * 0.58, y: rect.minY + rect.height * 0.55),
-            control1: CGPoint(x: rect.minX + rect.width * 0.41, y: rect.minY + rect.height * 0.51),
-            control2: CGPoint(x: rect.minX + rect.width * 0.66, y: rect.minY + rect.height * 0.50)
+        lid.closeSubpath()
+        path.addPath(lid)
+        path.addPath(
+            lid.strokedPath(
+                StrokeStyle(lineWidth: 20 * grid.scale, lineCap: .round, lineJoin: .round)
+            )
         )
-        path.addCurve(
-            to: CGPoint(x: rect.minX + rect.width * 0.31, y: rect.minY + rect.height * 0.74),
-            control1: CGPoint(x: rect.minX + rect.width * 0.78, y: rect.minY + rect.height * 0.67),
-            control2: CGPoint(x: rect.minX + rect.width * 0.58, y: rect.minY + rect.height * 0.91)
+
+        var knob = Path()
+        knob.move(to: grid.point(512, 274))
+        knob.addLine(to: grid.point(512, 240))
+        path.addPath(
+            knob.strokedPath(StrokeStyle(lineWidth: 72 * grid.scale, lineCap: .round))
         )
+
+        var handles = Path()
+        handles.move(to: grid.point(172, 452))
+        handles.addLine(to: grid.point(214, 452))
+        handles.move(to: grid.point(810, 452))
+        handles.addLine(to: grid.point(852, 452))
+        path.addPath(
+            handles.strokedPath(StrokeStyle(lineWidth: 56 * grid.scale, lineCap: .round))
+        )
+
         return path
+    }
+}
+
+private struct SaffronPotLetter: Shape {
+    func path(in rect: CGRect) -> Path {
+        let grid = SaffronIconGrid(in: rect)
+        var path = Path()
+        path.move(to: grid.point(606.6, 509.4))
+        path.addCurve(
+            to: grid.point(514.2, 469.8),
+            control1: grid.point(586.8, 484.1),
+            control2: grid.point(553.8, 469.8)
+        )
+        path.addCurve(
+            to: grid.point(427.3, 539.1),
+            control1: grid.point(463.6, 469.8),
+            control2: grid.point(427.3, 498.4)
+        )
+        path.addCurve(
+            to: grid.point(514.2, 611.7),
+            control1: grid.point(427.3, 579.8),
+            control2: grid.point(461.4, 597.4)
+        )
+        path.addCurve(
+            to: grid.point(607.7, 689.8),
+            control1: grid.point(571.4, 627.1),
+            control2: grid.point(607.7, 646.9)
+        )
+        path.addCurve(
+            to: grid.point(513.1, 760.2),
+            control1: grid.point(607.7, 734.9),
+            control2: grid.point(567, 760.2)
+        )
+        path.addCurve(
+            to: grid.point(416.3, 716.2),
+            control1: grid.point(470.2, 760.2),
+            control2: grid.point(433.9, 743.7)
+        )
+        return path.strokedPath(
+            StrokeStyle(lineWidth: 84 * grid.scale, lineCap: .round, lineJoin: .round)
+        )
     }
 }
 
