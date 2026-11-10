@@ -295,6 +295,7 @@
       }
     },
     "Alle" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -663,6 +664,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Import from Clipboard"
+          }
+        }
+      }
+    },
+    "Ausgewählt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgewählt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selected"
           }
         }
       }
@@ -2611,6 +2628,7 @@
       }
     },
     "Keine" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2946,6 +2964,22 @@
         }
       }
     },
+    "Mahlzeit geplant" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mahlzeit geplant"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meal planned"
+          }
+        }
+      }
+    },
     "Mahlzeit hinzufügen" : {
       "localizations" : {
         "de" : {
@@ -3186,6 +3220,9 @@
         }
       }
     },
+    "Nächster Monat" : {
+
+    },
     "Nährwerte" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3311,6 +3348,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New Recipe"
+          }
+        }
+      }
+    },
+    "Nicht ausgewählt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht ausgewählt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not selected"
           }
         }
       }
@@ -4941,6 +4994,9 @@
         }
       }
     },
+    "Vorheriger Monat" : {
+
+    },
     "Vorhersage fehlgeschlagen" : {
       "localizations" : {
         "de" : {
@@ -5215,12 +5271,28 @@
         }
       }
     },
-    "Zur Einkaufsliste" : {
+    "Zum Wochenplan hinzufügen" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zur Einkaufsliste"
+            "value" : "Zum Wochenplan hinzufügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Meal Plan"
+          }
+        }
+      }
+    },
+    "Zur Einkaufsliste hinzufügen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zur Einkaufsliste hinzufügen"
           }
         },
         "en" : {
@@ -5312,6 +5384,7 @@
       }
     },
     "Zutaten auswählen" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {

@@ -173,6 +173,249 @@ private struct MealEditorRequest: Identifiable {
     var meal: MealEntry?
 }
 
+struct RecipeMealPlanQuickAddView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let recipe: Recipe
+    let multiplier: Decimal
+    @State private var date = Date()
+    @State private var slot = MealSlot.dinner
+    @State private var isSaving = false
+    @State private var visibleMonth = Calendar.current.date(
+        from: Calendar.current.dateComponents([.year, .month], from: Date())
+    ) ?? Date()
+    @State private var plannedDates: Set<LocalDate> = []
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Tag") {
+                    MealPlanCalendarView(
+                        selection: $date,
+                        plannedDates: plannedDates,
+                        visibleMonthChanged: updateVisibleMonth
+                    )
+                    .frame(minHeight: 340)
+                }
+                Section {
+                    Picker("Mahlzeit", selection: $slot) {
+                        ForEach(MealSlot.allCases, id: \.self) {
+                            Text($0.localizedDisplayName).tag($0)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("mealPlanQuickAdd.slot")
+                }
+            }
+            .saffronScrollableBackground()
+            .navigationTitle("Mahlzeit hinzufügen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: {
+                        Label("Abbrechen", systemImage: "xmark").labelStyle(.iconOnly)
+                    }
+                        .disabled(isSaving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        save()
+                    } label: {
+                        if isSaving { ProgressView().controlSize(.small) }
+                        else { Label("Hinzufügen", systemImage: "checkmark").labelStyle(.iconOnly) }
+                    }
+                    .disabled(isSaving)
+                    .accessibilityLabel("Hinzufügen")
+                    .accessibilityIdentifier("mealPlanQuickAdd.save")
+                }
+            }
+            .interactiveDismissDisabled(isSaving)
+            .task(id: visibleMonth) { await loadVisibleMonth() }
+        }
+    }
+
+    private func updateVisibleMonth(_ components: DateComponents) {
+        guard let year = components.year, let month = components.month,
+              let start = Calendar.current.date(from: DateComponents(year: year, month: month, day: 1)) else { return }
+        visibleMonth = start
+    }
+
+    private func loadVisibleMonth() async {
+        let calendar = Calendar.current
+        let components = calendar.dateComponents([.year, .month], from: visibleMonth)
+        guard let year = components.year, let month = components.month,
+              let start = calendar.date(from: DateComponents(year: year, month: month, day: 1)),
+              let nextMonth = calendar.date(byAdding: .month, value: 1, to: start),
+              let end = calendar.date(byAdding: .day, value: -1, to: nextMonth) else { return }
+        let monthKey = LocalDate(start)
+        guard let dates = await model.plannedMealDates(
+            from: monthKey,
+            through: LocalDate(end)
+        ) else { return }
+        let currentMonth = Calendar.current.dateComponents([.year, .month], from: visibleMonth)
+        guard currentMonth.year == year, currentMonth.month == month else { return }
+        plannedDates = dates
+    }
+
+    private func save() {
+        guard !isSaving else { return }
+        isSaving = true
+        Task {
+            let saved = await model.addToMealPlan(
+                recipe: recipe,
+                on: LocalDate(date),
+                slot: slot,
+                multiplier: multiplier
+            )
+            if saved { dismiss() }
+            else { isSaving = false }
+        }
+    }
+}
+
+private struct MealPlanCalendarView: View {
+    @Environment(\.locale) private var locale
+    @Binding var selection: Date
+    let plannedDates: Set<LocalDate>
+    let visibleMonthChanged: (DateComponents) -> Void
+    @State private var visibleMonth: Date
+    @ScaledMetric(relativeTo: .body) private var markerDiameter = 34
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
+
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        calendar.timeZone = .autoupdatingCurrent
+        return calendar
+    }
+
+    init(
+        selection: Binding<Date>,
+        plannedDates: Set<LocalDate>,
+        visibleMonthChanged: @escaping (DateComponents) -> Void
+    ) {
+        _selection = selection
+        self.plannedDates = plannedDates
+        self.visibleMonthChanged = visibleMonthChanged
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = .autoupdatingCurrent
+        calendar.timeZone = .autoupdatingCurrent
+        let month = calendar.date(
+            from: calendar.dateComponents([.year, .month], from: selection.wrappedValue)
+        ) ?? selection.wrappedValue
+        _visibleMonth = State(initialValue: month)
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 4) {
+                Text(visibleMonth, format: .dateTime.month(.wide).year())
+                    .font(.title3.bold())
+                    .accessibilityIdentifier("mealPlanQuickAdd.monthTitle")
+                Spacer()
+                monthButton(systemImage: "chevron.left", label: "Vorheriger Monat", offset: -1)
+                monthButton(systemImage: "chevron.right", label: "Nächster Monat", offset: 1)
+            }
+
+            LazyVGrid(columns: columns, spacing: 4) {
+                ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
+                    Text(symbol.uppercased())
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(SaffronTheme.secondaryInk)
+                        .frame(maxWidth: .infinity, minHeight: 28)
+                        .accessibilityHidden(true)
+                }
+
+                ForEach(Array(monthCells.enumerated()), id: \.offset) { _, day in
+                    if let day {
+                        dayButton(day)
+                    } else {
+                        Color.clear.frame(minHeight: 44).accessibilityHidden(true)
+                    }
+                }
+            }
+        }
+        .onChange(of: visibleMonth, initial: false) { _, month in
+            visibleMonthChanged(calendar.dateComponents([.year, .month], from: month))
+        }
+    }
+
+    private var weekdaySymbols: [String] {
+        let symbols = calendar.shortStandaloneWeekdaySymbols
+        let start = max(0, calendar.firstWeekday - 1)
+        return Array(symbols[start...]) + Array(symbols[..<start])
+    }
+
+    private var monthCells: [Date?] {
+        guard let interval = calendar.dateInterval(of: .month, for: visibleMonth),
+              let dayRange = calendar.range(of: .day, in: .month, for: visibleMonth) else { return [] }
+        let firstWeekday = calendar.component(.weekday, from: interval.start)
+        let leading = (firstWeekday - calendar.firstWeekday + 7) % 7
+        var cells = Array<Date?>(repeating: nil, count: leading)
+        cells.append(contentsOf: dayRange.compactMap { day in
+            calendar.date(byAdding: .day, value: day - 1, to: interval.start)
+        })
+        while cells.count < 42 { cells.append(nil) }
+        return cells
+    }
+
+    private func monthButton(systemImage: String, label: LocalizedStringKey, offset: Int) -> some View {
+        Button {
+            guard let month = calendar.date(byAdding: .month, value: offset, to: visibleMonth),
+                  let start = calendar.date(from: calendar.dateComponents([.year, .month], from: month)) else { return }
+            withAnimation(.snappy) { visibleMonth = start }
+        } label: {
+            Image(systemName: systemImage)
+                .font(.headline)
+                .frame(width: 44, height: 44)
+        }
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(offset < 0 ? "mealPlanQuickAdd.previousMonth" : "mealPlanQuickAdd.nextMonth")
+    }
+
+    private func dayButton(_ day: Date) -> some View {
+        let localDate = LocalDate(day, calendar: calendar)
+        let selected = localDate == LocalDate(selection, calendar: calendar)
+        let planned = plannedDates.contains(localDate)
+        let today = calendar.isDateInToday(day)
+        let diameter = min(markerDiameter, 38)
+
+        return Button {
+            selection = day
+        } label: {
+            ZStack {
+                if selected {
+                    Circle()
+                        .fill(SaffronTheme.accent)
+                        .frame(width: diameter, height: diameter)
+                }
+                if planned {
+                    Circle()
+                        .stroke(SaffronTheme.information, lineWidth: 2)
+                        .frame(
+                            width: selected ? diameter + 7 : diameter,
+                            height: selected ? diameter + 7 : diameter
+                        )
+                }
+                Text(day, format: .dateTime.day())
+                    .font(.body.weight(today ? .semibold : .regular))
+                    .foregroundStyle(
+                        selected ? SaffronTheme.canvas : (today ? SaffronTheme.accent : SaffronTheme.primaryInk)
+                    )
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(day.formatted(date: .complete, time: .omitted))
+        .accessibilityValue(planned ? String(localized: "Mahlzeit geplant") : "")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("mealPlanQuickAdd.date.\(localDate.description)")
+        .frame(minWidth: 44, minHeight: 44)
+        .contentShape(Rectangle())
+    }
+}
+
 private struct MealEditorView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -219,6 +462,7 @@ private struct MealEditorView: View {
                         LabeledContent("Faktor", value: multiplier.formatted(.number.precision(.fractionLength(0...2))))
                     }
                     .accessibilityValue(multiplier.formatted())
+                    .accessibilityIdentifier("mealEditor.multiplier")
                 }
                 Section("Notizen") { TextField("Optional", text: $notes, axis: .vertical).lineLimit(2...6) }
                 if let recipe = selectedRecipe {
@@ -242,13 +486,13 @@ private struct MealEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Sichern") { save() }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).accessibilityIdentifier("mealEditor.save") }
+                ToolbarItem(placement: .confirmationAction) { Button("Sichern") { Task { await save() } }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).accessibilityIdentifier("mealEditor.save") }
             }
             .sheet(item: $shoppingRecipe) { recipe in
                 IngredientSelectionView(
                     recipe: recipe,
-                    multiplier: $multiplier,
-                    convertToDefault: $convertShoppingMeasurements
+                    multiplier: multiplier,
+                    convertToDefault: convertShoppingMeasurements
                 )
             }
         }
@@ -258,29 +502,21 @@ private struct MealEditorView: View {
         recipeID.flatMap { id in model.recipes.first { $0.id == id } }
     }
 
-    private func save() {
+    private func save() async {
         guard let household = model.household else { return }
         let linkedRecipe = selectedRecipe
         var value = original ?? MealEntry(householdID: household.id, date: LocalDate(date), recipeTitleSnapshot: title)
         value.date = LocalDate(date)
         value.slot = slot
         if original == nil || original?.date != value.date || original?.slot != value.slot {
-            value.position = nextPosition(on: value.date, in: value.slot, excluding: value.id)
+            guard let position = await model.nextMealPosition(on: value.date, in: value.slot, excluding: value.id) else { return }
+            value.position = position
         }
         value.recipeID = linkedRecipe?.id
         value.recipeTitleSnapshot = title
         value.multiplier = Decimal(multiplier)
         value.notes = notes
-        Task { if await model.save(value, expectedRevision: original?.revisionID) { dismiss() } }
-    }
-
-    private func nextPosition(on date: LocalDate, in slot: MealSlot, excluding id: UUID) -> Int64 {
-        let maximum = model.meals
-            .filter { $0.id != id && $0.date == date && $0.slot == slot }
-            .map(\.position)
-            .max()
-        guard let maximum else { return 0 }
-        return maximum <= Int64.max - 1_024 ? maximum + 1_024 : maximum
+        if await model.save(value, expectedRevision: original?.revisionID) { dismiss() }
     }
 }
 

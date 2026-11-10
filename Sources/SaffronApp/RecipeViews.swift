@@ -122,7 +122,6 @@ struct RecipeDetailView: View {
     @EnvironmentObject private var model: AppModel
     let recipeID: UUID
     @State private var presentedSheet: RecipeDetailSheet?
-    @State private var showCooking = false
     @State private var showPhotoViewer = false
     @State private var categorySelection: [EntityID] = []
     @State private var categorySelectionBaseline: [EntityID]?
@@ -137,9 +136,18 @@ struct RecipeDetailView: View {
         }
         .toolbar {
             if recipe != nil { ToolbarItemGroup(placement: .topBarTrailing) {
-                Button { showCooking = true } label: { Label("Kochen", systemImage: "flame") }
-                    .accessibilityIdentifier("recipe.cook")
-                Button("Bearbeiten") { presentedSheet = .editor }.accessibilityIdentifier("recipe.edit")
+                Button { presentedSheet = .editor } label: {
+                    Label("Bearbeiten", systemImage: "pencil").labelStyle(.iconOnly)
+                }
+                .accessibilityIdentifier("recipe.edit")
+                Button { presentedSheet = .mealPlan } label: {
+                    Label("Zum Wochenplan hinzufügen", systemImage: "calendar.badge.plus").labelStyle(.iconOnly)
+                }
+                .accessibilityIdentifier("recipe.addToMealPlan")
+                Button { presentedSheet = .ingredients } label: {
+                    Label("Zur Einkaufsliste hinzufügen", systemImage: "cart.badge.plus").labelStyle(.iconOnly)
+                }
+                .accessibilityIdentifier("recipe.addToShopping")
             } }
         }
         .sheet(item: $presentedSheet, onDismiss: saveCategorySelection) { sheet in
@@ -148,14 +156,14 @@ struct RecipeDetailView: View {
                 case .editor:
                     RecipeEditorView(recipe: recipe, isNew: false)
                 case .ingredients:
-                    IngredientSelectionView(recipe: recipe, multiplier: $multiplier, convertToDefault: $convertToDefault)
+                    IngredientSelectionView(recipe: recipe, multiplier: multiplier, convertToDefault: convertToDefault)
                 case .categories:
                     RecipeCategoryPicker(selection: $categorySelection)
+                case .mealPlan:
+                    RecipeMealPlanQuickAddView(recipe: recipe, multiplier: Decimal(multiplier))
+                        .presentationDetents([.large])
                 }
             }
-        }
-        .fullScreenCover(isPresented: $showCooking) {
-            if let recipe { CookingModeView(recipe: recipe, multiplier: $multiplier, convertToDefault: $convertToDefault) }
         }
         .fullScreenCover(isPresented: $showPhotoViewer) {
             if let recipe, !recipe.photos.isEmpty { RecipePhotoViewer(photos: recipe.photos) }
@@ -193,12 +201,7 @@ struct RecipeDetailView: View {
                     RecipeSection(title: "Nährwerte", text: recipe.nutritionText)
                     if let url = recipe.sourceURL { Link(destination: url) { Label(recipe.sourceName.isEmpty ? String(localized: "Quelle öffnen") : recipe.sourceName, systemImage: "safari") } }
                 }.padding(.horizontal)
-            }.padding(.bottom, 100)
-        }
-        .safeAreaInset(edge: .bottom) {
-            Button { presentedSheet = .ingredients } label: { Label("Zur Einkaufsliste", systemImage: "cart.badge.plus").frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent).tint(SaffronTheme.accent).padding().background(.ultraThinMaterial)
-                .accessibilityIdentifier("recipe.addToShopping")
+            }.padding(.bottom, 24)
         }
     }
     @ViewBuilder private func categorySummary(_ recipe: Recipe) -> some View {
@@ -241,6 +244,7 @@ private enum RecipeDetailSheet: String, Identifiable {
     case editor
     case ingredients
     case categories
+    case mealPlan
 
     var id: String { rawValue }
 }

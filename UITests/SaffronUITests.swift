@@ -7,11 +7,13 @@ final class SaffronUITests: XCTestCase {
     // for UI-querying test methods. Each XCTestCase instance owns this value.
     private nonisolated(unsafe) var storeID: String!
     private nonisolated(unsafe) var language: String!
+    private nonisolated(unsafe) var appearance: String?
 
     override func setUpWithError() throws {
         continueAfterFailure = false
         storeID = "ui-\(UUID().uuidString.lowercased())"
         language = "de"
+        appearance = "light"
     }
 
     func testGermanImportedServingLabelCapitalizesPortionen() throws {
@@ -216,6 +218,15 @@ final class SaffronUITests: XCTestCase {
         app.buttons["recipeEditor.save"].tap()
         XCTAssertTrue(app.staticTexts["UI Testsuppe bearbeitet"].waitForExistence(timeout: 5), "Detail must update after editing")
         app.buttons["recipe.addToShopping"].tap()
+        XCTAssertTrue(app.navigationBars["Zur Einkaufsliste hinzufügen"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Alle"].exists)
+        XCTAssertFalse(app.buttons["Keine"].exists)
+        let ingredientSelection = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Öl")).firstMatch
+        XCTAssertTrue(ingredientSelection.waitForExistence(timeout: 3))
+        XCTAssertEqual(ingredientSelection.value as? String, "Ausgewählt", "Ingredients should be selected by default")
+        ingredientSelection.tap()
+        XCTAssertEqual(ingredientSelection.value as? String, "Nicht ausgewählt", "Each default selection should remain removable")
+        ingredientSelection.tap()
         let addIngredients = app.buttons["ingredients.addSelected"]
         XCTAssertTrue(addIngredients.waitForExistence(timeout: 3))
         addIngredients.tap()
@@ -329,6 +340,107 @@ final class SaffronUITests: XCTestCase {
         tab("Wochenplan", id: "tab.planning").tap()
         XCTAssertTrue(app.buttons["planning.today"].waitForExistence(timeout: 3))
         attachScreenshot(named: "light-mode-planning")
+    }
+
+    func testRecipeDetailAddsLinkedMealToPlan() throws {
+        if #available(iOS 15.0, *) { XCUIDevice.shared.appearance = .light }
+        launch(reset: true, seed: "demo")
+
+        tab("Rezepte", id: "tab.recipes").tap()
+        let recipe = app.buttons["recipes.row.20000000-0000-0000-0000-000000000001"]
+        XCTAssertTrue(recipe.waitForExistence(timeout: 3))
+        recipe.tap()
+
+        let addToMealPlan = app.buttons["recipe.addToMealPlan"]
+        XCTAssertTrue(addToMealPlan.waitForExistence(timeout: 3))
+        let addToShopping = app.buttons["recipe.addToShopping"]
+        XCTAssertTrue(addToShopping.isHittable)
+        XCTAssertTrue(app.buttons["recipe.edit"].isHittable)
+        XCTAssertFalse(app.buttons["recipe.cook"].exists)
+        attachScreenshot(named: "recipe-add-to-meal-plan")
+        addToMealPlan.tap()
+
+        XCTAssertTrue(app.navigationBars["Mahlzeit hinzufügen"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["mealPlanQuickAdd.monthTitle"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.descendants(matching: .any)["mealPlanQuickAdd.mealLegend"].exists)
+        let plannedDay = app.buttons["mealPlanQuickAdd.date.2026-11-10"]
+        XCTAssertTrue(plannedDay.waitForExistence(timeout: 3))
+        XCTAssertEqual(plannedDay.value as? String, "Mahlzeit geplant")
+        let slot = app.descendants(matching: .any)["mealPlanQuickAdd.slot"]
+        XCTAssertTrue(slot.exists)
+        XCTAssertTrue(
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Abendessen")).firstMatch.exists,
+            "Dinner should be preselected for the frequent quick-add path"
+        )
+        XCTAssertFalse(app.textFields["mealEditor.title"].exists)
+        XCTAssertFalse(app.steppers["mealEditor.multiplier"].exists)
+        attachScreenshot(named: "meal-plan-quick-add")
+        app.buttons["mealPlanQuickAdd.save"].tap()
+
+        tab("Wochenplan", id: "tab.planning").tap()
+        XCTAssertTrue(app.buttons["planning.today"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.staticTexts.matching(identifier: "Test-Pasta").count, 2,
+                       "Adding from recipe detail must append a second linked meal for today")
+
+        relaunch()
+        tab("Wochenplan", id: "tab.planning").tap()
+        XCTAssertTrue(app.buttons["planning.today"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.staticTexts.matching(identifier: "Test-Pasta").count, 2,
+                       "The recipe-detail meal must persist across restart")
+    }
+
+    func testMealPlanCalendarDarkAppearance() throws {
+        launch(reset: true, seed: "demo", appearance: "dark")
+        defer { app.terminate() }
+
+        tab("Rezepte", id: "tab.recipes").tap()
+        let recipe = app.buttons["recipes.row.20000000-0000-0000-0000-000000000001"]
+        XCTAssertTrue(recipe.waitForExistence(timeout: 3))
+        recipe.tap()
+        app.buttons["recipe.addToMealPlan"].tap()
+        let plannedDay = app.buttons["mealPlanQuickAdd.date.2026-11-10"]
+        XCTAssertTrue(plannedDay.waitForExistence(timeout: 3))
+        XCTAssertEqual(plannedDay.value as? String, "Mahlzeit geplant")
+        XCTAssertFalse(app.descendants(matching: .any)["mealPlanQuickAdd.mealLegend"].exists)
+        attachScreenshot(named: "meal-plan-quick-add-dark")
+    }
+
+    func testRecipeDetailShoppingSheetPreservesScaleAndMetricSelection() throws {
+        if #available(iOS 15.0, *) { XCUIDevice.shared.appearance = .light }
+        launch(reset: true, seed: "demo")
+
+        tab("Rezepte", id: "tab.recipes").tap()
+        let recipe = app.buttons["recipes.row.20000000-0000-0000-0000-000000000001"]
+        XCTAssertTrue(recipe.waitForExistence(timeout: 3))
+        recipe.tap()
+
+        let scale = app.steppers["recipe.scale"]
+        XCTAssertTrue(scale.waitForExistence(timeout: 3))
+        scale.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(((scale.value as? String) ?? "").contains("1,25"))
+
+        app.buttons["recipe.addToShopping"].tap()
+        XCTAssertTrue(app.navigationBars["Zur Einkaufsliste hinzufügen"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Alle"].exists)
+        XCTAssertFalse(app.buttons["Keine"].exists)
+
+        XCTAssertFalse(app.steppers["ingredients.multiplier"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["ingredients.convertMeasurements"].exists)
+        XCTAssertTrue(app.staticTexts["150 g Mehl"].waitForExistence(timeout: 3))
+
+        let pastaSelection = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Pasta")).firstMatch
+        let oilSelection = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Olivenöl")).firstMatch
+        let flourSelection = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Mehl")).firstMatch
+        for selection in [pastaSelection, oilSelection, flourSelection] {
+            XCTAssertTrue(selection.exists)
+            XCTAssertEqual(selection.value as? String, "Ausgewählt")
+        }
+        pastaSelection.tap()
+        let addSelected = app.buttons["ingredients.addSelected"]
+        XCTAssertTrue(addSelected.waitForExistence(timeout: 3))
+        XCTAssertEqual(pastaSelection.value as? String, "Nicht ausgewählt")
+        XCTAssertTrue(addSelected.isEnabled)
+        attachScreenshot(named: "add-to-shopping-list")
     }
 
     func testMeasurementConversionAndAisleOrderingControls() throws {
@@ -508,11 +620,19 @@ final class SaffronUITests: XCTestCase {
                       "Category assignment and rename must survive relaunch")
     }
 
-    private func launch(reset: Bool, seed: String, language: String = "de", locale: String? = nil) {
+    private func launch(
+        reset: Bool,
+        seed: String,
+        language: String = "de",
+        locale: String? = nil,
+        appearance: String? = "light"
+    ) {
         self.language = language
+        self.appearance = appearance
         app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(\(language))"]
         app.launchArguments += ["-AppleLocale", locale ?? (language == "de" ? "de_DE" : "en_US")]
+        if let appearance { app.launchArguments += ["-appearance", appearance] }
         app.launchEnvironment["SAFFRON_UI_TEST_STORE_ID"] = storeID
         app.launchEnvironment["SAFFRON_UI_TEST_RESET"] = reset ? "1" : "0"
         app.launchEnvironment["SAFFRON_UI_TEST_SEED"] = seed
@@ -526,7 +646,7 @@ final class SaffronUITests: XCTestCase {
 
     private func relaunch() {
         app.terminate()
-        launch(reset: false, seed: "empty", language: language)
+        launch(reset: false, seed: "empty", language: language, appearance: appearance)
         let label = language == "de" ? "Rezepte" : "Recipes"
         XCTAssertTrue(tab(label, id: "tab.recipes").waitForExistence(timeout: 10))
     }

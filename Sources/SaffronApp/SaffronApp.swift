@@ -384,6 +384,42 @@ final class AppModel: ObservableObject {
             show(error)
         }
     }
+    func plannedMealDates(from: LocalDate, through: LocalDate) async -> Set<LocalDate>? {
+        do {
+            return Set(try await repository.fetchMeals(from: from, through: through).map(\.date))
+        } catch {
+            show(error)
+            return nil
+        }
+    }
+    func nextMealPosition(on date: LocalDate, in slot: MealSlot, excluding id: UUID) async -> Int64? {
+        do {
+            let meals = try await repository.fetchMeals(from: date, through: date)
+            let maximum = meals
+                .filter { $0.id != id && $0.slot == slot }
+                .map(\.position)
+                .max()
+            guard let maximum else { return 0 }
+            return maximum <= Int64.max - 1_024 ? maximum + 1_024 : maximum
+        } catch {
+            show(error)
+            return nil
+        }
+    }
+    func addToMealPlan(recipe: Recipe, on date: LocalDate, slot: MealSlot, multiplier: Decimal) async -> Bool {
+        guard let household else { return false }
+        var meal = MealEntry(
+            householdID: household.id,
+            date: date,
+            slot: slot,
+            recipeID: recipe.id,
+            recipeTitleSnapshot: recipe.name,
+            multiplier: multiplier
+        )
+        guard let position = await nextMealPosition(on: date, in: slot, excluding: meal.id) else { return false }
+        meal.position = position
+        return await save(meal, expectedRevision: nil)
+    }
     func save(_ meal: MealEntry, expectedRevision: UUID?) async -> Bool {
         do {
             let saved = try await repository.saveMeal(meal, expectedRevision: expectedRevision)

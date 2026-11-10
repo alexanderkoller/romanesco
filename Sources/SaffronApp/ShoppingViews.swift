@@ -457,62 +457,88 @@ struct IngredientSelectionView: View {
     @Environment(\.dismiss) private var dismiss
     let recipe: Recipe
     @State private var selections: [IngredientSelection]
-    @Binding var multiplier: Double
-    @Binding var convertToDefault: Bool
+    let multiplier: Double
+    let convertToDefault: Bool
     @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
     @AppStorage(MeasurementPreferenceDefaults.cupDisplayKey) private var cupDisplay = CupDisplayConvention.convertToMetric
     @State private var batchID = UUID()
     @State private var submitting = false
-    init(recipe: Recipe, multiplier: Binding<Double>, convertToDefault: Binding<Bool>) {
+    init(recipe: Recipe, multiplier: Double, convertToDefault: Bool) {
         self.recipe = recipe
-        _multiplier = multiplier
-        _convertToDefault = convertToDefault
+        self.multiplier = multiplier
+        self.convertToDefault = convertToDefault
         _selections = State(initialValue: recipe.ingredientLines.map { IngredientSelection(line: $0, selected: !$0.isHeading) })
     }
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    Stepper(value: $multiplier, in: 0.25...20, step: 0.25) {
-                        Text(SaffronLocalization.format(
-                            "shopping.quantity",
-                            table: "Generated",
-                            ScaledRecipeText.multiplier(multiplier)
-                        ))
-                    }
-                    HStack { Button("Alle") { setAll(true) }; Spacer(); Button("Keine") { setAll(false) } }
-                } header: {
-                    HStack {
-                        Text("Zutaten")
-                        Spacer()
-                        MeasurementSystemToggleButton(isConverted: $convertToDefault, system: measurementSystem)
-                            .accessibilityIdentifier("ingredients.convertMeasurements")
-                    }
-                    .textCase(nil)
-                }
-                ForEach($selections, id: \.line.id) { $selection in
-                    if selection.line.isHeading { Text(selection.line.rawText).font(.headline) }
-                    else {
-                        let displayed = displayed(selection.line)
-                        HStack(spacing: 8) {
-                            Toggle(displayed.text, isOn: $selection.selected)
-                            if let review = displayed.review {
-                                MeasurementReviewButton(review: review)
+                Section("Zutaten") {
+                    ForEach($selections, id: \.line.id) { $selection in
+                        if selection.line.isHeading {
+                            Text(selection.line.rawText)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(SaffronTheme.secondaryInk)
+                                .listRowBackground(SaffronTheme.canvas)
+                                .listRowSeparator(.hidden)
+                                .accessibilityAddTraits(.isHeader)
+                        } else {
+                            let displayed = displayed(selection.line)
+                            HStack(spacing: 8) {
+                                Button { selection.selected.toggle() } label: {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: selection.selected ? "checkmark.circle.fill" : "circle")
+                                            .foregroundStyle(selection.selected ? SaffronTheme.accent : SaffronTheme.secondaryInk)
+                                        Text(displayed.text)
+                                            .foregroundStyle(SaffronTheme.primaryInk)
+                                        Spacer(minLength: 0)
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(displayed.text)
+                                .accessibilityValue(selection.selected ? String(localized: "Ausgewählt") : String(localized: "Nicht ausgewählt"))
+                                if let review = displayed.review {
+                                    MeasurementReviewButton(review: review)
+                                }
                             }
                         }
                     }
                 }
             }
             .saffronScrollableBackground()
-            .navigationTitle("Zutaten auswählen")
-            .safeAreaInset(edge: .bottom) { Button { submit() } label: { Text("\(selections.filter { $0.selected && !$0.line.isHeading }.count) Zutaten hinzufügen").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).tint(SaffronTheme.accent).disabled(submitting || !selections.contains { $0.selected && !$0.line.isHeading }).padding().background(.ultraThinMaterial).accessibilityIdentifier("ingredients.addSelected") }
-            .toolbar { Button("Abbrechen") { dismiss() } }
+            .navigationTitle("Zur Einkaufsliste hinzufügen")
+            .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom) {
+                Button { submit() } label: {
+                    Group {
+                        if submitting {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text("\(selections.filter { $0.selected && !$0.line.isHeading }.count) Zutaten hinzufügen")
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(SaffronTheme.accent)
+                .disabled(submitting || !selections.contains { $0.selected && !$0.line.isHeading })
+                .padding()
+                .background(.ultraThinMaterial)
+                .accessibilityIdentifier("ingredients.addSelected")
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: {
+                        Label("Abbrechen", systemImage: "xmark").labelStyle(.iconOnly)
+                    }
+                }
+            }
             .task(id: recipe.rawIngredients) {
                 await model.inferCupWeights(inIngredientLines: recipe.ingredientLines)
             }
         }
     }
-    private func setAll(_ value: Bool) { for index in selections.indices where !selections[index].line.isHeading { selections[index].selected = value } }
     private func displayed(_ line: IngredientLine) -> IngredientMeasurementDisplay {
         IngredientMeasurementFormatter.display(
             line.rawText,

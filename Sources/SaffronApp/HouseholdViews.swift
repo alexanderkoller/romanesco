@@ -256,6 +256,7 @@ private struct HouseholdPreferencesView: View {
                 Picker("Darstellung", selection: $appearance) {
                     Text("Hell (Standard)").tag("light"); Text("System").tag("system"); Text("Dunkel").tag("dark")
                 }
+                .accessibilityIdentifier("settings.appearance")
                 Toggle("Bildschirm beim Kochen eingeschaltet lassen", isOn: $keepAwake)
             }
             Section("Über") {
