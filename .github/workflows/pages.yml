@@ -1,0 +1,63 @@
+name: Deploy site
+
+# Builds the one-page website in site/ with Tola and publishes it to GitHub Pages.
+# One-time setup: Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  TOLA_VERSION: v0.7.1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Tola
+        run: |
+          curl -fsSL "https://github.com/tola-rs/tola-ssg/releases/download/${TOLA_VERSION}/tola-x86_64-linux-static.tar.gz" -o tola.tar.gz
+          tar -xzf tola.tar.gz
+          sudo install -m 0755 "$(find . -maxdepth 2 -type f -name tola | head -n 1)" /usr/local/bin/tola
+          tola --version
+
+      - name: Build
+        working-directory: site
+        run: |
+          # Project pages live at https://<owner>.github.io/<repo>/. Tola takes the
+          # path component of the site URL as its path prefix and nests the output under it.
+          REPO="${GITHUB_REPOSITORY#*/}"
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          tola build --clean --site-url "https://${OWNER}.github.io/${REPO}"
+          echo "PAGES_DIR=site/public/${REPO}" >> "$GITHUB_ENV"
+          test -f "public/${REPO}/index.html"
+          test -f "public/${REPO}/de/index.html"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ env.PAGES_DIR }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -358,7 +358,7 @@ enum ScaledRecipeText {
         in text: String,
         multiplier: Double
     ) -> (quantity: String, isSingular: Bool)? {
-        let pattern = #"^\s*(?:(?:servings?|serves|portions?|portionen)\s*:?[ ]*)?([0-9]+(?:[.,][0-9]+)?)(?:\s*[-–—]\s*([0-9]+(?:[.,][0-9]+)?))?\s*,?\s*(?:servings?|portions?|portionen)?\s*$"#
+        let pattern = #"^\s*(?:(?:servings?|serves|portions?|portionen|portion\(en\))\s*:?[ ]*)?([0-9]+(?:[.,][0-9]+)?)(?:\s*[-–—]\s*([0-9]+(?:[.,][0-9]+)?))?\s*,?\s*(?:servings?|portions?|portionen|portion\(en\))?\s*$"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let lowerRange = Range(match.range(at: 1), in: text),

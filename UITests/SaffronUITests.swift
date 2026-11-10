@@ -14,6 +14,39 @@ final class SaffronUITests: XCTestCase {
         language = "de"
     }
 
+    func testGermanImportedServingLabelCapitalizesPortionen() throws {
+        launch(reset: true, seed: "empty", language: "de")
+        createHouseholdIfNeeded()
+
+        tab("Rezepte", id: "tab.recipes").tap()
+        app.buttons["recipes.addMenu"].tap()
+        app.buttons["Neues Rezept"].tap()
+        let title = "Portionstest"
+        let name = app.textFields["recipeEditor.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        name.tap()
+        name.typeText(title)
+        let ingredients = app.textViews["recipeEditor.ingredients"]
+        ingredients.tap()
+        ingredients.typeText("1 Prise Salz")
+        if app.keyboards.firstMatch.exists && app.keyboards.firstMatch.isHittable {
+            app.keyboards.firstMatch.swipeDown()
+        }
+        app.swipeUp()
+        let servings = app.textFields["recipeEditor.servings"]
+        XCTAssertTrue(servings.waitForExistence(timeout: 3))
+        servings.tap()
+        servings.typeText("4 portion(en)")
+        app.buttons["recipeEditor.save"].tap()
+
+        let recipe = app.staticTexts[title]
+        XCTAssertTrue(recipe.waitForExistence(timeout: 5))
+        recipe.tap()
+        let scale = app.steppers["recipe.scale"]
+        XCTAssertTrue(scale.waitForExistence(timeout: 3))
+        XCTAssertTrue(scale.label.contains("4 Portionen"))
+    }
+
     func testEnglishChromePreservesGermanRecipeContent() throws {
         launch(reset: true, seed: "demo", language: "en")
 
