@@ -183,6 +183,101 @@ final class IntegrityRegressionTests: XCTestCase {
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
     }
 
+    func testPortablePreflightValidatesOwnershipReferencesDecisionsAndPhotos() throws {
+        let household = Household(name: "Backup")
+        let category = RecipeCategory(householdID: household.id, name: "Dinner")
+        let jpeg = try validJPEG()
+        let hash = sha256(jpeg)
+        let recipe = Recipe(
+            householdID: household.id,
+            name: "Soup",
+            categoryIDs: [category.id],
+            photos: [PhotoReference(assetHash: hash, role: .primary)]
+        )
+        let item = ShoppingItem(
+            householdID: household.id,
+            listID: household.defaultListID,
+            recipeID: recipe.id,
+            rawText: "Salt"
+        )
+        let decision = CupWeightDecision(
+            ingredientIdentity: "flour",
+            kind: .confirmed,
+            gramsPerCup: 120
+        )
+        let baseline = PortableHousehold(
+            household: household,
+            recipes: [recipe],
+            categories: [category],
+            shoppingItems: [item],
+            meals: [],
+            measurementDecisions: ["flour": decision],
+            assets: [hash: jpeg]
+        )
+        XCTAssertNoThrow(try PortableHouseholdCodec.encode(baseline))
+
+        var duplicate = baseline
+        duplicate.recipes.append(recipe)
+        XCTAssertThrowsError(try PortableHouseholdCodec.encode(duplicate))
+
+        var foreignOwned = baseline
+        foreignOwned.recipes[0].householdID = UUID()
+        XCTAssertThrowsError(try PortableHouseholdCodec.encode(foreignOwned))
+
+        var wrongList = baseline
+        wrongList.shoppingItems[0].listID = UUID()
+        XCTAssertThrowsError(try PortableHouseholdCodec.encode(wrongList))
+
+        var missingCategory = baseline
+        missingCategory.recipes[0].categoryIDs = [UUID()]
+        XCTAssertThrowsError(try PortableHouseholdCodec.encode(missingCategory))
+
+        var inconsistentDecision = baseline
+        inconsistentDecision.measurementDecisions = ["different-key": decision]
+        XCTAssertThrowsError(try PortableHouseholdCodec.encode(inconsistentDecision))
+
+        var missingPhoto = baseline
+        missingPhoto.assets = [:]
+        XCTAssertThrowsError(try PortableHouseholdCodec.encode(missingPhoto))
+
+        var invalidHash = baseline
+        invalidHash.assets = [String(repeating: "A", count: 64): jpeg]
+        XCTAssertThrowsError(try PortableHouseholdCodec.encode(invalidHash))
+
+        let invalidJPEG = Data([0xff, 0xd8, 0xff])
+        var invalidPhoto = baseline
+        invalidPhoto.recipes[0].photos[0].assetHash = sha256(invalidJPEG)
+        invalidPhoto.assets = [sha256(invalidJPEG): invalidJPEG]
+        XCTAssertThrowsError(try PortableHouseholdCodec.encode(invalidPhoto))
+    }
+
+    func testInMemoryPortableRestoreFailureLeavesExistingStateUnchanged() async throws {
+        let repository = InMemoryRepository()
+        let currentHousehold = try await repository.createHousehold(name: "Current")
+        _ = try await repository.saveRecipe(
+            Recipe(householdID: currentHousehold.id, name: "Keep me"),
+            expectedRevision: nil
+        )
+
+        let sourceHousehold = Household(name: "Source")
+        let invalid = PortableHousehold(
+            household: sourceHousehold,
+            recipes: [Recipe(householdID: sourceHousehold.id, name: "Invalid", categoryIDs: [UUID()])],
+            categories: [],
+            shoppingItems: [],
+            meals: []
+        )
+        do {
+            try await repository.restoreHousehold(invalid)
+            XCTFail("Expected portable preflight to reject the restore")
+        } catch { }
+
+        let restoredHouseholdID = try await repository.currentHousehold()?.id
+        let restoredNames = try await repository.fetchRecipes(query: RecipeQuery()).map(\.name)
+        XCTAssertEqual(restoredHouseholdID, currentHousehold.id)
+        XCTAssertEqual(restoredNames, ["Keep me"])
+    }
+
     func testCorruptStoreRecoveryPreservesOriginalAndCreatesFreshDurableStore() async throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

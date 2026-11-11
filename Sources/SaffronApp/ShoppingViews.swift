@@ -3,6 +3,7 @@ import SaffronKit
 
 struct ShoppingView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var newItem = ""
     @State private var editing: ShoppingItem?
     @State private var inspecting: ShoppingAggregateSelection?
@@ -25,6 +26,8 @@ struct ShoppingView: View {
             symbols: SaffronLocalization.measurementUnitSymbols
         )
     }
+    private var itemLineLimit: Int? { dynamicTypeSize.isAccessibilitySize ? nil : 2 }
+    private var sourceLineLimit: Int? { dynamicTypeSize.isAccessibilitySize ? 2 : 1 }
     var body: some View {
         List {
             Section {
@@ -142,8 +145,8 @@ struct ShoppingView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "square").font(.body).foregroundStyle(SaffronTheme.secondaryInk)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(aggregate.displayText).font(.body).lineLimit(1)
-                        Text(sourceSummary(items)).font(.caption2).foregroundStyle(SaffronTheme.secondaryInk).lineLimit(1)
+                        Text(aggregate.displayText).font(.body).lineLimit(itemLineLimit)
+                        Text(sourceSummary(items)).font(.caption2).foregroundStyle(SaffronTheme.secondaryInk).lineLimit(sourceLineLimit)
                     }
                     Spacer(minLength: 2)
                 }.contentShape(Rectangle())
@@ -211,7 +214,7 @@ struct ShoppingView: View {
                         .font(.body).foregroundStyle(item.purchased ? SaffronTheme.success : SaffronTheme.secondaryInk)
                     Text(item.displayText)
                         .font(.body)
-                        .lineLimit(1)
+                        .lineLimit(itemLineLimit)
                         .strikethrough(item.purchased)
                         .foregroundStyle(item.purchased ? .secondary : .primary)
                     Spacer(minLength: 2)

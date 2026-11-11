@@ -9,10 +9,11 @@ final class RecoveryExportTests: XCTestCase {
         let item = ShoppingItem(householdID: household.id, listID: household.defaultListID, rawText: "Salz")
         let meal = MealEntry(householdID: household.id, date: LocalDate(Date()), recipeID: recipe.id,
                              recipeTitleSnapshot: recipe.name)
-        let asset = Data([0xff, 0xd8, 0xff, 0xd9])
+        let asset = try makeTestJPEG()
+        let assetHash = sha256(asset)
         let value = PortableHousehold(exportedAt: Date(timeIntervalSince1970: 1_700_000_000), household: household,
                                       recipes: [recipe], categories: [category], shoppingItems: [item], meals: [meal],
-                                      assets: ["photo-hash": asset])
+                                      assets: [assetHash: asset])
 
         let decoded = try PortableHouseholdCodec.decode(PortableHouseholdCodec.encode(value))
 
@@ -22,7 +23,7 @@ final class RecoveryExportTests: XCTestCase {
         XCTAssertEqual(decoded.categories, [category])
         XCTAssertEqual(decoded.shoppingItems, [item])
         XCTAssertEqual(decoded.meals, [meal])
-        XCTAssertEqual(decoded.assets, ["photo-hash": asset])
+        XCTAssertEqual(decoded.assets, [assetHash: asset])
     }
 
     func testPortableCodecReadsLegacyExportWithoutEnvelopeMetadataOrMeals() throws {

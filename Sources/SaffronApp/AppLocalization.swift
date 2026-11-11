@@ -27,6 +27,9 @@ enum SaffronLocalization {
 
     static func errorMessage(_ error: Error) -> String {
         guard let domainError = error as? DomainError else { return error.localizedDescription }
+        if case .privateNetworkURL(let host) = domainError {
+            return format("error.privateNetworkURL", table: "Generated", host)
+        }
         let key = switch domainError {
         case .validation: "error.validation"
         case .notFound: "error.notFound"
@@ -34,6 +37,7 @@ enum SaffronLocalization {
         case .accessDenied: "error.accessDenied"
         case .unsupported: "error.unsupported"
         case .storage: "error.storage"
+        case .privateNetworkURL: "error.privateNetworkURL"
         }
         return text(key, table: "Generated")
     }

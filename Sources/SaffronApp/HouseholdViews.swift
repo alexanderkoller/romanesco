@@ -146,31 +146,33 @@ struct HouseholdSettingsView: View {
     }
 
     private func prepareImport(from url: URL) async {
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let data = try Data(contentsOf: url)
-            _ = try PortableHouseholdCodec.decode(data)
+        if let data = await model.preparePortableImport(from: url) {
             pendingImport = data
             confirmImport = true
-        } catch { model.report(error) }
+        }
     }
 
     private func importPaprika(from url: URL) async {
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let data = try await Task.detached { try Data(contentsOf: url) }.value
-            if let result = await model.importFile(data) {
-                statusMessage = SaffronLocalization.format(
-                    "household.import.summary",
+        if let report = await model.importFile(from: url) {
+            let result = report.result
+            var message = SaffronLocalization.format(
+                "household.import.summary",
+                table: "Generated",
+                result.created,
+                result.updated,
+                result.skipped
+            )
+            if report.warningCount == 1 {
+                message += " " + SaffronLocalization.text("household.import.warning.one", table: "Generated")
+            } else if report.warningCount > 1 {
+                message += " " + SaffronLocalization.format(
+                    "household.import.warning.many",
                     table: "Generated",
-                    result.created,
-                    result.updated,
-                    result.skipped
+                    report.warningCount
                 )
             }
-        } catch { model.report(error) }
+            statusMessage = message
+        }
     }
 }
 

@@ -99,7 +99,11 @@ public actor InMemoryRepository: RecipeRepository {
     public func saveMeal(_ meal: MealEntry, expectedRevision: EntityID?) async throws -> MealEntry { try store.saveMeal(meal, expectedRevision: expectedRevision) }
     public func deleteMeal(id: EntityID) async throws { try store.deleteMeal(id: id) }
     public func exportHousehold() async throws -> PortableHousehold { try store.portableExport() }
-    public func restoreHousehold(_ portable: PortableHousehold) async throws { try store.restorePortable(portable) }
+    public func restoreHousehold(_ portable: PortableHousehold) async throws {
+        var candidate = store
+        try candidate.restorePortable(portable)
+        store = candidate
+    }
     public func importRecipes(_ recipes: [Recipe], runID: EntityID) async throws -> ImportCommitResult {
         try await importLibrary(recipes: recipes, categories: [], runID: runID)
     }
@@ -132,10 +136,12 @@ public actor LocalRepository: RecipeRepository {
             if containedInlineOriginals {
                 try JSONEncoder.storage.encode(Self.persistenceProjection(decoded)).write(to: fileURL, options: .atomic)
             }
+            Self.applyFileProtection(to: fileURL)
         } else {
             self.store = .empty()
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder.storage.encode(self.store).write(to: fileURL, options: .atomic)
+            Self.applyFileProtection(to: fileURL)
         }
     }
 
@@ -205,10 +211,20 @@ public actor LocalRepository: RecipeRepository {
         }
         let data = try JSONEncoder.storage.encode(Self.persistenceProjection(candidate))
         try data.write(to: fileURL, options: .atomic)
-#if os(iOS)
-        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: fileURL.path)
-#endif
         store = candidate
+        // The durable write is the commit point. File-protection metadata is a
+        // best-effort hardening step and must never make memory lag behind a
+        // snapshot that was already atomically replaced on disk.
+        Self.applyFileProtection(to: fileURL)
+    }
+
+    private static func applyFileProtection(to fileURL: URL) {
+#if os(iOS)
+        try? FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            ofItemAtPath: fileURL.path
+        )
+#endif
     }
 
     private static func persistenceProjection(_ source: StoreState) -> StoreState {
@@ -606,7 +622,7 @@ public struct StoreState: Codable, Sendable {
     }
 
     mutating func restorePortable(_ portable: PortableHousehold) throws {
-        guard portable.formatVersion == 1 else { throw DomainError.unsupported("Unsupported household export version.") }
+        try PortableHouseholdCodec.validate(portable)
         if household == nil {
             try validateUniqueIDs(portable)
             household = portable.household
@@ -662,6 +678,8 @@ public struct StoreState: Codable, Sendable {
         for category in importedCategories { _ = try saveCategory(category) }
         var result = ImportCommitResult()
         for var recipe in values {
+            let normalizedExternalID = recipe.externalID?.trimmingCharacters(in: .whitespacesAndNewlines)
+            recipe.externalID = normalizedExternalID?.isEmpty == false ? normalizedExternalID : nil
             if let externalID = recipe.externalID,
                let current = recipes.values.first(where: { $0.externalID == externalID && !$0.isDeleted }) {
                 if current.originalJSON == recipe.originalJSON { result.skipped += 1; continue }

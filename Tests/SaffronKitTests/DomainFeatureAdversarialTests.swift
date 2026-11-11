@@ -296,15 +296,16 @@ final class DomainFeatureAdversarialTests: XCTestCase {
 
     func testPortableCodecPreservesUnicodeAssetsAndExcludesRepositoryInternals() throws {
         let household = Household(name: "Küche 👩🏽‍🍳")
-        let asset = Data([0xff, 0xd8, 0xff, 0x99])
+        let asset = try makeTestJPEG()
+        let assetHash = sha256(asset)
         let value = PortableHousehold(household: household,
                                       recipes: [Recipe(householdID: household.id, name: "Crème brûlée 🍮")],
-                                      categories: [], shoppingItems: [], meals: [], assets: ["hash": asset])
+                                      categories: [], shoppingItems: [], meals: [], assets: [assetHash: asset])
         let data = try PortableHouseholdCodec.encode(value)
         let decoded = try PortableHouseholdCodec.decode(data)
         XCTAssertEqual(decoded.household.name, household.name)
         XCTAssertEqual(decoded.recipes.map(\.name), ["Crème brûlée 🍮"])
-        XCTAssertEqual(decoded.assets["hash"], asset)
+        XCTAssertEqual(decoded.assets[assetHash], asset)
         let text = try XCTUnwrap(String(data: data, encoding: .utf8))
         for forbidden in ["outbox", "winningVersions", "appliedMutationIDs", "deviceID", "CloudKit", "token"] {
             XCTAssertFalse(text.contains(forbidden), "Portable backup leaked \(forbidden)")

@@ -7,6 +7,10 @@ struct RecipeLibraryView: View {
     @State private var showPaste = false
     @State private var showCategories = false
 
+    private var hasActiveFilters: Bool {
+        !model.query.text.isEmpty || !model.query.categoryIDs.isEmpty
+    }
+
     var body: some View {
         List(model.recipes) { recipe in
             NavigationLink(value: recipe.id) { RecipeRow(recipe: recipe) }
@@ -18,13 +22,13 @@ struct RecipeLibraryView: View {
         .overlay {
             if model.recipes.isEmpty {
                 SaffronEmptyState(
-                    title: model.query.text.isEmpty ? String(localized: "Noch keine Rezepte") : String(localized: "Keine Treffer"),
+                    title: hasActiveFilters ? String(localized: "Keine Treffer") : String(localized: "Noch keine Rezepte"),
                     systemImage: "book.closed",
-                    message: model.query.text.isEmpty
-                        ? String(localized: "Importiere dein erstes Rezept oder lege es selbst an.")
-                        : String(localized: "Ändere die Suche oder setze die Filter zurück.")
+                    message: hasActiveFilters
+                        ? String(localized: "Ändere die Suche oder setze die Filter zurück.")
+                        : String(localized: "Importiere dein erstes Rezept oder lege es selbst an.")
                 ) {
-                    if model.query.text.isEmpty {
+                    if !hasActiveFilters {
                         Button("Aus Zwischenablage importieren") { showPaste = true }.buttonStyle(.borderedProminent)
                             .accessibilityIdentifier("recipes.empty.importClipboard")
                         Button("Rezept anlegen") { showNew = true }.buttonStyle(.bordered)
@@ -35,7 +39,13 @@ struct RecipeLibraryView: View {
         }
         .navigationTitle("Rezepte")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: Binding(get: { model.query.text }, set: { model.query.text = $0; Task { await model.refreshRecipes() } }), prompt: "Name oder Zutaten")
+        .searchable(text: Binding(get: { model.query.text }, set: { model.query.text = $0 }), prompt: "Name oder Zutaten")
+        .task(id: model.query.text) {
+            do { try await Task.sleep(for: .milliseconds(200)) }
+            catch { return }
+            guard !Task.isCancelled else { return }
+            await model.refreshRecipes()
+        }
         .navigationDestination(for: UUID.self) { id in RecipeDetailView(recipeID: id) }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -47,7 +57,7 @@ struct RecipeLibraryView: View {
                     ForEach(model.categories) { category in
                         Button { toggle(category.id) } label: { Label(category.name, systemImage: model.query.categoryIDs.contains(category.id) ? "checkmark" : "tag") }
                     }
-                    if !model.query.categoryIDs.isEmpty { Button("Filter zurücksetzen", role: .destructive) { model.query.categoryIDs = []; Task { await model.refreshRecipes() } } }
+                    if !model.query.categoryIDs.isEmpty { Button("Filter zurücksetzen") { model.query.categoryIDs = []; Task { await model.refreshRecipes() } } }
                     Divider()
                     Button("Kategorien verwalten", systemImage: "pencil") { showCategories = true }
                 } label: { Image(systemName: model.query.categoryIDs.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
@@ -77,17 +87,41 @@ struct RecipeRow: View {
     private var categoryNames: String {
         model.categories.filter { recipe.categoryIDs.contains($0.id) }.map(\.name).joined(separator: ", ")
     }
+    private var displayedCategories: String {
+        categoryNames.isEmpty ? String(localized: "Unkategorisiert") : categoryNames
+    }
+    private var accessibilitySummary: String {
+        if recipe.rating > 0 {
+            return SaffronLocalization.format(
+                "recipe.row.accessibility.rating",
+                table: "Generated",
+                recipe.name,
+                recipe.rating,
+                displayedCategories
+            )
+        }
+        return SaffronLocalization.format(
+            "recipe.row.accessibility.unrated",
+            table: "Generated",
+            recipe.name,
+            displayedCategories
+        )
+    }
     var body: some View {
         HStack(spacing: 12) {
             RecipeImage(recipe: recipe, photoLoadingMode: .thumbnail(maxPixelSize: 256))
                 .frame(width: 72, height: 72)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 Text(recipe.name).font(.headline).lineLimit(2)
-                if recipe.rating > 0 { HStack(spacing: 1) { ForEach(0..<recipe.rating, id: \.self) { _ in Image(systemName: "star.fill") } }.font(.caption).foregroundStyle(SaffronTheme.highlight) }
-                Text(categoryNames.isEmpty ? String(localized: "Unkategorisiert") : categoryNames).font(.subheadline).foregroundStyle(SaffronTheme.secondaryInk).lineLimit(1)
+                if recipe.rating > 0 { HStack(spacing: 1) { ForEach(0..<recipe.rating, id: \.self) { _ in Image(systemName: "star.fill") } }.font(.caption).foregroundStyle(SaffronTheme.highlight).accessibilityHidden(true) }
+                Text(displayedCategories).font(.subheadline).foregroundStyle(SaffronTheme.secondaryInk).lineLimit(1)
             }
-        }.padding(.vertical, 1)
+        }
+        .padding(.vertical, 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilitySummary)
     }
 }
 
@@ -105,7 +139,7 @@ struct RecipeImage: View {
                     loadingMode: photoLoadingMode
                 )
             }
-            else { ZStack { Color(.secondarySystemFill); Image(systemName: "photo").foregroundStyle(.secondary) } }
+            else { ZStack { SaffronTheme.wash; Image(systemName: "photo").foregroundStyle(SaffronTheme.secondaryInk) } }
         }
     }
 }
@@ -173,7 +207,10 @@ struct RecipeDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Button { if !recipe.photos.isEmpty { showPhotoViewer = true } } label: {
-                    RecipeImage(recipe: recipe).frame(maxWidth: .infinity).frame(height: 220).clipped()
+                    RecipeImage(recipe: recipe, photoLoadingMode: .thumbnail(maxPixelSize: 1_536))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 220)
+                        .clipped()
                 }
                 .buttonStyle(.plain)
                 .disabled(recipe.photos.isEmpty)

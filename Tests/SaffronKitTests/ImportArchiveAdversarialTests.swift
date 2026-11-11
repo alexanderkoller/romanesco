@@ -98,6 +98,31 @@ final class ImportArchiveAdversarialTests: XCTestCase {
         XCTAssertEqual(result.recipes.map(\.externalID), ["duplicate", "duplicate"])
     }
 
+    func testMissingPaprikaUIDsUseDistinctDeterministicFallbacksAndDoNotCollapse() async throws {
+        let data = try jsonData([
+            ["name": "First", "ingredients": "1 egg"],
+            ["uid": "  ", "name": "Second", "ingredients": "2 eggs"]
+        ])
+        let firstDecode = try PaprikaImporter.decodeJSON(data, household: household)
+        let secondDecode = try PaprikaImporter.decodeJSON(data, household: household)
+
+        XCTAssertEqual(firstDecode.recipes.map(\.externalID), [nil, nil])
+        XCTAssertEqual(Set(firstDecode.recipes.map(\.id)).count, 2)
+        XCTAssertEqual(firstDecode.recipes.map(\.id), secondDecode.recipes.map(\.id))
+
+        let repository = InMemoryRepository()
+        let targetHousehold = try await repository.createHousehold(name: "Import")
+        let retargeted = firstDecode.recipes.map { input in
+            var recipe = input
+            recipe.householdID = targetHousehold.id
+            return recipe
+        }
+        let result = try await repository.importRecipes(retargeted, runID: UUID())
+        let savedNames = Set(try await repository.fetchRecipes(query: RecipeQuery()).map(\.name))
+        XCTAssertEqual(result, ImportCommitResult(created: 2))
+        XCTAssertEqual(savedNames, ["First", "Second"])
+    }
+
     func testJSONLDFindsObjectArrayGraphAndMultipleScripts() throws {
         let html = """
         <script type="application/ld+json">{"@type":"Recipe","name":"Object"}</script>
@@ -147,7 +172,7 @@ final class ImportArchiveAdversarialTests: XCTestCase {
 
     func testClipboardRejectsEmptyOversizedAndPrivateNetworkInputsWithoutNetwork() async throws {
         let service = ClipboardImportService()
-        for input in ["", "   \n", "http://localhost/recipe", "http://127.0.0.1/x", "http://10.0.0.1/x", "http://172.16.0.1/x", "http://192.168.1.2/x", "http://printer.local/x"] {
+        for input in ["", "   \n", "http://localhost/recipe", "http://127.0.0.1/x", "http://10.0.0.1/x", "http://172.16.0.1/x", "http://192.168.1.2/x", "http://printer.local/x", "http://[::1]/x", "http://[fc00::1]/x", "http://[fe80::1]/x", "http://[::ffff:127.0.0.1]/x"] {
             do {
                 _ = try await service.prepare(input, householdID: household.id)
                 XCTFail("Expected rejection for \(input)")
@@ -156,6 +181,40 @@ final class ImportArchiveAdversarialTests: XCTestCase {
             }
         }
         await XCTAssertThrowsErrorAsync(try await service.prepare(String(repeating: "x", count: 100_001), householdID: household.id))
+    }
+
+    func testPrivateNetworkBlocksAreTypedAndExplainTheHost() async {
+        let service = ClipboardImportService()
+        do {
+            _ = try await service.prepare("http://192.168.4.2/recipe", householdID: household.id)
+            XCTFail("Expected a private-network rejection")
+        } catch let error as DomainError {
+            XCTAssertEqual(error, .privateNetworkURL("192.168.4.2"))
+            XCTAssertTrue(error.localizedDescription.contains("publicly reachable"))
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        do {
+            _ = try await service.previewImageData(from: URL(string: "http://[::1]/image.jpg")!)
+            XCTFail("Expected preview fetching to use the same private-network policy")
+        } catch let error as DomainError {
+            XCTAssertEqual(error, .privateNetworkURL("::1"))
+        } catch {
+            XCTFail("Unexpected preview error: \(error)")
+        }
+    }
+
+    func testPublicAddressPolicyRejectsNonPublicIPv4AndIPv6Ranges() {
+        for host in ["0.0.0.0", "100.64.0.1", "169.254.1.1", "198.18.0.1", "203.0.113.1",
+                     "::", "::1", "fc00::1", "fe80::1", "ff02::1", "2001:db8::1", "::ffff:10.0.0.1",
+                     "2002:0a00:0001::", "2001:0000:4136:e378:8000:63bf:f5ff:fffe",
+                     "64:ff9b::10.0.0.1"] {
+            XCTAssertEqual(PublicNetworkPolicy.isPublicLiteral(host), false, host)
+        }
+        XCTAssertEqual(PublicNetworkPolicy.isPublicLiteral("8.8.8.8"), true)
+        XCTAssertEqual(PublicNetworkPolicy.isPublicLiteral("2606:4700:4700::1111"), true)
+        XCTAssertEqual(PublicNetworkPolicy.isPublicLiteral("64:ff9b::8.8.8.8"), true)
     }
 
     func testArchiveRejectsShortMissingEndAndEmptyArchives() throws {

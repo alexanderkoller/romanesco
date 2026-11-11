@@ -290,9 +290,12 @@ public struct Mutation: Codable, Hashable, Sendable, Identifiable {
 
 public enum DomainError: Error, LocalizedError, Equatable, Sendable {
     case validation(String), notFound, conflict, accessDenied, unsupported(String), storage(String)
+    case privateNetworkURL(String)
     public var errorDescription: String? {
         switch self {
         case .validation(let value), .unsupported(let value), .storage(let value): value
+        case .privateNetworkURL(let host):
+            "Blocked private or non-public network host: \(host). Use a publicly reachable HTTP or HTTPS URL."
         case .notFound: "The requested item no longer exists."
         case .conflict: "This item changed on another device."
         case .accessDenied: "This household is no longer available."

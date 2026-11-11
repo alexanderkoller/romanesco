@@ -142,8 +142,12 @@ public enum PaprikaImporter {
                 photos.append(PhotoReference(assetHash: hash, caption: photo["name"] as? String ?? "", originalFilename: photo["filename"] as? String, role: .additional))
             }
             let sourceURL = URL(string: string(json, "source_url"))
+            let rawExternalID = string(json, "uid").trimmingCharacters(in: .whitespacesAndNewlines)
+            let externalID = rawExternalID.isEmpty ? nil : rawExternalID
+            let recipeID = externalID.map { stableUUID("paprika:\($0)") }
+                ?? stableUUID("paprika-fallback:\(sha256(raw))")
             let recipe = Recipe(
-                id: stableUUID("paprika:\(string(json, "uid"))"), householdID: household.id, name: name,
+                id: recipeID, householdID: household.id, name: name,
                 descriptionText: string(json, "description"), rawIngredients: string(json, "ingredients"),
                 directions: RecipeDirectionFormatting.withBlankLines(string(json, "directions")), notes: string(json, "notes"),
                 nutritionText: string(json, "nutritional_info"), servingsText: string(json, "servings"),
@@ -151,7 +155,7 @@ public enum PaprikaImporter {
                 totalTimeText: string(json, "total_time"), difficultyText: string(json, "difficulty"),
                 rating: json["rating"] as? Int ?? 0, sourceName: string(json, "source"), sourceURL: sourceURL,
                 categoryIDs: (json["categories"] as? [String] ?? []).compactMap { categoryMap[$0] }, photos: photos,
-                createdAt: parseDate(json["created"]) ?? .now, externalID: string(json, "uid"), originalJSON: raw
+                createdAt: parseDate(json["created"]) ?? .now, externalID: externalID, originalJSON: raw
             )
             recipes.append(recipe)
         }
@@ -250,16 +254,21 @@ public enum JSONLDRecipeParser {
 }
 
 public actor ClipboardImportService {
+    private let httpClient = PublicHTTPClient()
+
     public init() {}
+
     public func prepare(_ input: String, householdID: EntityID) async throws -> [Recipe] {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw DomainError.validation("Paste a URL or recipe text.") }
         if let url = URL(string: trimmed), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.absoluteString == trimmed {
-            guard isPublicHost(url.host) else { throw DomainError.validation("Private-network URLs cannot be imported.") }
-            var request = URLRequest(url: url); request.timeoutInterval = 30
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard data.count <= 5_000_000 else { throw DomainError.validation("Recipe page exceeds 5 MB.") }
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), let html = String(data: data, encoding: .utf8) else {
+            let data = try await httpClient.fetch(
+                url,
+                maximumBytes: 5_000_000,
+                tooLargeMessage: "Recipe page exceeds 5 MB.",
+                unreadableMessage: "The recipe page could not be read."
+            )
+            guard let html = String(data: data, encoding: .utf8) else {
                 throw DomainError.validation("The recipe page could not be read.")
             }
             let values = try JSONLDRecipeParser.recipes(in: html, householdID: householdID, sourceURL: url)
@@ -277,17 +286,10 @@ public actor ClipboardImportService {
         var assets: [String: Data] = [:]
         for index in recipe.photos.indices where recipe.photos[index].assetHash.hasPrefix("remote:") {
             let raw = String(recipe.photos[index].assetHash.dropFirst("remote:".count))
-            guard let url = URL(string: raw), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-                  isPublicHost(url.host) else {
+            guard let url = URL(string: raw) else {
                 throw DomainError.validation("A recipe image uses an unsafe URL.")
             }
-            var request = URLRequest(url: url); request.timeoutInterval = 30
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard data.count <= 20_000_000 else { throw DomainError.validation("Recipe image exceeds 20 MB.") }
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                throw DomainError.validation("A recipe image could not be downloaded.")
-            }
-            try validateJPEGData(data)
+            let data = try await previewImageData(from: url)
             let hash = sha256(data)
             assets[hash] = data
             recipe.photos[index].assetHash = hash
@@ -295,13 +297,15 @@ public actor ClipboardImportService {
         return (recipe, assets)
     }
 
-    private func isPublicHost(_ host: String?) -> Bool {
-        guard let host = host?.lowercased(), !host.isEmpty else { return false }
-        if host == "localhost" || host.hasSuffix(".local") { return false }
-        let blocked = ["10.", "127.", "169.254.", "192.168."]
-        if blocked.contains(where: host.hasPrefix) { return false }
-        if host.hasPrefix("172."), let second = Int(host.split(separator: ".").dropFirst().first ?? ""), (16...31).contains(second) { return false }
-        return true
+    public func previewImageData(from url: URL) async throws -> Data {
+        let data = try await httpClient.fetch(
+            url,
+            maximumBytes: 20_000_000,
+            tooLargeMessage: "Recipe image exceeds 20 MB.",
+            unreadableMessage: "A recipe image could not be downloaded."
+        )
+        try validateJPEGData(data)
+        return data
     }
 }
 

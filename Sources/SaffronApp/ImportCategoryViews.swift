@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import SaffronKit
 
 struct ClipboardImportView: View {
@@ -8,9 +9,26 @@ struct ClipboardImportView: View {
     @State private var candidates: [Recipe] = []
     @State private var reviewing: Recipe?
     @State private var loading = false
+    @State private var importErrorMessage: String?
     var body: some View {
         NavigationStack {
             Form {
+                if let errorMessage = importErrorMessage {
+                    Section {
+                        Label {
+                            Text(errorMessage).fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(SaffronTheme.destructive)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel(SaffronLocalization.format(
+                            "import.error.accessibility",
+                            table: "Generated",
+                            errorMessage
+                        ))
+                    }
+                }
                 Section {
                     Text("Kopiere die Adresse eines Rezepts im Browser. Saffron liest die Zwischenablage erst, wenn du auf Einfügen tippst.")
                         .font(.subheadline)
@@ -47,21 +65,37 @@ struct ClipboardImportView: View {
                     if candidates.isEmpty { dismiss() }
                 }
             }
+            .onChange(of: importErrorMessage) { _, errorMessage in
+                guard let errorMessage else { return }
+                UIAccessibility.post(notification: .announcement, argument: errorMessage)
+            }
+            .task {
+                if let message = model.uiTestPrivateNetworkErrorMessage {
+                    importErrorMessage = message
+                }
+            }
         }
     }
 
     private func analyze(_ input: String, openSingleResultDirectly: Bool = false) {
         guard !loading else { return }
+        importErrorMessage = nil
         loading = true
         Task {
-            let results = await model.importClipboard(input)
-            loading = false
-            if openSingleResultDirectly, results.count == 1 {
+            do {
+                let results = try await model.importClipboard(input)
+                loading = false
+                if openSingleResultDirectly, results.count == 1 {
+                    candidates = []
+                    reviewing = results[0]
+                } else {
+                    candidates = results
+                    if results.count == 1 { reviewing = results[0] }
+                }
+            } catch {
+                loading = false
                 candidates = []
-                reviewing = results[0]
-            } else {
-                candidates = results
-                if results.count == 1 { reviewing = results[0] }
+                importErrorMessage = SaffronLocalization.errorMessage(error)
             }
         }
     }
@@ -101,7 +135,10 @@ struct ImportReviewView: View {
 }
 
 private struct ImportPhotoPreview: View {
+    @EnvironmentObject private var model: AppModel
     let recipe: Recipe
+    @State private var remoteImage: UIImage?
+    @State private var finishedRemoteLoad = false
 
     private var remoteURL: URL? {
         guard let value = recipe.photos.first(where: { $0.role == .primary }) ?? recipe.photos.first,
@@ -111,13 +148,13 @@ private struct ImportPhotoPreview: View {
 
     var body: some View {
         Group {
-            if let remoteURL {
-                AsyncImage(url: remoteURL) { phase in
-                    switch phase {
-                    case .success(let image): image.resizable().scaledToFill()
-                    case .failure: ContentUnavailableView("Bild nicht verfügbar", systemImage: "photo.badge.exclamationmark")
-                    default: ProgressView("Bild wird geladen …")
-                    }
+            if remoteURL != nil {
+                if let remoteImage {
+                    Image(uiImage: remoteImage).resizable().scaledToFill()
+                } else if finishedRemoteLoad {
+                    ContentUnavailableView("Bild nicht verfügbar", systemImage: "photo.badge.exclamationmark")
+                } else {
+                    ProgressView("Bild wird geladen …")
                 }
             } else {
                 RecipeImage(recipe: recipe)
@@ -127,6 +164,16 @@ private struct ImportPhotoPreview: View {
         .frame(height: 220)
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .accessibilityIdentifier("importReview.photo")
+        .task(id: remoteURL) {
+            guard let remoteURL else { return }
+            remoteImage = nil
+            finishedRemoteLoad = false
+            if let data = await model.importPreviewPhotoData(from: remoteURL),
+               !Task.isCancelled {
+                remoteImage = UIImage(data: data)
+            }
+            if !Task.isCancelled { finishedRemoteLoad = true }
+        }
     }
 }
 

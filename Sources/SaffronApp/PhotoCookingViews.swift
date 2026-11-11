@@ -17,6 +17,42 @@ private final class CachedPhotoImage: NSObject, @unchecked Sendable {
     }
 }
 
+private enum RecipePhotoIngestion {
+    /// Retains enough detail for the 4x photo viewer without allowing modern
+    /// camera originals to create an unbounded decoded working set.
+    static let maximumPixelDimension = 4_096
+    static let jpegCompressionQuality: CGFloat = 0.88
+
+    static func jpegData(from item: PhotosPickerItem) async throws -> Data {
+        try await Task.detached(priority: .userInitiated) {
+            guard let source = try await item.loadTransferable(type: Data.self) else {
+                throw DomainError.validation("The selected photo could not be read.")
+            }
+            return try autoreleasepool {
+                guard let imageSource = CGImageSourceCreateWithData(source as CFData, [
+                    kCGImageSourceShouldCache: false
+                ] as CFDictionary) else {
+                    throw DomainError.validation("The selected photo could not be decoded.")
+                }
+                let options: CFDictionary = [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: maximumPixelDimension,
+                    kCGImageSourceShouldCacheImmediately: true
+                ] as CFDictionary
+                guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options) else {
+                    throw DomainError.validation("The selected photo could not be decoded.")
+                }
+                let orientedImage = UIImage(cgImage: thumbnail)
+                guard let jpeg = orientedImage.jpegData(compressionQuality: jpegCompressionQuality) else {
+                    throw DomainError.storage("The selected photo could not be converted to JPEG.")
+                }
+                return jpeg
+            }
+        }.value
+    }
+}
+
 /// Keeps the row-sized working set bounded while ensuring JPEG decoding never
 /// happens on SwiftUI's main actor. Full-resolution viewer images deliberately
 /// bypass this cache so thumbnails cannot retain large source images.
@@ -135,12 +171,12 @@ struct LegacyRecipePhotoView: View {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
             } else if !finishedLoading {
                 ZStack {
-                    Color(.secondarySystemFill)
+                    SaffronTheme.wash
                     ProgressView().accessibilityLabel("Foto wird geladen")
                 }
             } else {
                 ZStack {
-                    Color(.secondarySystemFill)
+                    SaffronTheme.wash
                     Image(systemName: "photo").foregroundStyle(.secondary)
                 }
             }
@@ -179,12 +215,12 @@ struct LocalPhotoView: View {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
             } else if !finishedLoading {
                 ZStack {
-                    Color(.secondarySystemFill)
+                    SaffronTheme.wash
                     ProgressView().accessibilityLabel("Foto wird geladen")
                 }
             } else {
                 ZStack {
-                    Color(.secondarySystemFill)
+                    SaffronTheme.wash
                     Image(systemName: "photo.badge.exclamationmark").foregroundStyle(.secondary)
                 }
             }
@@ -402,10 +438,8 @@ struct RecipePhotoEditor: View {
         isImporting = true
         defer { isImporting = false; selection = nil }
         do {
-            guard let source = try await item.loadTransferable(type: Data.self),
-                  let image = UIImage(data: source),
-                  let jpeg = image.jpegData(compressionQuality: 0.88),
-                  let hash = await model.savePhotoJPEG(jpeg) else { return }
+            let jpeg = try await RecipePhotoIngestion.jpegData(from: item)
+            guard let hash = await model.savePhotoJPEG(jpeg) else { return }
             let role: PhotoReference.Role = recipe.photos.isEmpty ? .primary : .additional
             if !recipe.photos.contains(where: { $0.assetHash == hash }) {
                 recipe.photos.append(PhotoReference(assetHash: hash, role: role))

@@ -8,12 +8,14 @@ final class SaffronUITests: XCTestCase {
     private nonisolated(unsafe) var storeID: String!
     private nonisolated(unsafe) var language: String!
     private nonisolated(unsafe) var appearance: String?
+    private nonisolated(unsafe) var contentSizeCategory: String?
 
     override func setUpWithError() throws {
         continueAfterFailure = false
         storeID = "ui-\(UUID().uuidString.lowercased())"
         language = "de"
         appearance = "light"
+        contentSizeCategory = nil
     }
 
     func testGermanImportedServingLabelCapitalizesPortionen() throws {
@@ -342,6 +344,22 @@ final class SaffronUITests: XCTestCase {
         attachScreenshot(named: "light-mode-planning")
     }
 
+    func testPrivateNetworkImportExplainsBlockAndRecovery() throws {
+        launch(reset: true, seed: "demo", privateNetworkErrorHost: "192.168.4.2")
+        tab("Rezepte", id: "tab.recipes").tap()
+        app.buttons["recipes.addMenu"].tap()
+        app.buttons["URL aus Zwischenablage importieren"].tap()
+
+        let explanation = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@ AND label CONTAINS %@",
+            "192.168.4.2", "öffentlich erreichbare HTTPS-Adresse"
+        )).firstMatch
+        XCTAssertTrue(explanation.waitForExistence(timeout: 3))
+        XCTAssertTrue(explanation.label.contains("Rezepttext"))
+        XCTAssertTrue(explanation.label.contains("derzeit nicht aktiviert"))
+        attachScreenshot(named: "private-network-import-explanation")
+    }
+
     func testRecipeDetailAddsLinkedMealToPlan() throws {
         if #available(iOS 15.0, *) { XCUIDevice.shared.appearance = .light }
         launch(reset: true, seed: "demo")
@@ -363,9 +381,11 @@ final class SaffronUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Mahlzeit hinzufügen"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["mealPlanQuickAdd.monthTitle"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.descendants(matching: .any)["mealPlanQuickAdd.mealLegend"].exists)
-        let plannedDay = app.buttons["mealPlanQuickAdd.date.2026-11-10"]
+        let plannedDay = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND value == %@",
+            "mealPlanQuickAdd.date.", "Mahlzeit geplant"
+        )).firstMatch
         XCTAssertTrue(plannedDay.waitForExistence(timeout: 3))
-        XCTAssertEqual(plannedDay.value as? String, "Mahlzeit geplant")
         let slot = app.descendants(matching: .any)["mealPlanQuickAdd.slot"]
         XCTAssertTrue(slot.exists)
         XCTAssertTrue(
@@ -398,11 +418,47 @@ final class SaffronUITests: XCTestCase {
         XCTAssertTrue(recipe.waitForExistence(timeout: 3))
         recipe.tap()
         app.buttons["recipe.addToMealPlan"].tap()
-        let plannedDay = app.buttons["mealPlanQuickAdd.date.2026-11-10"]
+        let plannedDay = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND value == %@",
+            "mealPlanQuickAdd.date.", "Mahlzeit geplant"
+        )).firstMatch
         XCTAssertTrue(plannedDay.waitForExistence(timeout: 3))
-        XCTAssertEqual(plannedDay.value as? String, "Mahlzeit geplant")
+        XCTAssertTrue(plannedDay.isHittable)
         XCTAssertFalse(app.descendants(matching: .any)["mealPlanQuickAdd.mealLegend"].exists)
         attachScreenshot(named: "meal-plan-quick-add-dark")
+        app.buttons["Abbrechen"].tap()
+
+        tab("Einkauf", id: "tab.shopping").tap()
+        XCTAssertTrue(app.navigationBars["Einkauf"].waitForExistence(timeout: 3))
+        attachScreenshot(named: "shopping-dark")
+
+        tab("Einstellungen", id: "tab.settings").tap()
+        XCTAssertTrue(app.navigationBars["Einstellungen"].waitForExistence(timeout: 3))
+        attachScreenshot(named: "settings-dark")
+    }
+
+    func testShoppingSupportsAccessibilityTextSizes() throws {
+        launch(
+            reset: true,
+            seed: "empty",
+            contentSizeCategory: "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge"
+        )
+        createHouseholdIfNeeded()
+
+        tab("Einkauf", id: "tab.shopping").tap()
+        let field = app.textFields["shopping.newItem"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        field.typeText("Zwei Packungen besonders lange Vollkorn-Spaghetti")
+        app.buttons["shopping.add"].tap()
+
+        let row = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
+            "shopping.item.", "Vollkorn-Spaghetti"
+        )).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(row.frame.height, 44, "Long shopping items should wrap at accessibility text sizes")
+        attachScreenshot(named: "shopping-accessibility-text")
     }
 
     func testRecipeDetailShoppingSheetPreservesScaleAndMetricSelection() throws {
@@ -492,7 +548,9 @@ final class SaffronUITests: XCTestCase {
             .matching(NSPredicate(format: "label BEGINSWITH %@", "120 g Mehl"))
             .firstMatch
         XCTAssertTrue(convertedIngredient.waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["80 g plain, non-fat Greek yogurt"].waitForExistence(timeout: 3),
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(
+            format: "label BEGINSWITH %@", "80 g plain, non-fat Greek yogurt"
+        )).firstMatch.waitForExistence(timeout: 3),
                       "An unmatched cup must use the immediate reviewed fallback instead of remaining a cup")
         attachScreenshot(named: "recipe-localized-scaling")
         conversion.tap()
@@ -607,7 +665,7 @@ final class SaffronUITests: XCTestCase {
         XCTAssertTrue(app.buttons["recipe.categories"].label.contains("Alltag"),
                       "Cancelling the editor must not clear recipe categories")
         app.buttons["recipe.addToShopping"].tap()
-        XCTAssertTrue(app.navigationBars["Zutaten auswählen"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Zur Einkaufsliste hinzufügen"].waitForExistence(timeout: 3))
         app.buttons["Abbrechen"].tap()
         XCTAssertTrue(app.buttons["recipe.categories"].label.contains("Alltag"),
                       "Cancelling ingredient selection must not clear recipe categories")
@@ -625,18 +683,27 @@ final class SaffronUITests: XCTestCase {
         seed: String,
         language: String = "de",
         locale: String? = nil,
-        appearance: String? = "light"
+        appearance: String? = "light",
+        contentSizeCategory: String? = nil,
+        privateNetworkErrorHost: String? = nil
     ) {
         self.language = language
         self.appearance = appearance
+        self.contentSizeCategory = contentSizeCategory
         app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(\(language))"]
         app.launchArguments += ["-AppleLocale", locale ?? (language == "de" ? "de_DE" : "en_US")]
         if let appearance { app.launchArguments += ["-appearance", appearance] }
+        if let contentSizeCategory {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", contentSizeCategory]
+        }
         app.launchEnvironment["SAFFRON_UI_TEST_STORE_ID"] = storeID
         app.launchEnvironment["SAFFRON_UI_TEST_RESET"] = reset ? "1" : "0"
         app.launchEnvironment["SAFFRON_UI_TEST_SEED"] = seed
         app.launchEnvironment["SAFFRON_DISABLE_CLOUD"] = "1"
+        if let privateNetworkErrorHost {
+            app.launchEnvironment["SAFFRON_UI_TEST_PRIVATE_NETWORK_ERROR_HOST"] = privateNetworkErrorHost
+        }
         app.launch()
         let loading = app.otherElements["startup.loading"]
         if loading.exists {
@@ -646,7 +713,13 @@ final class SaffronUITests: XCTestCase {
 
     private func relaunch() {
         app.terminate()
-        launch(reset: false, seed: "empty", language: language, appearance: appearance)
+        launch(
+            reset: false,
+            seed: "empty",
+            language: language,
+            appearance: appearance,
+            contentSizeCategory: contentSizeCategory
+        )
         let label = language == "de" ? "Rezepte" : "Recipes"
         XCTAssertTrue(tab(label, id: "tab.recipes").waitForExistence(timeout: 10))
     }

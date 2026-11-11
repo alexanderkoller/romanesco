@@ -375,19 +375,36 @@
         }
       }
     },
+    "error.privateNetworkURL" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Adresse %@ gehört zu einem privaten Netzwerk. Verwende eine öffentlich erreichbare HTTPS-Adresse oder füge den Rezepttext ein. Der Import von lokalen, selbst gehosteten Seiten ist derzeit nicht aktiviert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The address %@ belongs to a private network. Use a publicly reachable HTTPS address or paste the recipe text. Importing local self-hosted pages is not currently enabled."
+          }
+        }
+      }
+    },
     "error.storage" : {
       "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Daten konnten nicht sicher gespeichert oder geladen werden."
+            "value" : "Die Daten konnten nicht sicher gespeichert oder geladen werden. Versuche es erneut. Falls der Fehler bleibt, öffne Einstellungen > Daten und erstelle oder wähle eine Sicherung."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The data could not be safely saved or loaded."
+            "value" : "The data could not be safely saved or loaded. Try again. If the problem continues, open Settings > Data and create or choose a backup."
           }
         }
       }
@@ -398,13 +415,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dieser Inhalt wird nicht unterstützt."
+            "value" : "Dieser Inhalt wurde nicht erkannt. Füge beim Rezeptimport eine öffentliche URL oder den Rezepttext ein; wähle zur Wiederherstellung eine Saffron-Sicherung."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This content is not supported."
+            "value" : "This content was not recognized. For recipe import, paste a public URL or the recipe text; for recovery, choose a Saffron backup."
           }
         }
       }
@@ -415,13 +432,30 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bitte überprüfe die Eingabe oder die ausgewählte Datei."
+            "value" : "Überprüfe Pflichtfelder, Mengen und URLs. Bei einem Import wähle eine unveränderte Saffron- oder Paprika-Datei und versuche es erneut."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Please check the input or selected file."
+            "value" : "Check required fields, quantities, and URLs. For an import, choose an unchanged Saffron or Paprika file and try again."
+          }
+        }
+      }
+    },
+    "import.error.accessibility" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importfehler: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import error: %@"
           }
         }
       }
@@ -507,6 +541,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld imported, %lld updated, %lld skipped."
+          }
+        }
+      }
+    },
+    "household.import.warning.many" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Einträge enthielten Warnungen und wurden möglicherweise nur teilweise übernommen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld entries had warnings and may have been imported only partially."
+          }
+        }
+      }
+    },
+    "household.import.warning.one" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Eintrag enthielt eine Warnung und wurde möglicherweise nur teilweise übernommen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One entry had a warning and may have been imported only partially."
           }
         }
       }
@@ -1238,6 +1306,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rating: %lld"
+          }
+        }
+      }
+    },
+    "recipe.row.accessibility.rating" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$lld von 5 Sternen, %3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$lld of 5 stars, %3$@"
+          }
+        }
+      }
+    },
+    "recipe.row.accessibility.unrated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, nicht bewertet, %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, not rated, %2$@"
           }
         }
       }

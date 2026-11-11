@@ -84,8 +84,7 @@ struct WelcomeView: View {
         .fileImporter(isPresented: $showBackupImporter, allowedContentTypes: [.saffronHousehold, .json]) { result in
             guard case .success(let url) = result else { return }
             Task {
-                let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }
-                do { _ = await model.restorePortableData(try Data(contentsOf: url)) } catch { model.report(error) }
+                _ = await model.restorePortableData(from: url)
             }
         }
         .alert("Einladung noch nicht verfügbar", isPresented: $showJoinInformation) { Button("OK", role: .cancel) {} }
@@ -112,8 +111,7 @@ struct StorageRecoveryView: View {
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.saffronHousehold, .json]) { result in
             guard case .success(let url) = result else { return }
             Task {
-                let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }
-                do { _ = await model.replaceFailedStore(fromPortableBackup: try Data(contentsOf: url)) } catch { model.report(error) }
+                _ = await model.replaceFailedStore(fromPortableBackupAt: url)
             }
         }
     }

@@ -7,6 +7,7 @@ private struct AppRuntimeConfiguration: Sendable {
     var uiTestStoreID: String?
     var resetUITestStore: Bool
     var uiTestSeed: String?
+    var uiTestPrivateNetworkErrorHost: String?
     var disableCloud: Bool
 
     static var current: AppRuntimeConfiguration {
@@ -16,8 +17,43 @@ private struct AppRuntimeConfiguration: Sendable {
             uiTestStoreID: storeID?.isEmpty == false ? storeID : nil,
             resetUITestStore: environment["SAFFRON_UI_TEST_RESET"] == "1",
             uiTestSeed: environment["SAFFRON_UI_TEST_SEED"]?.lowercased(),
+            uiTestPrivateNetworkErrorHost: environment["SAFFRON_UI_TEST_PRIVATE_NETWORK_ERROR_HOST"],
             disableCloud: environment["SAFFRON_DISABLE_CLOUD"] == "1" || storeID?.isEmpty == false
         )
+    }
+}
+
+struct PaprikaImportReport: Sendable {
+    let result: ImportCommitResult
+    let warningCount: Int
+}
+
+private enum AppFileLimits {
+    static let maximumPortableBackupBytes = 256 * 1_024 * 1_024
+    static let maximumPortableAssetBytes = 96 * 1_024 * 1_024
+    static let maximumPaprikaImportBytes = 128 * 1_024 * 1_024
+}
+
+private enum SecurityScopedFileReader {
+    static func read(_ url: URL, maximumBytes: Int) async throws -> Data {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        return try await Task.detached(priority: .userInitiated) {
+            let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+            guard values.isRegularFile != false else {
+                throw DomainError.validation("The selected item is not a regular file.")
+            }
+            if let fileSize = values.fileSize, fileSize > maximumBytes {
+                throw DomainError.validation("The selected file is too large to import safely.")
+            }
+            // Materialize the bytes while the security-scoped access is active.
+            // A mapped Data could fault pages only after that access has ended.
+            let data = try Data(contentsOf: url)
+            guard data.count <= maximumBytes else {
+                throw DomainError.validation("The selected file is too large to import safely.")
+            }
+            return data
+        }.value
     }
 }
 
@@ -98,6 +134,12 @@ final class AppModel: ObservableObject {
             self.cloudAssets = try? CloudKitPhotoAssetTransport(containerIdentifier: cloudContainerIdentifier, routes: service)
         }
 #endif
+    }
+
+    var uiTestPrivateNetworkErrorMessage: String? {
+        guard runtimeConfiguration.uiTestStoreID != nil,
+              let host = runtimeConfiguration.uiTestPrivateNetworkErrorHost else { return nil }
+        return SaffronLocalization.errorMessage(DomainError.privateNetworkURL(host))
     }
 
     func start() async {
@@ -470,30 +512,72 @@ final class AppModel: ObservableObject {
     func portableExportData() async -> Data? {
         do {
             var portable = try await repository.exportHousehold()
+            var totalAssetBytes = 0
             for hash in Set(portable.recipes.flatMap { $0.photos.map(\.assetHash) }) {
                 guard let data = try await photoStore.data(for: hash) else {
                     throw DomainError.storage("Backup abgebrochen: Foto \(hash) fehlt.")
                 }
+                let (nextTotal, overflow) = totalAssetBytes.addingReportingOverflow(data.count)
+                guard !overflow, nextTotal <= AppFileLimits.maximumPortableAssetBytes else {
+                    throw DomainError.validation("The photo library is too large to export safely in this backup format.")
+                }
+                totalAssetBytes = nextTotal
                 portable.assets[hash] = data
             }
-            return try PortableHouseholdCodec.encode(portable)
+            let data = try await Task.detached(priority: .userInitiated) {
+                try PortableHouseholdCodec.encode(portable)
+            }.value
+            guard data.count <= AppFileLimits.maximumPortableBackupBytes else {
+                throw DomainError.validation("The backup is too large to export safely.")
+            }
+            return data
         }
         catch { show(error); return nil }
     }
+    func preparePortableImport(from url: URL) async -> Data? {
+        do {
+            let data = try await SecurityScopedFileReader.read(
+                url,
+                maximumBytes: AppFileLimits.maximumPortableBackupBytes
+            )
+            _ = try await Task.detached(priority: .userInitiated) {
+                try PortableHouseholdCodec.decode(data)
+            }.value
+            return data
+        } catch { show(error); return nil }
+    }
     func restorePortableData(_ data: Data) async -> Bool {
         do {
-            let portable = try PortableHouseholdCodec.decode(data)
+            guard data.count <= AppFileLimits.maximumPortableBackupBytes else {
+                throw DomainError.validation("The selected backup is too large to import safely.")
+            }
+            let portable = try await Task.detached(priority: .userInitiated) {
+                try PortableHouseholdCodec.decode(data)
+            }.value
             try await photoStore.saveJPEGBatch(portable.assets)
             try await repository.restoreHousehold(portable)
             await reload(); return true
         }
         catch { show(error); return false }
     }
+    func restorePortableData(from url: URL) async -> Bool {
+        guard let data = await preparePortableImport(from: url) else { return false }
+        return await restorePortableData(data)
+    }
     func replaceFailedStore(fromPortableBackup data: Data) async -> Bool {
         do {
-            let portable = try PortableHouseholdCodec.decode(data)
-            let recovery = try LocalRepository.recoverApplicationRepository()
-            let recoveredPhotos = try FilePhotoAssetStore.applicationStore()
+            guard data.count <= AppFileLimits.maximumPortableBackupBytes else {
+                throw DomainError.validation("The selected backup is too large to import safely.")
+            }
+            let prepared = try await Task.detached(priority: .userInitiated) {
+                let portable = try PortableHouseholdCodec.decode(data)
+                let recovery = try LocalRepository.recoverApplicationRepository()
+                let photos = try FilePhotoAssetStore.applicationStore()
+                return (portable, recovery, photos)
+            }.value
+            let portable = prepared.0
+            let recovery = prepared.1
+            let recoveredPhotos = prepared.2
             try await recoveredPhotos.saveJPEGBatch(portable.assets)
             try await recovery.repository.restoreHousehold(portable)
             repository = recovery.repository
@@ -511,6 +595,15 @@ final class AppModel: ObservableObject {
             return true
         } catch { show(error); return false }
     }
+    func replaceFailedStore(fromPortableBackupAt url: URL) async -> Bool {
+        do {
+            let data = try await SecurityScopedFileReader.read(
+                url,
+                maximumBytes: AppFileLimits.maximumPortableBackupBytes
+            )
+            return await replaceFailedStore(fromPortableBackup: data)
+        } catch { show(error); return false }
+    }
     func savePhotoJPEG(_ data: Data) async -> String? {
         do { return try await photoStore.saveJPEG(data) } catch { show(error); return nil }
     }
@@ -518,9 +611,12 @@ final class AppModel: ObservableObject {
         do { _ = try await repository.addIngredients(recipe: recipe, selections: selections, multiplier: multiplier, batchID: batchID); await reload(); return true }
         catch { show(error); return false }
     }
-    func importPaprikaJSON(_ data: Data) async -> ImportCommitResult? {
+    func importPaprikaJSON(_ data: Data) async -> PaprikaImportReport? {
         guard let household else { return nil }; isBusy = true; defer { isBusy = false }
         do {
+            guard data.count <= AppFileLimits.maximumPaprikaImportBytes else {
+                throw DomainError.validation("The selected Paprika file is too large to import safely.")
+            }
             let library = try await Task.detached { try PaprikaImporter.decodeJSON(data, household: household) }.value
             try await photoStore.saveJPEGBatch(library.photoDataByHash)
             let result = try await repository.importLibrary(
@@ -530,12 +626,15 @@ final class AppModel: ObservableObject {
             )
             await reloadLocalProjections()
             schedulePhotoUploadAndRefresh(library.recipes)
-            return result
+            return PaprikaImportReport(result: result, warningCount: library.warnings.count)
         } catch { show(error); return nil }
     }
-    func importFile(_ data: Data) async -> ImportCommitResult? {
+    func importFile(_ data: Data) async -> PaprikaImportReport? {
         guard let household else { return nil }; isBusy = true; defer { isBusy = false }
         do {
+            guard data.count <= AppFileLimits.maximumPaprikaImportBytes else {
+                throw DomainError.validation("The selected Paprika file is too large to import safely.")
+            }
             let library = try await Task.detached {
                 data.starts(with: [0x50, 0x4b])
                     ? try PaprikaArchiveImporter.decode(data, household: household)
@@ -549,13 +648,25 @@ final class AppModel: ObservableObject {
             )
             await reloadLocalProjections()
             schedulePhotoUploadAndRefresh(library.recipes)
-            return result
+            return PaprikaImportReport(result: result, warningCount: library.warnings.count)
         } catch { show(error); return nil }
     }
-    func importClipboard(_ text: String) async -> [Recipe] {
+    func importFile(from url: URL) async -> PaprikaImportReport? {
+        do {
+            let data = try await SecurityScopedFileReader.read(
+                url,
+                maximumBytes: AppFileLimits.maximumPaprikaImportBytes
+            )
+            return await importFile(data)
+        } catch { show(error); return nil }
+    }
+    func importPreviewPhotoData(from url: URL) async -> Data? {
+        do { return try await clipboardImporter.previewImageData(from: url) }
+        catch { show(error); return nil }
+    }
+    func importClipboard(_ text: String) async throws -> [Recipe] {
         guard let household else { return [] }
-        do { return try await clipboardImporter.prepare(text, householdID: household.id) }
-        catch { show(error); return [] }
+        return try await clipboardImporter.prepare(text, householdID: household.id)
     }
     func createHouseholdShare() async -> URL? {
         guard let household, let sharingService else { return nil }

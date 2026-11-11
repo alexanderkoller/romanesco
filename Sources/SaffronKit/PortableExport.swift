@@ -33,13 +33,134 @@ public enum PortableHouseholdCodec {
         return value
     }
 
-    private static func validate(_ value: PortableHousehold) throws {
+    static func validate(_ value: PortableHousehold) throws {
         guard value.formatVersion == 1 else {
             throw DomainError.unsupported("Unsupported household export version \(value.formatVersion).")
         }
-        guard !value.household.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw DomainError.validation("The household export has no household name.")
+        let householdName = value.household.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !householdName.isEmpty, householdName.count <= 80 else {
+            throw DomainError.validation("The household export has an invalid household name.")
         }
+
+        try validateUniqueIDs(value)
+        let householdID = value.household.id
+        let categoryIDs = Set(value.categories.map(\.id))
+        let recipeIDs = Set(value.recipes.map(\.id))
+
+        for category in value.categories {
+            guard category.householdID == householdID else { throw ownershipError("category") }
+            let name = category.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, name.count <= 80, category.parentID != category.id else {
+                throw DomainError.validation("Backup contains an invalid recipe category.")
+            }
+            if let parentID = category.parentID, !categoryIDs.contains(parentID) {
+                throw DomainError.validation("Backup contains a recipe category with a missing parent.")
+            }
+        }
+        try validateCategoryCycles(value.categories)
+
+        var referencedAssetHashes = Set<String>()
+        for recipe in value.recipes {
+            guard recipe.householdID == householdID else { throw ownershipError("recipe") }
+            _ = try recipe.validated()
+            guard recipe.categoryIDs.allSatisfy(categoryIDs.contains) else {
+                throw DomainError.validation("Backup contains a recipe with a missing category.")
+            }
+            for photo in recipe.photos {
+                guard isStrictSHA256(photo.assetHash) else {
+                    throw DomainError.validation("Backup contains an invalid photo identifier.")
+                }
+                referencedAssetHashes.insert(photo.assetHash)
+            }
+        }
+
+        for item in value.shoppingItems {
+            guard item.householdID == householdID else { throw ownershipError("shopping item") }
+            guard item.listID == value.household.defaultListID else {
+                throw DomainError.validation("Backup contains a shopping item for an unknown list.")
+            }
+            guard !item.displayText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw DomainError.validation("Backup contains an empty shopping item.")
+            }
+            if let recipeID = item.recipeID, !recipeIDs.contains(recipeID) {
+                throw DomainError.validation("Backup contains a shopping item with a missing recipe.")
+            }
+        }
+
+        for meal in value.meals {
+            guard meal.householdID == householdID else { throw ownershipError("meal") }
+            guard !meal.recipeTitleSnapshot.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  meal.multiplier > 0, meal.multiplier <= 100 else {
+                throw DomainError.validation("Backup contains an invalid meal.")
+            }
+            _ = try LocalDate(year: meal.date.year, month: meal.date.month, day: meal.date.day)
+            // Meal recipe references deliberately remain optional snapshots: a
+            // free-text meal must survive a missing or deleted recipe.
+        }
+
+        for (key, decision) in value.measurementDecisions {
+            let identity = decision.ingredientIdentity.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !identity.isEmpty, key == identity, decision.ingredientIdentity == identity else {
+                throw DomainError.validation("Backup contains an inconsistent measurement decision key.")
+            }
+            if decision.kind != .keepOriginal {
+                if decision.conversionKind == .volume {
+                    guard let milliliters = decision.millilitersPerCup, milliliters > 0 else {
+                        throw DomainError.validation("Backup contains an invalid cup-volume decision.")
+                    }
+                } else {
+                    guard let grams = decision.gramsPerCup, grams > 0 else {
+                        throw DomainError.validation("Backup contains an invalid cup-weight decision.")
+                    }
+                }
+            }
+        }
+
+        for (hash, data) in value.assets {
+            guard isStrictSHA256(hash), sha256(data) == hash else {
+                throw DomainError.validation("A backup photo failed its integrity check.")
+            }
+            try validateJPEGData(data)
+        }
+        guard referencedAssetHashes.isSubset(of: Set(value.assets.keys)) else {
+            throw DomainError.validation("Backup is missing a referenced photo.")
+        }
+    }
+
+    private static func validateUniqueIDs(_ value: PortableHousehold) throws {
+        func hasDuplicates<T>(_ values: [T], id: (T) -> EntityID) -> Bool {
+            Set(values.map(id)).count != values.count
+        }
+        guard !hasDuplicates(value.recipes, id: \.id),
+              !hasDuplicates(value.categories, id: \.id),
+              !hasDuplicates(value.shoppingItems, id: \.id),
+              !hasDuplicates(value.meals, id: \.id) else {
+            throw DomainError.validation("Backup contains duplicate entity identifiers.")
+        }
+    }
+
+    private static func validateCategoryCycles(_ categories: [RecipeCategory]) throws {
+        let parents = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.parentID) })
+        for category in categories {
+            var seen = Set<EntityID>()
+            var cursor: EntityID? = category.id
+            while let current = cursor {
+                guard seen.insert(current).inserted else {
+                    throw DomainError.validation("Backup contains a cycle in recipe categories.")
+                }
+                cursor = parents[current] ?? nil
+            }
+        }
+    }
+
+    private static func isStrictSHA256(_ value: String) -> Bool {
+        value.utf8.count == 64 && value.utf8.allSatisfy {
+            (48...57).contains($0) || (97...102).contains($0)
+        }
+    }
+
+    private static func ownershipError(_ entity: String) -> DomainError {
+        .validation("Backup contains a \(entity) owned by another household.")
     }
 }
 

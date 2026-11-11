@@ -773,33 +773,60 @@ public enum IngredientMeasurementParser {
         var endIndex: String.Index
     }
 
+    private enum NumberPatternKind { case mixedFraction, fraction, decimal }
+
+    private static let numberPatterns: [(NSRegularExpression, NumberPatternKind)] = [
+        (#"^([0-9]+)\s+([0-9]+)\s*/\s*([0-9]+)"#, .mixedFraction),
+        (#"^([0-9]+)\s*/\s*([0-9]+)"#, .fraction),
+        (#"^([0-9]+(?:[.,][0-9]+)?)"#, .decimal)
+    ].compactMap { pattern, kind in
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        return (regex, kind)
+    }
+
+    private static let rangeContinuationRegex = try? NSRegularExpression(
+        pattern: #"^(?:-|–|—|to\b|bis\b)\s*"#,
+        options: [.caseInsensitive]
+    )
+
     private static func parseNumber(atStartOf text: String) -> ParsedNumber? {
         let range = NSRange(text.startIndex..., in: text)
-        let patterns: [(String, (NSTextCheckingResult) -> Decimal?)] = [
-            (#"^([0-9]+)\s+([0-9]+)\s*/\s*([0-9]+)"#, { match in
-                guard let whole = decimal(capture(1, match: match, text: text)),
-                      let part = fraction(numerator: capture(2, match: match, text: text), denominator: capture(3, match: match, text: text)) else { return nil }
-                return whole + part
-            }),
-            (#"^([0-9]+)\s*/\s*([0-9]+)"#, { match in
-                fraction(numerator: capture(1, match: match, text: text), denominator: capture(2, match: match, text: text))
-            }),
-            (#"^([0-9]+(?:[.,][0-9]+)?)"#, { match in
-                decimal(capture(1, match: match, text: text))
-            })
-        ]
-        for (pattern, value) in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern),
-                  let match = regex.firstMatch(in: text, range: range),
+        for (regex, kind) in numberPatterns {
+            guard let match = regex.firstMatch(in: text, range: range),
                   let entire = Range(match.range(at: 0), in: text),
-                  let parsed = value(match), parsed > 0 else { continue }
+                  let parsed = parsedNumberValue(kind, match: match, text: text), parsed > 0 else { continue }
             return ParsedNumber(value: parsed, endIndex: entire.upperBound)
         }
         return nil
     }
 
+    private static func parsedNumberValue(
+        _ kind: NumberPatternKind,
+        match: NSTextCheckingResult,
+        text: String
+    ) -> Decimal? {
+        switch kind {
+        case .mixedFraction:
+            guard let whole = decimal(capture(1, match: match, text: text)),
+                  let part = fraction(
+                    numerator: capture(2, match: match, text: text),
+                    denominator: capture(3, match: match, text: text)
+                  ) else { return nil }
+            return whole + part
+        case .fraction:
+            return fraction(
+                numerator: capture(1, match: match, text: text),
+                denominator: capture(2, match: match, text: text)
+            )
+        case .decimal:
+            return decimal(capture(1, match: match, text: text))
+        }
+    }
+
     private static func parseRangeContinuation(_ text: String) -> ParsedNumber? {
-        guard let match = text.range(of: #"^(?:-|–|—|to\b|bis\b)\s*"#, options: [.regularExpression, .caseInsensitive]) else { return nil }
+        let fullRange = NSRange(text.startIndex..., in: text)
+        guard let result = rangeContinuationRegex?.firstMatch(in: text, range: fullRange),
+              let match = Range(result.range, in: text) else { return nil }
         let tail = String(text[match.upperBound...])
         guard let parsed = parseNumber(atStartOf: tail) else { return nil }
         let consumed = tail.distance(from: tail.startIndex, to: parsed.endIndex)
