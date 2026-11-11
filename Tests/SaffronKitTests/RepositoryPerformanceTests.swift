@@ -20,23 +20,30 @@ final class RepositoryPerformanceTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let file = directory.appendingPathComponent("store.json")
-        try JSONEncoder.storage.encode(state).write(to: file, options: .atomic)
+        let file = directory.appendingPathComponent("store.sqlite")
+        let seedRepository = try LocalRepository(fileURL: file)
+        var portable = try state.portableExport()
+        portable.assets = library.photoDataByHash
+        try await seedRepository.restoreHousehold(portable)
+        await seedRepository.closeSQLiteForTesting()
 
         let openStart = ContinuousClock.now
         let repository = try LocalRepository(fileURL: file)
-        let migrationOpenSeconds = seconds(since: openStart)
+        let initialOpenSeconds = seconds(since: openStart)
         let warmOpenStart = ContinuousClock.now
         _ = try LocalRepository(fileURL: file)
         let warmOpenSeconds = seconds(since: warmOpenStart)
+        try await repository.sqliteCheckpoint()
         let writeStart = ContinuousClock.now
         _ = try await repository.addManualShoppingItem("1 l Milch")
         let writeSeconds = seconds(since: writeStart)
         let fileBytes = try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber
+        let walURL = URL(fileURLWithPath: file.path + "-wal")
+        let walBytes = (try? FileManager.default.attributesOfItem(atPath: walURL.path)[.size] as? NSNumber) ?? 0
 
         let byteCount = fileBytes?.intValue ?? .max
-        print("SAFFRON_PERF recipes=\(library.recipes.count) storeBytes=\(byteCount) migrationOpenSeconds=\(migrationOpenSeconds) warmOpenSeconds=\(warmOpenSeconds) writeSeconds=\(writeSeconds)")
-        XCTAssertLessThan(byteCount, 10_000_000, "Archival source JSON must not remain in the frequently rewritten snapshot.")
+        print("SAFFRON_PERF recipes=\(library.recipes.count) storeBytes=\(byteCount) walBytes=\(walBytes) initialOpenSeconds=\(initialOpenSeconds) warmOpenSeconds=\(warmOpenSeconds) writeSeconds=\(writeSeconds)")
+        XCTAssertLessThan(walBytes.intValue, 1_000_000, "A small mutation must write changed pages, not rewrite the complete recipe library.")
         if ProcessInfo.processInfo.environment["SAFFRON_ENFORCE_PERFORMANCE"] == "1" {
             XCTAssertLessThan(warmOpenSeconds, 0.5, "The durable library should be decoded before the 500 ms warm-display budget.")
             XCTAssertLessThan(writeSeconds, 0.1, "A local shopping mutation should fit the 100 ms interaction budget.")

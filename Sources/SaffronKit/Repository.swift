@@ -1,5 +1,14 @@
 import Foundation
 
+func normalizedRecipeSearchText(_ value: String) -> String {
+    value.folding(
+        options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+        locale: Locale(identifier: "en_US_POSIX")
+    )
+    .lowercased()
+    .replacingOccurrences(of: "ß", with: "ss")
+}
+
 public protocol RecipeRepository: Sendable {
     func currentHousehold() async throws -> Household?
     func createHousehold(name: String) async throws -> Household
@@ -74,7 +83,12 @@ public actor InMemoryRepository: RecipeRepository {
     public func fetchCategories() async throws -> [RecipeCategory] { store.categories.values.filter { !$0.isDeleted }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
     public func saveCategory(_ category: RecipeCategory) async throws -> RecipeCategory { try store.saveCategory(category) }
     public func deleteCategory(id: EntityID) async throws { try store.deleteCategory(id: id) }
-    public func fetchShoppingItems() async throws -> [ShoppingItem] { store.shoppingItems.values.filter { !$0.isDeleted }.sorted { $0.createdAt < $1.createdAt } }
+    public func fetchShoppingItems() async throws -> [ShoppingItem] {
+        guard let listID = store.household?.defaultListID else { return [] }
+        return store.shoppingItems.values
+            .filter { $0.listID == listID && !$0.isDeleted }
+            .sorted { $0.createdAt == $1.createdAt ? $0.id.uuidString < $1.id.uuidString : $0.createdAt < $1.createdAt }
+    }
     public func fetchAisleOrder() async throws -> [Aisle] { store.aisleOrder }
     public func saveAisleOrder(_ order: [Aisle]) async throws -> [Aisle] { try store.saveAisleOrder(order) }
     public func fetchMeasurementDecisions() async throws -> [String: CupWeightDecision] { store.measurementDecisions }
@@ -119,57 +133,34 @@ public actor InMemoryRepository: RecipeRepository {
 }
 
 public actor LocalRepository: RecipeRepository {
-    private let fileURL: URL
-    private let originalDocumentsURL: URL
-    private var store: StoreState
+    private let storage: SQLiteRepositoryStorage
 
     public init(fileURL: URL) throws {
-        self.fileURL = fileURL
-        self.originalDocumentsURL = fileURL.deletingLastPathComponent()
-            .appendingPathComponent("store-v1-originals", isDirectory: true)
-        if FileManager.default.fileExists(atPath: fileURL.path) {
-            var decoded = try JSONDecoder.storage.decode(StoreState.self, from: Data(contentsOf: fileURL))
-            let containedInlineOriginals = decoded.recipes.values.contains { $0.originalJSON != nil }
-            try Self.persistOriginalDocuments(from: decoded, changedFrom: nil, in: originalDocumentsURL)
-            Self.hydrateOriginalDocuments(in: &decoded, from: originalDocumentsURL)
-            self.store = decoded
-            if containedInlineOriginals {
-                try JSONEncoder.storage.encode(Self.persistenceProjection(decoded)).write(to: fileURL, options: .atomic)
-            }
-            Self.applyFileProtection(to: fileURL)
-        } else {
-            self.store = .empty()
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder.storage.encode(self.store).write(to: fileURL, options: .atomic)
-            Self.applyFileProtection(to: fileURL)
-        }
+        storage = try SQLiteRepositoryStorage(databaseURL: fileURL)
     }
 
     public static func applicationRepository(storeIdentifier: String? = nil, reset: Bool = false) throws -> LocalRepository {
         let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("Saffron", isDirectory: true)
-        let fileURL: URL
+        let directory: URL
         if let storeIdentifier {
             let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
             let sanitized = String(storeIdentifier.unicodeScalars.map { allowed.contains($0) ? Character(String($0)) : "-" })
             guard !sanitized.isEmpty, sanitized.count <= 100 else {
                 throw DomainError.validation("Invalid UI test store identifier.")
             }
-            fileURL = root.appendingPathComponent("UITests", isDirectory: true)
+            directory = root.appendingPathComponent("UITests", isDirectory: true)
                 .appendingPathComponent(sanitized, isDirectory: true)
-                .appendingPathComponent("store-v1.json")
         } else {
-            fileURL = root.appendingPathComponent("store-v1.json")
+            directory = root
         }
-        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if reset, FileManager.default.fileExists(atPath: fileURL.path) {
-            try FileManager.default.removeItem(at: fileURL)
-        }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let databaseURL = directory.appendingPathComponent("store-v2.sqlite")
         if reset {
-            let originals = fileURL.deletingLastPathComponent().appendingPathComponent("store-v1-originals", isDirectory: true)
-            if FileManager.default.fileExists(atPath: originals.path) { try FileManager.default.removeItem(at: originals) }
+            try SQLiteRepositoryStorage.removeDatabaseBundle(at: databaseURL)
         }
-        return try LocalRepository(fileURL: fileURL)
+        try removeLegacyApplicationStore(in: directory)
+        return try LocalRepository(fileURL: databaseURL)
     }
 
     /// Opens the application store, preserving an unreadable snapshot before
@@ -179,7 +170,31 @@ public actor LocalRepository: RecipeRepository {
         let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("Saffron", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        return try recover(fileURL: root.appendingPathComponent("store-v1.json"))
+        let databaseURL = root.appendingPathComponent("store-v2.sqlite")
+        try removeLegacyApplicationStore(in: root)
+        do {
+            return LocalRepositoryRecovery(
+                repository: try LocalRepository(fileURL: databaseURL),
+                backupURL: nil
+            )
+        } catch {
+            guard FileManager.default.fileExists(atPath: databaseURL.path) else { throw error }
+            let backupURL = try preserveCorruptStore(at: databaseURL)
+            return LocalRepositoryRecovery(
+                repository: try LocalRepository(fileURL: databaseURL),
+                backupURL: backupURL
+            )
+        }
+    }
+
+    private static func removeLegacyApplicationStore(in directory: URL) throws {
+        let manager = FileManager.default
+        for url in [
+            directory.appendingPathComponent("store-v1.json"),
+            directory.appendingPathComponent("store-v1-originals", isDirectory: true)
+        ] where manager.fileExists(atPath: url.path) {
+            try manager.removeItem(at: url)
+        }
     }
 
     /// Recovery variant for explicitly located stores (including tests and
@@ -188,11 +203,7 @@ public actor LocalRepository: RecipeRepository {
         do { return LocalRepositoryRecovery(repository: try LocalRepository(fileURL: fileURL), backupURL: nil) }
         catch {
             guard FileManager.default.fileExists(atPath: fileURL.path) else { throw error }
-            let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.timeZone = TimeZone(secondsFromGMT: 0); formatter.dateFormat = "yyyyMMdd-HHmmss"
-            let backupURL = fileURL.deletingLastPathComponent()
-                .appendingPathComponent("store-v1-corrupt-\(formatter.string(from: .now))-\(UUID().uuidString.prefix(8)).json")
-            try FileManager.default.moveItem(at: fileURL, to: backupURL)
+            let backupURL = try preserveCorruptStore(at: fileURL)
             do {
                 return LocalRepositoryRecovery(repository: try LocalRepository(fileURL: fileURL), backupURL: backupURL)
             } catch {
@@ -203,129 +214,97 @@ public actor LocalRepository: RecipeRepository {
         }
     }
 
-    private func commit(archivesOriginalDocuments: Bool = false, _ update: (inout StoreState) throws -> Void) throws {
-        var candidate = store
-        try update(&candidate)
-        if archivesOriginalDocuments {
-            try Self.persistOriginalDocuments(from: candidate, changedFrom: store, in: originalDocumentsURL)
-        }
-        let data = try JSONEncoder.storage.encode(Self.persistenceProjection(candidate))
-        try data.write(to: fileURL, options: .atomic)
-        store = candidate
-        // The durable write is the commit point. File-protection metadata is a
-        // best-effort hardening step and must never make memory lag behind a
-        // snapshot that was already atomically replaced on disk.
-        Self.applyFileProtection(to: fileURL)
-    }
-
-    private static func applyFileProtection(to fileURL: URL) {
-#if os(iOS)
-        try? FileManager.default.setAttributes(
-            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-            ofItemAtPath: fileURL.path
+    private static func preserveCorruptStore(at source: URL) throws -> URL {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let backupURL = source.deletingLastPathComponent().appendingPathComponent(
+            "\(source.lastPathComponent)-corrupt-\(formatter.string(from: .now))-\(UUID().uuidString.prefix(8))"
         )
-#endif
-    }
-
-    private static func persistenceProjection(_ source: StoreState) -> StoreState {
-        var projected = source
-        for id in projected.recipes.keys { projected.recipes[id]?.originalJSON = nil }
-        for id in projected.recipeRevisions.keys {
-            projected.recipeRevisions[id] = projected.recipeRevisions[id]?.map { revision in
-                var value = revision
-                value.recipe.originalJSON = nil
-                return value
+        try FileManager.default.moveItem(at: source, to: backupURL)
+        for suffix in ["-wal", "-shm"] {
+            let sidecar = URL(fileURLWithPath: source.path + suffix)
+            if FileManager.default.fileExists(atPath: sidecar.path) {
+                try FileManager.default.moveItem(
+                    at: sidecar,
+                    to: URL(fileURLWithPath: backupURL.path + suffix)
+                )
             }
         }
-        return projected
+        return backupURL
     }
 
-    private static func persistOriginalDocuments(from source: StoreState, changedFrom previous: StoreState?, in directory: URL) throws {
-        let values = source.recipes.values.compactMap { recipe -> (EntityID, Data)? in
-            guard let data = recipe.originalJSON, previous?.recipes[recipe.id]?.originalJSON != data else { return nil }
-            return (recipe.id, data)
-        }
-        guard !values.isEmpty else { return }
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for (id, data) in values {
-            let url = directory.appendingPathComponent(id.uuidString.lowercased()).appendingPathExtension("json")
-            try data.write(to: url, options: .atomic)
-        }
-    }
-
-    private static func hydrateOriginalDocuments(in state: inout StoreState, from directory: URL) {
-        for id in state.recipes.keys where state.recipes[id]?.originalJSON == nil {
-            let url = directory.appendingPathComponent(id.uuidString.lowercased()).appendingPathExtension("json")
-            state.recipes[id]?.originalJSON = try? Data(contentsOf: url)
-        }
-    }
-
-    public func currentHousehold() async throws -> Household? { store.household }
-    public func createHousehold(name: String) async throws -> Household {
-        var result: Household!; try commit { result = try $0.createHousehold(name: name) }; return result
-    }
-    public func fetchRecipes(query: RecipeQuery) async throws -> [Recipe] { store.filteredRecipes(query) }
-    public func recipe(id: EntityID) async throws -> Recipe? { store.recipes[id].flatMap { $0.isDeleted ? nil : $0 } }
+    public func currentHousehold() async throws -> Household? { try storage.currentHousehold() }
+    public func createHousehold(name: String) async throws -> Household { try storage.createHousehold(name: name) }
+    public func fetchRecipes(query: RecipeQuery) async throws -> [Recipe] { try storage.fetchRecipes(query: query) }
+    public func recipe(id: EntityID) async throws -> Recipe? { try storage.recipe(id: id) }
     public func saveRecipe(_ recipe: Recipe, expectedRevision: EntityID?) async throws -> Recipe {
-        var result: Recipe!; try commit(archivesOriginalDocuments: true) { result = try $0.saveRecipe(recipe, expectedRevision: expectedRevision) }; return result
+        try storage.saveRecipe(recipe, expectedRevision: expectedRevision)
     }
-    public func deleteRecipe(id: EntityID) async throws { try commit { try $0.deleteRecipe(id: id) } }
-    public func fetchDeletedRecipes() async throws -> [Recipe] { store.recipes.values.filter(\.isDeleted).sorted { $0.updatedAt > $1.updatedAt } }
-    public func restoreRecipe(id: EntityID) async throws -> Recipe { var value: Recipe!; try commit { value = try $0.restoreRecipe(id: id) }; return value }
-    public func recipeRevisions(id: EntityID) async throws -> [RecipeRevision] { store.recipeRevisions[id, default: []] }
-    public func fetchConflictingRecipes() async throws -> [Recipe] { store.conflictingRecipeIDs.compactMap { store.recipes[$0] }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
-    public func clearRecipeConflict(id: EntityID) async throws { try commit { $0.conflictingRecipeIDs.remove(id) } }
-    public func fetchCategories() async throws -> [RecipeCategory] { store.categories.values.filter { !$0.isDeleted }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
-    public func saveCategory(_ category: RecipeCategory) async throws -> RecipeCategory {
-        var result: RecipeCategory!; try commit { result = try $0.saveCategory(category) }; return result
+    public func deleteRecipe(id: EntityID) async throws { try storage.deleteRecipe(id: id) }
+    public func fetchDeletedRecipes() async throws -> [Recipe] { try storage.fetchDeletedRecipes() }
+    public func restoreRecipe(id: EntityID) async throws -> Recipe { try storage.restoreRecipe(id: id) }
+    public func recipeRevisions(id: EntityID) async throws -> [RecipeRevision] { try storage.recipeRevisions(id: id) }
+    public func fetchConflictingRecipes() async throws -> [Recipe] { try storage.fetchConflictingRecipes() }
+    public func clearRecipeConflict(id: EntityID) async throws { try storage.clearRecipeConflict(id: id) }
+    public func fetchCategories() async throws -> [RecipeCategory] { try storage.fetchCategories() }
+    public func saveCategory(_ category: RecipeCategory) async throws -> RecipeCategory { try storage.saveCategory(category) }
+    public func deleteCategory(id: EntityID) async throws { try storage.deleteCategory(id: id) }
+    public func fetchShoppingItems() async throws -> [ShoppingItem] { try storage.fetchShoppingItems() }
+    public func fetchAisleOrder() async throws -> [Aisle] { try storage.fetchAisleOrder() }
+    public func saveAisleOrder(_ order: [Aisle]) async throws -> [Aisle] { try storage.saveAisleOrder(order) }
+    public func fetchMeasurementDecisions() async throws -> [String: CupWeightDecision] {
+        try storage.fetchMeasurementDecisions()
     }
-    public func deleteCategory(id: EntityID) async throws { try commit { try $0.deleteCategory(id: id) } }
-    public func fetchShoppingItems() async throws -> [ShoppingItem] { store.shoppingItems.values.filter { !$0.isDeleted }.sorted { $0.createdAt < $1.createdAt } }
-    public func fetchAisleOrder() async throws -> [Aisle] { store.aisleOrder }
-    public func saveAisleOrder(_ order: [Aisle]) async throws -> [Aisle] {
-        var result: [Aisle] = []; try commit { result = try $0.saveAisleOrder(order) }; return result
-    }
-    public func fetchMeasurementDecisions() async throws -> [String: CupWeightDecision] { store.measurementDecisions }
     public func saveMeasurementDecision(_ decision: CupWeightDecision) async throws -> CupWeightDecision {
-        var result: CupWeightDecision!; try commit { result = try $0.saveMeasurementDecision(decision) }; return result
+        try storage.saveMeasurementDecision(decision)
     }
-    public func deleteMeasurementDecision(identity: String) async throws { try commit { try $0.deleteMeasurementDecision(identity: identity) } }
+    public func deleteMeasurementDecision(identity: String) async throws {
+        try storage.deleteMeasurementDecision(identity: identity)
+    }
     public func addManualShoppingItem(_ text: String) async throws -> ShoppingItem {
-        var result: ShoppingItem!; try commit { result = try $0.addManualItem(text) }; return result
+        try storage.addManualShoppingItem(text)
     }
     public func addIngredients(recipe: Recipe, selections: [IngredientSelection], multiplier: Decimal, batchID: EntityID) async throws -> [ShoppingItem] {
-        var result: [ShoppingItem] = []; try commit { result = try $0.addIngredients(recipe: recipe, selections: selections, multiplier: multiplier, batchID: batchID) }; return result
+        try storage.addIngredients(recipe: recipe, selections: selections, multiplier: multiplier, batchID: batchID)
     }
     public func saveShoppingItem(_ item: ShoppingItem) async throws -> ShoppingItem {
-        var result: ShoppingItem!; try commit { result = try $0.saveShoppingItem(item) }; return result
+        try storage.saveShoppingItem(item)
     }
     public func saveShoppingItems(_ items: [ShoppingItem]) async throws -> [ShoppingItem] {
-        var result: [ShoppingItem] = []
-        try commit { result = try $0.saveShoppingItems(items) }
-        return result
+        try storage.saveShoppingItems(items)
     }
-    public func deleteShoppingItem(id: EntityID) async throws { try commit { try $0.deleteShoppingItem(id: id) } }
-    public func clearPurchased(itemIDs: Set<EntityID>) async throws { try commit { try $0.clearPurchased(ids: itemIDs) } }
-    public func fetchMeals(from: LocalDate, through: LocalDate) async throws -> [MealEntry] { store.filteredMeals(from: from, through: through) }
+    public func deleteShoppingItem(id: EntityID) async throws { try storage.deleteShoppingItem(id: id) }
+    public func clearPurchased(itemIDs: Set<EntityID>) async throws { try storage.clearPurchased(itemIDs: itemIDs) }
+    public func fetchMeals(from: LocalDate, through: LocalDate) async throws -> [MealEntry] {
+        try storage.fetchMeals(from: from, through: through)
+    }
     public func saveMeal(_ meal: MealEntry, expectedRevision: EntityID?) async throws -> MealEntry {
-        var value: MealEntry!; try commit { value = try $0.saveMeal(meal, expectedRevision: expectedRevision) }; return value
+        try storage.saveMeal(meal, expectedRevision: expectedRevision)
     }
-    public func deleteMeal(id: EntityID) async throws { try commit { try $0.deleteMeal(id: id) } }
-    public func exportHousehold() async throws -> PortableHousehold { try store.portableExport() }
-    public func restoreHousehold(_ portable: PortableHousehold) async throws { try commit(archivesOriginalDocuments: true) { try $0.restorePortable(portable) } }
+    public func deleteMeal(id: EntityID) async throws { try storage.deleteMeal(id: id) }
+    public func exportHousehold() async throws -> PortableHousehold { try storage.exportHousehold() }
+    public func restoreHousehold(_ portable: PortableHousehold) async throws { try storage.restoreHousehold(portable) }
     public func importRecipes(_ recipes: [Recipe], runID: EntityID) async throws -> ImportCommitResult {
         try await importLibrary(recipes: recipes, categories: [], runID: runID)
     }
     public func importLibrary(recipes: [Recipe], categories: [RecipeCategory], runID: EntityID) async throws -> ImportCommitResult {
-        var result = ImportCommitResult()
-        try commit(archivesOriginalDocuments: true) {
-            result = try $0.importLibrary(recipes: recipes, categories: categories, runID: runID)
-        }
-        return result
+        try storage.importLibrary(recipes: recipes, categories: categories, runID: runID)
     }
-    public func pendingMutations() async throws -> [Mutation] { store.outbox }
-    public func acknowledgeMutations(_ ids: Set<EntityID>) async throws { try commit { $0.outbox.removeAll { ids.contains($0.id) } } }
-    public func applyRemoteMutations(_ mutations: [Mutation]) async throws { try commit(archivesOriginalDocuments: true) { try $0.applyRemote(mutations) } }
+    public func pendingMutations() async throws -> [Mutation] { try storage.pendingMutations() }
+    public func acknowledgeMutations(_ ids: Set<EntityID>) async throws { try storage.acknowledgeMutations(ids) }
+    public func applyRemoteMutations(_ mutations: [Mutation]) async throws { try storage.applyRemoteMutations(mutations) }
+
+    func sqliteIntegrityCheck() throws -> Bool { try storage.integrityCheck() }
+    func sqliteCheckpoint() throws { try storage.checkpoint() }
+    func closeSQLiteForTesting() { storage.closeForTesting() }
+    func sqliteMealQueryPlan() throws -> [String] { try storage.mealQueryPlan() }
+    func sqliteSearchQueryPlan(for text: String) throws -> [String] { try storage.searchQueryPlan(for: text) }
+    func sqliteShoppingQueryPlan() throws -> [String] { try storage.shoppingQueryPlan() }
+    func exerciseSQLiteRollbackForTesting(_ recipe: Recipe) throws {
+        try storage.exerciseRollbackForTesting(recipe)
+    }
 }
 
 public struct StoreState: Codable, Sendable {
@@ -693,12 +672,13 @@ public struct StoreState: Codable, Sendable {
     }
 
     func filteredRecipes(_ query: RecipeQuery) -> [Recipe] {
-        let needle = query.text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        let needle = normalizedRecipeSearchText(query.text)
         let values = recipes.values.filter { recipe in
             guard !recipe.isDeleted else { return false }
-            let haystack = (recipe.name + "\n" + recipe.rawIngredients + "\n" + recipe.directions)
-                .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-            return (needle.isEmpty || haystack.localizedStandardContains(needle))
+            let haystack = normalizedRecipeSearchText(
+                recipe.name + "\n" + recipe.rawIngredients + "\n" + recipe.directions
+            )
+            return (needle.isEmpty || haystack.contains(needle))
                 && (query.categoryIDs.isEmpty || !query.categoryIDs.isDisjoint(with: recipe.categoryIDs))
                 && (!query.ratedOnly || recipe.rating > 0)
         }
@@ -817,6 +797,11 @@ public struct MutationVersion: Codable, Comparable, Sendable {
     public var counter: Int64
     public var deviceID: EntityID
     public var mutationID: EntityID
+    public init(counter: Int64, deviceID: EntityID, mutationID: EntityID) {
+        self.counter = counter
+        self.deviceID = deviceID
+        self.mutationID = mutationID
+    }
     public init(_ mutation: Mutation) { counter = mutation.logicalCounter; deviceID = mutation.deviceID; mutationID = mutation.id }
     public static func < (lhs: MutationVersion, rhs: MutationVersion) -> Bool {
         if lhs.counter != rhs.counter { return lhs.counter < rhs.counter }

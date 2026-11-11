@@ -21,6 +21,8 @@ targets:
     type: framework
     platform: iOS
     sources: [Sources/SaffronKit]
+    dependencies:
+      - sdk: libsqlite3.tbd
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.saffron.kit
@@ -58,7 +60,7 @@ targets:
                 - paprikarecipes
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: local.saffron.app
+        PRODUCT_BUNDLE_IDENTIFIER: de.akoller.saffron
         CODE_SIGN_ENTITLEMENTS: Sources/SaffronApp/Saffron.entitlements
       configs:
         Local:

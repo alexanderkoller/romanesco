@@ -97,7 +97,7 @@ final class AppModel: ObservableObject {
     private var mutationTransport: (any MutationTransport)?
     private var cloudAssets: (any CloudPhotoAssetTransport)?
     private let cloudRouteDefaultsKey = "Saffron.HouseholdCloudRoute"
-    private let cloudContainerIdentifier = "iCloud.local.saffron.app"
+    private let cloudContainerIdentifier = "iCloud.de.akoller.saffron"
     private let opensApplicationStore: Bool
     private let runtimeConfiguration: AppRuntimeConfiguration
     private var hasStarted = false

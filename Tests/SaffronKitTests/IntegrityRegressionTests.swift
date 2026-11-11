@@ -137,7 +137,7 @@ final class IntegrityRegressionTests: XCTestCase {
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: restored.meals.map { ($0.id, $0) }), [meal.id: meal])
     }
 
-    func testFutureStoreSchemaIsRejectedBeforeAnyWrite() throws {
+    func testLegacyJSONAtRepositoryPathIsDeletedAndReplacedBySQLite() async throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -147,8 +147,13 @@ final class IntegrityRegressionTests: XCTestCase {
         let bytes = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
         try bytes.write(to: file)
 
-        XCTAssertThrowsError(try LocalRepository(fileURL: file))
-        XCTAssertEqual(try Data(contentsOf: file), bytes)
+        let repository = try LocalRepository(fileURL: file)
+        let household = try await repository.currentHousehold()
+        XCTAssertNil(household)
+        let replacement = try Data(contentsOf: file)
+        XCTAssertTrue(replacement.starts(with: Data("SQLite format 3\0".utf8)))
+        XCTAssertNotEqual(replacement, bytes)
+        await repository.closeSQLiteForTesting()
     }
 
     func testLocalDateDatePickerBridgePreservesCivilDateAcrossExtremeTimeZones() throws {

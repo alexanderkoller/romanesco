@@ -22,11 +22,11 @@ final class PersistenceSyncAdversarialTests: XCTestCase {
         let repository = try LocalRepository(fileURL: file)
         let household = try await repository.createHousehold(name: "Atomic")
         let initialMutationIDs = Set(try await repository.pendingMutations().map(\.id))
-        try FileManager.default.removeItem(at: directory)
-
         do {
-            _ = try await repository.saveRecipe(Recipe(householdID: household.id, name: "Must fail"), expectedRevision: nil)
-            XCTFail("Writing into a removed parent directory should fail")
+            try await repository.exerciseSQLiteRollbackForTesting(
+                Recipe(householdID: household.id, name: "Must fail")
+            )
+            XCTFail("The injected failure should roll back the complete transaction")
         } catch { }
 
         let recipes = try await repository.fetchRecipes(query: RecipeQuery())

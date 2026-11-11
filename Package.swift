@@ -6,7 +6,11 @@ let package = Package(
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [.library(name: "SaffronKit", targets: ["SaffronKit"])],
     targets: [
-        .target(name: "SaffronKit", path: "Sources/SaffronKit"),
+        .target(
+            name: "SaffronKit",
+            path: "Sources/SaffronKit",
+            linkerSettings: [.linkedLibrary("sqlite3")]
+        ),
         .testTarget(name: "SaffronKitTests", dependencies: ["SaffronKit"], path: "Tests/SaffronKitTests")
     ]
 )
