@@ -4,6 +4,10 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo_root"
 
+# Xcode starts a second rsync process via PATH during distribution. Prefer the
+# matching macOS rsync over incompatible Homebrew installations.
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin:${PATH}"
+
 upload=false
 if [[ "${1:-}" == "--upload" ]]; then
     upload=true
@@ -35,6 +39,10 @@ run_xcodebuild() {
     else
         xcodebuild "$@"
     fi
+}
+
+run_xcodebuild_with_xcode_account() {
+    xcodebuild "$@"
 }
 
 version="$(awk '/MARKETING_VERSION:/ { print $2; exit }' project.yml)"
@@ -110,6 +118,20 @@ if [[ "$archived_version" != "$version" || "$archived_build" != "$next_build" ]]
     exit 65
 fi
 
+app_info="$archive_path/Products/Applications/Saffron.app/Info.plist"
+framework_info="$archive_path/Products/Applications/Saffron.app/Frameworks/SaffronKit.framework/Info.plist"
+framework_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$framework_info" 2>/dev/null || true)"
+framework_build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$framework_info" 2>/dev/null || true)"
+if [[ "$framework_version" != "$version" || "$framework_build" != "$next_build" ]]; then
+    echo "Archive verification failed: SaffronKit.framework is ${framework_version:-missing} (${framework_build:-missing}), expected ${version} (${next_build})." >&2
+    exit 65
+fi
+if ! /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$app_info" >/dev/null 2>&1 ||
+   ! /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations~ipad' "$app_info" >/dev/null 2>&1; then
+    echo "Archive verification failed: supported interface orientations are missing." >&2
+    exit 65
+fi
+
 echo "Verified archive: ${archived_version} (${archived_build})"
 echo "Archive path: $archive_path"
 
@@ -126,7 +148,9 @@ if [[ "$upload" == true ]]; then
     plutil -insert manageAppVersionAndBuildNumber -bool false "$export_options"
     plutil -insert uploadSymbols -bool true "$export_options"
 
-    run_xcodebuild \
+    # A Developer-role API key can upload builds but cannot request a cloud
+    # distribution signature. Use the signed-in Account Holder for this step.
+    run_xcodebuild_with_xcode_account \
         -exportArchive \
         -archivePath "$archive_path" \
         -exportOptionsPlist "$export_options" \

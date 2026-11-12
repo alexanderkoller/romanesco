@@ -53,6 +53,7 @@ final class LocalizationCatalogTests: XCTestCase {
         )
         XCTAssertEqual(plist["CFBundleShortVersionString"] as? String, "$(MARKETING_VERSION)")
         XCTAssertEqual(plist["CFBundleVersion"] as? String, "$(CURRENT_PROJECT_VERSION)")
+        XCTAssertEqual(plist["ITSAppUsesNonExemptEncryption"] as? Bool, false)
     }
 
     func testExplicitLocalizedStringKeysExistInCatalog() throws {
