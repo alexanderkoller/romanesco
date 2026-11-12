@@ -39,7 +39,7 @@ struct RecipeLibraryView: View {
         }
         .navigationTitle("Rezepte")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: Binding(get: { model.query.text }, set: { model.query.text = $0 }), prompt: "Name oder Zutaten")
+        .searchable(text: Binding(get: { model.query.text }, set: { model.query.text = $0 }), prompt: "Rezeptname")
         .task(id: model.query.text) {
             do { try await Task.sleep(for: .milliseconds(200)) }
             catch { return }

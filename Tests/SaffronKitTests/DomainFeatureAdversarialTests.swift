@@ -93,6 +93,9 @@ final class DomainFeatureAdversarialTests: XCTestCase {
 
         query.text = "vanille"; query.categoryIDs = []; query.ratedOnly = false; query.sort = .newest
         results = try await repository.fetchRecipes(query: query)
+        XCTAssertTrue(results.isEmpty, "Recipe search must ignore ingredients and directions")
+        query.text = ""
+        results = try await repository.fetchRecipes(query: query)
         XCTAssertEqual(results.map(\.name), ["Creme-Suppe", "Salat", "Crème brûlée"])
         query.sort = .rating
         results = try await repository.fetchRecipes(query: query)

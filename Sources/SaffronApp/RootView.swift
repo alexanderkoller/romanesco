@@ -41,6 +41,33 @@ struct RootView: View {
         .alert("Fehler", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK") { model.errorMessage = nil }
         } message: { Text(model.errorMessage ?? "") }
+        .alert(item: $model.pendingCloudShareAcceptance) { pending in
+            Alert(
+                title: Text("Lokale Sammlung ersetzen?"),
+                message: Text("Wenn du der geteilten Sammlung beitrittst, werden alle Rezepte, Planungen, Einkaufsartikel und Fotos aus „\(pending.existingCollectionName)“ auf diesem iPhone gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden."),
+                primaryButton: .destructive(Text("Ersetzen & beitreten")) {
+                    model.confirmCloudShareReplacement()
+                },
+                secondaryButton: .cancel(Text("Abbrechen")) {
+                    model.cancelCloudShareReplacement()
+                }
+            )
+        }
+        .overlay {
+            if model.isAcceptingCloudShare {
+                ZStack {
+                    SaffronTheme.canvas.opacity(0.94).ignoresSafeArea()
+                    VStack(spacing: 14) {
+                        ProgressView()
+                        Text("Gemeinsame Sammlung wird geladen …")
+                            .foregroundStyle(SaffronTheme.primaryInk)
+                    }
+                    .padding(24)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("cloudShare.accepting")
+            }
+        }
         .tint(SaffronTheme.accent)
         .background(SaffronTheme.canvas.ignoresSafeArea())
         .preferredColorScheme(preferredAppearance)
@@ -87,8 +114,11 @@ struct WelcomeView: View {
                 _ = await model.restorePortableData(from: url)
             }
         }
-        .alert("Einladung noch nicht verfügbar", isPresented: $showJoinInformation) { Button("OK", role: .cancel) {} }
-            message: { Text("Sobald iCloud-Freigaben eingerichtet sind, könnt ihr hier eine Einladung zur gemeinsamen Sammlung öffnen.") }
+        .alert("So nimmst du eine Einladung an", isPresented: $showJoinInformation) {
+            Button("Verstanden", role: .cancel) {}
+        } message: {
+            Text("Installiere Saffron und stelle sicher, dass du auf diesem iPhone bei iCloud angemeldet bist. Öffne danach die Einladung aus Nachrichten oder Mail und tippe auf „Annehmen“. Du musst keine eigene Sammlung erstellen.")
+        }
     }
 }
 

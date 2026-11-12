@@ -12,10 +12,13 @@ settings:
   base:
     SWIFT_VERSION: 6.0
     SWIFT_EMIT_LOC_STRINGS: YES
-    DEVELOPMENT_TEAM: ""
+    DEVELOPMENT_TEAM: 9NXQ4CD8SJ
+    ICLOUD_CONTAINER_ENVIRONMENT: Development
   configs:
     Local:
       DEVELOPMENT_TEAM: 9NXQ4CD8SJ
+    Release:
+      ICLOUD_CONTAINER_ENVIRONMENT: Production
 targets:
   SaffronKit:
     type: framework
@@ -62,6 +65,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.akoller.saffron
         CODE_SIGN_ENTITLEMENTS: Sources/SaffronApp/Saffron.entitlements
+        MARKETING_VERSION: 1.0
+        CURRENT_PROJECT_VERSION: 1
       configs:
         Local:
           PRODUCT_BUNDLE_IDENTIFIER: de.koller.saffron.local

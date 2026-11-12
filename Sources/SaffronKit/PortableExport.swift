@@ -47,6 +47,17 @@ public enum PortableHouseholdCodec {
         let categoryIDs = Set(value.categories.map(\.id))
         let recipeIDs = Set(value.recipes.map(\.id))
 
+        for member in value.members {
+            guard member.householdID == householdID,
+                  member.id == HouseholdMember.stableID(for: member.cloudIdentity),
+                  !member.cloudIdentity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  member.cloudIdentity.count <= 512,
+                  !member.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  member.name.count <= 80 else {
+                throw DomainError.validation("Backup contains an invalid household member.")
+            }
+        }
+
         for category in value.categories {
             guard category.householdID == householdID else { throw ownershipError("category") }
             let name = category.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -131,7 +142,8 @@ public enum PortableHouseholdCodec {
         func hasDuplicates<T>(_ values: [T], id: (T) -> EntityID) -> Bool {
             Set(values.map(id)).count != values.count
         }
-        guard !hasDuplicates(value.recipes, id: \.id),
+        guard !hasDuplicates(value.members, id: \.id),
+              !hasDuplicates(value.recipes, id: \.id),
               !hasDuplicates(value.categories, id: \.id),
               !hasDuplicates(value.shoppingItems, id: \.id),
               !hasDuplicates(value.meals, id: \.id) else {

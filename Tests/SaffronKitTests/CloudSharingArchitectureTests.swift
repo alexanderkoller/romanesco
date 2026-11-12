@@ -47,6 +47,21 @@ final class CloudSharingArchitectureTests: XCTestCase {
         XCTAssertEqual(status.participantCount, 1)
     }
 
+    func testCloudKitZoneShareLookupUsesCloudKitsStableRecordIdentity() {
+        let household = UUID()
+        let route = HouseholdCloudRoute(
+            householdID: household,
+            role: .owner,
+            database: .privateDatabase,
+            zoneName: InMemoryHouseholdSharingService.zoneName(for: household)
+        )
+
+        let recordID = CloudKitHouseholdSharingService.shareRecordID(for: route)
+
+        XCTAssertEqual(recordID.recordName, CKRecordNameZoneWideShare)
+        XCTAssertEqual(recordID.zoneID, route.zoneID)
+    }
+
     func testMissingRouteFailsRatherThanFallingBackToPrivateDatabase() async {
         let service = InMemoryHouseholdSharingService()
         do {
@@ -122,6 +137,32 @@ final class CloudSharingArchitectureTests: XCTestCase {
         XCTAssertEqual(received?.defaultListID, household.defaultListID)
         XCTAssertEqual(received?.createdAt.timeIntervalSince1970 ?? 0,
                        household.createdAt.timeIntervalSince1970, accuracy: 1.0)
+    }
+
+    func testHouseholdMemberNamesConvergeUnderReorderedRepeatedDelivery() async throws {
+        let owner = InMemoryRepository(seed: .empty(deviceID: UUID()))
+        let participant = InMemoryRepository(seed: .empty(deviceID: UUID()))
+        let household = try await owner.createHousehold(name: "Shared")
+        let identity = "cloud-user-record-2"
+        _ = try await owner.saveHouseholdMember(
+            HouseholdMember(householdID: household.id, cloudIdentity: identity, name: "Alex")
+        )
+
+        let initial = try await owner.pendingMutations()
+        try await participant.applyRemoteMutations(Array(initial.reversed()))
+        try await participant.applyRemoteMutations(initial)
+        let initialNames = try await participant.fetchHouseholdMembers().map(\.name)
+        XCTAssertEqual(initialNames, ["Alex"])
+
+        _ = try await owner.saveHouseholdMember(
+            HouseholdMember(householdID: household.id, cloudIdentity: identity, name: "Sascha")
+        )
+        let renamed = try await owner.pendingMutations()
+        try await participant.applyRemoteMutations(Array(renamed.reversed()))
+        let members = try await participant.fetchHouseholdMembers()
+        XCTAssertEqual(members.count, 1)
+        XCTAssertEqual(members.first?.name, "Sascha")
+        XCTAssertEqual(members.first?.id, HouseholdMember.stableID(for: identity))
     }
 
     func testInlineMutationGuardPreservesNormalMutationExactly() throws {

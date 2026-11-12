@@ -3,7 +3,38 @@ import XCTest
 @testable import SaffronKit
 
 final class SQLiteRepositoryTests: XCTestCase {
-    func testTypedRecipeSearchCoversIndexedFieldsUnicodeSubstringsAndShortPunctuationQueries() async throws {
+    func testHouseholdReplacementResetClearsDurableDataAndSyncStateAcrossRestart() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let databaseURL = directory.appendingPathComponent("replacement.sqlite")
+
+        var repository: LocalRepository? = try LocalRepository(fileURL: databaseURL)
+        try await exerciseAdversarialHouseholdReplacementReset(repository!)
+        await repository!.closeSQLiteForTesting()
+        repository = nil
+
+        let reopened = try LocalRepository(fileURL: databaseURL)
+        let reopenedHousehold = try await reopened.currentHousehold()
+        let reopenedRecipes = try await reopened.fetchRecipes(query: RecipeQuery())
+        let reopenedMutations = try await reopened.pendingMutations()
+        XCTAssertNil(reopenedHousehold)
+        XCTAssertTrue(reopenedRecipes.isEmpty)
+        XCTAssertTrue(reopenedMutations.isEmpty)
+        try await assertIntegrity(reopened)
+        await reopened.closeSQLiteForTesting()
+    }
+
+    func testInMemoryHouseholdReplacementResetMatchesSQLiteSemantics() async throws {
+        let repository = InMemoryRepository(seed: .empty(deviceID: UUID()))
+        try await exerciseAdversarialHouseholdReplacementReset(repository)
+
+        let household = try await repository.currentHousehold()
+        let mutations = try await repository.pendingMutations()
+        XCTAssertNil(household)
+        XCTAssertTrue(mutations.isEmpty)
+    }
+
+    func testRecipeSearchTargetsOnlyNameWithUnicodeSubstringsAndShortQueries() async throws {
         let fixture = try makeFixture()
         defer { fixture.cleanup() }
         let repository = fixture.repository
@@ -28,16 +59,50 @@ final class SQLiteRepositoryTests: XCTestCase {
 
         try await assertNames(["Crème brûlée \"Spezial\""], matching: "CREME", in: repository)
         try await assertNames(["Crème brûlée \"Spezial\""], matching: "ème brû", in: repository)
-        try await assertNames(["Zutatenfund"], matching: "tahini", in: repository)
-        try await assertNames(["Anweisung"], matching: "ramell", in: repository)
+        try await assertNames([], matching: "tahini", in: repository)
+        try await assertNames([], matching: "ramell", in: repository)
         try await assertNames(["Kurzzeichen xy"], matching: "xy", in: repository)
         try await assertNames(["Kurzzeichen xy"], matching: "x", in: repository)
-        try await assertNames(["Zutatenfund"], matching: "%_", in: repository)
+        try await assertNames([], matching: "%_", in: repository)
         try await assertNames(["Crème brûlée \"Spezial\""], matching: "\"", in: repository)
         let noteMatches = try await names(matching: "notizsignal", in: repository)
         XCTAssertTrue(noteMatches.isEmpty,
                       "Notes are not part of the documented recipe keyword index")
         await repository.closeSQLiteForTesting()
+    }
+
+    func testVersionOneSearchIndexIsRebuiltForRecipeNamesOnly() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let databaseURL = directory.appendingPathComponent("store.sqlite")
+        var repository: LocalRepository? = try LocalRepository(fileURL: databaseURL)
+        let household = try await repository!.createHousehold(name: "Search migration")
+        _ = try await repository!.saveRecipe(
+            Recipe(householdID: household.id, name: "Visible title", rawIngredients: "hidden ingredient"),
+            expectedRevision: nil
+        )
+        await repository!.closeSQLiteForTesting()
+        repository = nil
+
+        let database = try SQLiteDatabase(url: databaseURL)
+        try database.transaction {
+            try database.execute("DROP TABLE recipe_search")
+            try database.execute(
+                "CREATE VIRTUAL TABLE recipe_search USING fts5(recipe_id UNINDEXED, name, ingredients, directions, tokenize='trigram remove_diacritics 1')"
+            )
+            try database.execute(
+                "INSERT INTO recipe_search(recipe_id, name, ingredients, directions) SELECT id, name, raw_ingredients, directions FROM recipes WHERE is_deleted = 0"
+            )
+            try database.execute("UPDATE metadata SET schema_version = 1")
+            try database.setUserVersion(1)
+        }
+        database.close()
+
+        let migrated = try LocalRepository(fileURL: databaseURL)
+        try await assertNames(["Visible title"], matching: "visible", in: migrated)
+        try await assertNames([], matching: "hidden", in: migrated)
+        try await assertIntegrity(migrated)
+        await migrated.closeSQLiteForTesting()
     }
 
     func testSearchIndexTracksUpdateDeleteRestoreAndRestart() async throws {
@@ -222,6 +287,240 @@ final class SQLiteRepositoryTests: XCTestCase {
         let database = try SQLiteDatabase(url: databaseURL)
         XCTAssertEqual(try database.userVersion, futureVersion)
         database.close()
+    }
+
+    func testHouseholdMemberNamePersistsAcrossRestartAndPortableExport() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let databaseURL = directory.appendingPathComponent("members.sqlite")
+
+        var repository: LocalRepository? = try LocalRepository(fileURL: databaseURL)
+        let household = try await repository!.createHousehold(name: "Shared")
+        let saved = try await repository!.saveHouseholdMember(
+            HouseholdMember(householdID: household.id, cloudIdentity: "cloud-user-record-2", name: "Mara")
+        )
+        XCTAssertEqual(saved.id, HouseholdMember.stableID(for: "cloud-user-record-2"))
+        let portable = try await repository!.exportHousehold()
+        XCTAssertEqual(portable.members.map(\.name), ["Mara"])
+        XCTAssertEqual(try PortableHouseholdCodec.decode(PortableHouseholdCodec.encode(portable)).members, portable.members)
+        await repository!.closeSQLiteForTesting()
+        repository = nil
+
+        let reopened = try LocalRepository(fileURL: databaseURL)
+        let names = try await reopened.fetchHouseholdMembers().map(\.name)
+        let mutations = try await reopened.pendingMutations()
+        XCTAssertEqual(names, ["Mara"])
+        XCTAssertTrue(mutations.contains { $0.entityKind == .householdMember })
+        try await assertIntegrity(reopened)
+        await reopened.closeSQLiteForTesting()
+    }
+
+    private func exerciseAdversarialHouseholdReplacementReset(
+        _ repository: any RecipeRepository,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws {
+        let household = try await repository.createHousehold(name: "Old collection")
+        _ = try await repository.saveHouseholdMember(
+            HouseholdMember(
+                householdID: household.id,
+                cloudIdentity: "old-cloud-identity",
+                name: "Old member"
+            )
+        )
+        _ = try await repository.saveCategory(
+            RecipeCategory(householdID: household.id, name: "Old category")
+        )
+        let activeRecipe = try await repository.saveRecipe(
+            Recipe(householdID: household.id, name: "Old recipe", rawIngredients: "1 kg flour"),
+            expectedRevision: nil
+        )
+        let deletedRecipe = try await repository.saveRecipe(
+            Recipe(householdID: household.id, name: "Deleted recipe"),
+            expectedRevision: nil
+        )
+        try await repository.deleteRecipe(id: deletedRecipe.id)
+        _ = try await repository.addManualShoppingItem("Old shopping item")
+
+        let batchID = UUID()
+        let selections = activeRecipe.ingredientLines.map { IngredientSelection(line: $0) }
+        let batchedItems = try await repository.addIngredients(
+            recipe: activeRecipe,
+            selections: selections,
+            multiplier: 1,
+            batchID: batchID
+        )
+        XCTAssertFalse(batchedItems.isEmpty, file: file, line: line)
+
+        let customAisleOrder = Array(Aisle.defaultOrder.reversed())
+        _ = try await repository.saveAisleOrder(customAisleOrder)
+        let decision = CupWeightDecision(
+            ingredientIdentity: "old flour",
+            kind: .confirmed,
+            gramsPerCup: 120,
+            profileID: "old-profile"
+        )
+        _ = try await repository.saveMeasurementDecision(decision)
+        let mealDate = try LocalDate(year: 2026, month: 11, day: 12)
+        _ = try await repository.saveMeal(
+            MealEntry(
+                householdID: household.id,
+                date: mealDate,
+                recipeID: activeRecipe.id,
+                recipeTitleSnapshot: activeRecipe.name
+            ),
+            expectedRevision: nil
+        )
+
+        let importRunID = UUID()
+        let imported = Recipe(householdID: household.id, name: "Imported old recipe")
+        let initialImport = try await repository.importRecipes([imported], runID: importRunID)
+        XCTAssertEqual(initialImport.created, 1, file: file, line: line)
+
+        // Create applied-mutation IDs, winning versions, a revision, and a
+        // conflict marker. Replaying these exact mutations after reset proves
+        // that the hidden synchronization tables were cleared as well.
+        let localMutations = try await repository.pendingMutations()
+        let oldDeviceID = try XCTUnwrap(localMutations.first?.deviceID, file: file, line: line)
+        let remote = InMemoryRepository(seed: .empty(deviceID: UUID()))
+        try await remote.applyRemoteMutations(localMutations)
+        let receivedRemoteRecipe = try await remote.recipe(id: activeRecipe.id)
+        var remoteRecipe = try XCTUnwrap(
+            receivedRemoteRecipe,
+            file: file,
+            line: line
+        )
+        remoteRecipe.name = "Remote replacement winner"
+        _ = try await remote.saveRecipe(remoteRecipe, expectedRevision: remoteRecipe.revisionID)
+        let remoteMutations = try await remote.pendingMutations()
+        try await repository.applyRemoteMutations(remoteMutations)
+
+        let membersBeforeReset = try await repository.fetchHouseholdMembers()
+        let recipesBeforeReset = try await repository.fetchRecipes(query: RecipeQuery())
+        let deletedBeforeReset = try await repository.fetchDeletedRecipes()
+        let revisionsBeforeReset = try await repository.recipeRevisions(id: activeRecipe.id)
+        let conflictsBeforeReset = try await repository.fetchConflictingRecipes()
+        let categoriesBeforeReset = try await repository.fetchCategories()
+        let shoppingBeforeReset = try await repository.fetchShoppingItems()
+        let aisleOrderBeforeReset = try await repository.fetchAisleOrder()
+        let decisionsBeforeReset = try await repository.fetchMeasurementDecisions()
+        let mealsBeforeReset = try await repository.fetchMeals(from: mealDate, through: mealDate)
+        XCTAssertEqual(membersBeforeReset.count, 1, file: file, line: line)
+        XCTAssertFalse(recipesBeforeReset.isEmpty, file: file, line: line)
+        XCTAssertEqual(deletedBeforeReset.map(\.id), [deletedRecipe.id], file: file, line: line)
+        XCTAssertFalse(revisionsBeforeReset.isEmpty, file: file, line: line)
+        XCTAssertEqual(conflictsBeforeReset.map(\.id), [activeRecipe.id], file: file, line: line)
+        XCTAssertFalse(categoriesBeforeReset.isEmpty, file: file, line: line)
+        XCTAssertFalse(shoppingBeforeReset.isEmpty, file: file, line: line)
+        XCTAssertEqual(aisleOrderBeforeReset, customAisleOrder, file: file, line: line)
+        XCTAssertEqual(decisionsBeforeReset[decision.ingredientIdentity], decision, file: file, line: line)
+        XCTAssertEqual(
+            mealsBeforeReset.count,
+            1,
+            file: file,
+            line: line
+        )
+
+        try await repository.resetForHouseholdReplacement()
+        // A second reset models duplicate confirmation/retry and must remain safe.
+        try await repository.resetForHouseholdReplacement()
+
+        try await assertRepositoryIsEmptyAfterReplacement(
+            repository,
+            oldRecipeIDs: [activeRecipe.id, deletedRecipe.id],
+            mealDate: mealDate,
+            file: file,
+            line: line
+        )
+
+        // Device identity is intentionally device-local and must survive the
+        // destructive household replacement.
+        let replacementHousehold = try await repository.createHousehold(name: "Replacement")
+        let replacementMutations = try await repository.pendingMutations()
+        XCTAssertEqual(replacementMutations.first?.deviceID, oldDeviceID, file: file, line: line)
+
+        // Global idempotency registries must not suppress operations in the
+        // replacement household when an old run or batch identifier is reused.
+        let replacementRecipe = try await repository.saveRecipe(
+            Recipe(
+                householdID: replacementHousehold.id,
+                name: "Replacement recipe",
+                rawIngredients: "1 kg flour"
+            ),
+            expectedRevision: nil
+        )
+        let replacementBatch = try await repository.addIngredients(
+            recipe: replacementRecipe,
+            selections: replacementRecipe.ingredientLines.map { IngredientSelection(line: $0) },
+            multiplier: 1,
+            batchID: batchID
+        )
+        XCTAssertFalse(replacementBatch.isEmpty, file: file, line: line)
+        let replacementImport = try await repository.importRecipes(
+            [Recipe(householdID: replacementHousehold.id, name: "Replacement import")],
+            runID: importRunID
+        )
+        XCTAssertEqual(replacementImport.created, 1, file: file, line: line)
+
+        try await repository.resetForHouseholdReplacement()
+        let replay = localMutations + remoteMutations
+        try await repository.applyRemoteMutations(replay)
+        let replayedHousehold = try await repository.currentHousehold()
+        let replayedRecipe = try await repository.recipe(id: activeRecipe.id)
+        XCTAssertEqual(replayedHousehold?.id, household.id, file: file, line: line)
+        XCTAssertEqual(
+            replayedRecipe?.name,
+            "Remote replacement winner",
+            file: file,
+            line: line
+        )
+
+        // Leave the store empty so the caller can close and reopen it to check
+        // that no old rows resurrect across a process restart.
+        try await repository.resetForHouseholdReplacement()
+        try await assertRepositoryIsEmptyAfterReplacement(
+            repository,
+            oldRecipeIDs: [activeRecipe.id, deletedRecipe.id],
+            mealDate: mealDate,
+            file: file,
+            line: line
+        )
+    }
+
+    private func assertRepositoryIsEmptyAfterReplacement(
+        _ repository: any RecipeRepository,
+        oldRecipeIDs: [EntityID],
+        mealDate: LocalDate,
+        file: StaticString,
+        line: UInt
+    ) async throws {
+        let household = try await repository.currentHousehold()
+        let members = try await repository.fetchHouseholdMembers()
+        let recipes = try await repository.fetchRecipes(query: RecipeQuery())
+        let deletedRecipes = try await repository.fetchDeletedRecipes()
+        XCTAssertNil(household, file: file, line: line)
+        XCTAssertTrue(members.isEmpty, file: file, line: line)
+        XCTAssertTrue(recipes.isEmpty, file: file, line: line)
+        XCTAssertTrue(deletedRecipes.isEmpty, file: file, line: line)
+        for recipeID in oldRecipeIDs {
+            let revisions = try await repository.recipeRevisions(id: recipeID)
+            XCTAssertTrue(revisions.isEmpty, file: file, line: line)
+        }
+        let conflicts = try await repository.fetchConflictingRecipes()
+        let categories = try await repository.fetchCategories()
+        let shopping = try await repository.fetchShoppingItems()
+        let aisleOrder = try await repository.fetchAisleOrder()
+        let decisions = try await repository.fetchMeasurementDecisions()
+        let meals = try await repository.fetchMeals(from: mealDate, through: mealDate)
+        let mutations = try await repository.pendingMutations()
+        XCTAssertTrue(conflicts.isEmpty, file: file, line: line)
+        XCTAssertTrue(categories.isEmpty, file: file, line: line)
+        XCTAssertTrue(shopping.isEmpty, file: file, line: line)
+        XCTAssertEqual(aisleOrder, Aisle.defaultOrder, file: file, line: line)
+        XCTAssertTrue(decisions.isEmpty, file: file, line: line)
+        XCTAssertTrue(meals.isEmpty, file: file, line: line)
+        XCTAssertTrue(mutations.isEmpty, file: file, line: line)
     }
 
     private func names(matching text: String, in repository: LocalRepository) async throws -> [String] {

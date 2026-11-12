@@ -8,6 +8,8 @@ private struct AppRuntimeConfiguration: Sendable {
     var resetUITestStore: Bool
     var uiTestSeed: String?
     var uiTestPrivateNetworkErrorHost: String?
+    var uiTestParticipants: Bool
+    var uiTestShareReplacementWarning: Bool
     var disableCloud: Bool
 
     static var current: AppRuntimeConfiguration {
@@ -18,6 +20,8 @@ private struct AppRuntimeConfiguration: Sendable {
             resetUITestStore: environment["SAFFRON_UI_TEST_RESET"] == "1",
             uiTestSeed: environment["SAFFRON_UI_TEST_SEED"]?.lowercased(),
             uiTestPrivateNetworkErrorHost: environment["SAFFRON_UI_TEST_PRIVATE_NETWORK_ERROR_HOST"],
+            uiTestParticipants: environment["SAFFRON_UI_TEST_PARTICIPANTS"] == "1",
+            uiTestShareReplacementWarning: environment["SAFFRON_UI_TEST_SHARE_REPLACEMENT_WARNING"] == "1",
             disableCloud: environment["SAFFRON_DISABLE_CLOUD"] == "1" || storeID?.isEmpty == false
         )
     }
@@ -64,18 +68,25 @@ struct SaffronApp: App {
     var body: some Scene {
         WindowGroup {
             RootView().environmentObject(model).task {
-                CloudShareAcceptanceBridge.handler = { metadata in
-                    Task { await model.acceptCloudShare(metadata) }
-                }
                 await model.start()
+                CloudShareAcceptanceBridge.handler = { metadata in
+                    Task { await model.receiveCloudShareInvitation(metadata) }
+                }
             }
         }
     }
 }
 
+struct PendingCloudShareAcceptance: Identifiable {
+    let id = UUID()
+    let existingCollectionName: String
+}
+
 @MainActor
 final class AppModel: ObservableObject {
     @Published var household: Household?
+    @Published var householdMembers: [HouseholdMember] = []
+    @Published var cloudParticipants: [HouseholdCloudParticipant] = []
     @Published var recipes: [Recipe] = []
     @Published var categories: [RecipeCategory] = []
     @Published var shoppingItems: [ShoppingItem] = []
@@ -89,6 +100,9 @@ final class AppModel: ObservableObject {
     @Published var storageFailureMessage: String?
     @Published var isBusy = false
     @Published private(set) var isStarting = true
+    @Published private(set) var lastSuccessfulCloudSyncAt: Date? = nil
+    @Published var pendingCloudShareAcceptance: PendingCloudShareAcceptance?
+    @Published private(set) var isAcceptingCloudShare = false
     private(set) var repository: any RecipeRepository
     let clipboardImporter = ClipboardImportService()
     private(set) var photoStore: any PhotoAssetStore
@@ -97,6 +111,9 @@ final class AppModel: ObservableObject {
     private var mutationTransport: (any MutationTransport)?
     private var cloudAssets: (any CloudPhotoAssetTransport)?
     private let cloudRouteDefaultsKey = "Saffron.HouseholdCloudRoute"
+    private let cloudReplacementAttemptDefaultsKey = "Saffron.HouseholdReplacementAttempt"
+    private let lastCloudSyncHouseholdDefaultsKey = "Saffron.LastCloudSync.HouseholdID"
+    private let lastCloudSyncDateDefaultsKey = "Saffron.LastCloudSync.Date"
     private let cloudContainerIdentifier = "iCloud.de.akoller.saffron"
     private let opensApplicationStore: Bool
     private let runtimeConfiguration: AppRuntimeConfiguration
@@ -106,6 +123,7 @@ final class AppModel: ObservableObject {
     private var mealRefreshGeneration = 0
     private let cupWeightInferrer: any CupWeightInferring
     private var pendingCupWeightInferences: Set<String> = []
+    private var pendingCloudShareMetadata: CKShare.Metadata?
 
     init(repository: (any RecipeRepository)? = nil, photoStore: (any PhotoAssetStore)? = nil,
          sharingService: (any HouseholdSharingService)? = nil,
@@ -141,7 +159,11 @@ final class AppModel: ObservableObject {
               let host = runtimeConfiguration.uiTestPrivateNetworkErrorHost else { return nil }
         return SaffronLocalization.errorMessage(DomainError.privateNetworkURL(host))
     }
-
+    var uiTestCloudInvitationURL: URL? {
+        runtimeConfiguration.uiTestParticipants
+            ? URL(string: "https://www.icloud.com/share/saffron-ui-test")
+            : nil
+    }
     func start() async {
         guard !hasStarted else { return }
         hasStarted = true
@@ -175,9 +197,17 @@ final class AppModel: ObservableObject {
         await seedUITestStoreIfNeeded()
         await reloadLocalProjections()
         await migrateLegacyMeasurementDecisionsIfNeeded()
+        if runtimeConfiguration.uiTestShareReplacementWarning, let household {
+            pendingCloudShareAcceptance = PendingCloudShareAcceptance(
+                existingCollectionName: household.name
+            )
+        }
         isStarting = false
         await restoreCloudRouteIfPresent()
-        scheduleBackgroundRefresh()
+        await resumePendingHouseholdReplacementIfNeeded()
+        if persistedHouseholdReplacementAttempt() == nil {
+            scheduleBackgroundRefresh()
+        }
     }
     func retryPersistentStore() async {
         do {
@@ -211,6 +241,8 @@ final class AppModel: ObservableObject {
     private func reloadLocalProjections() async {
         do {
             household = try await repository.currentHousehold()
+            householdMembers = try await repository.fetchHouseholdMembers()
+            restoreLastSuccessfulCloudSync(for: household?.id)
             recipes = try await repository.fetchRecipes(query: query)
             categories = try await repository.fetchCategories()
             shoppingItems = try await repository.fetchShoppingItems()
@@ -669,29 +701,217 @@ final class AppModel: ObservableObject {
         return try await clipboardImporter.prepare(text, householdID: household.id)
     }
     func createHouseholdShare() async -> URL? {
+        if runtimeConfiguration.uiTestParticipants {
+            return URL(string: "https://www.icloud.com/share/saffron-ui-test")
+        }
         guard let household, let sharingService else { return nil }
         do {
-            let invitation = try await sharingService.createShare(householdID: household.id, title: household.name)
+            let invitationTitle = "Open in Saffron: " + household.name
+            let invitation = try await sharingService.createShare(
+                householdID: household.id,
+                title: invitationTitle
+            )
             persistCloudRoute(invitation.route)
-            try await syncCoordinator?.synchronize()
+            if let syncCoordinator {
+                try await syncCoordinator.synchronize()
+                recordSuccessfulCloudSync(for: household.id)
+            }
             return invitation.url
         } catch { show(error); return nil }
     }
 
+    func householdShareControllerPreparation() async -> CloudKitShareControllerPreparation? {
+        if runtimeConfiguration.uiTestParticipants { return nil }
+        guard let household,
+              let sharingService = sharingService as? CloudKitHouseholdSharingService else { return nil }
+        do { return try await sharingService.controllerPreparation(for: household.id) }
+        catch { show(error); return nil }
+    }
+
     func householdShareStatus() async -> HouseholdShareStatus {
+        if runtimeConfiguration.uiTestParticipants {
+            return HouseholdShareStatus(state: .ownerShared, participantCount: 3)
+        }
         guard let household, let sharingService else { return HouseholdShareStatus(state: .localOnly) }
         do { return try await sharingService.status(for: household.id) }
         catch { show(error); return HouseholdShareStatus(state: .localOnly) }
     }
 
-    func acceptCloudShare(_ metadata: CKShare.Metadata) async {
+    func refreshHouseholdParticipants() async {
+        if runtimeConfiguration.uiTestParticipants {
+            cloudParticipants = [
+                HouseholdCloudParticipant(cloudIdentity: "ui-owner", suggestedName: "Alex",
+                                          role: .owner, state: .accepted, isCurrentUser: true),
+                HouseholdCloudParticipant(cloudIdentity: "ui-member-1", suggestedName: "Mara",
+                                          role: .member, state: .accepted, isCurrentUser: false),
+                HouseholdCloudParticipant(cloudIdentity: "ui-member-2", suggestedName: "Sam",
+                                          role: .member, state: .pending, isCurrentUser: false)
+            ]
+            return
+        }
+        guard let household, let sharingService else {
+            cloudParticipants = []
+            return
+        }
+        do {
+            let participants = try await sharingService.participants(for: household.id)
+                .filter { $0.state != .removed }
+            cloudParticipants = participants
+            var existing = Dictionary(uniqueKeysWithValues: householdMembers.map { ($0.cloudIdentity, $0) })
+            var createdMember = false
+            for participant in participants where existing[participant.cloudIdentity] == nil {
+                guard let suggestedName = participant.suggestedName else { continue }
+                let member = HouseholdMember(
+                    householdID: household.id,
+                    cloudIdentity: participant.cloudIdentity,
+                    name: suggestedName
+                )
+                let saved = try await repository.saveHouseholdMember(member)
+                existing[saved.cloudIdentity] = saved
+                createdMember = true
+            }
+            householdMembers = try await repository.fetchHouseholdMembers()
+            if createdMember { scheduleBackgroundRefresh() }
+        } catch {
+            // Participant discovery is opportunistic. Keep synchronized aliases
+            // available offline and let a later refresh retry CloudKit.
+        }
+    }
+
+    func saveHouseholdMemberName(for participant: HouseholdCloudParticipant, name: String) async -> Bool {
+        guard let household else { return false }
+        do {
+            let member = HouseholdMember(
+                householdID: household.id,
+                cloudIdentity: participant.cloudIdentity,
+                name: name
+            )
+            _ = try await repository.saveHouseholdMember(member)
+            householdMembers = try await repository.fetchHouseholdMembers()
+            scheduleBackgroundRefresh()
+            return true
+        } catch { show(error); return false }
+    }
+
+    func receiveCloudShareInvitation(_ metadata: CKShare.Metadata) async {
+        guard let sharingService else { return }
+        do {
+            let invitedHouseholdID = try await sharingService.invitationHouseholdID(from: metadata)
+            if let currentHousehold = try await repository.currentHousehold(),
+               currentHousehold.id != invitedHouseholdID {
+                pendingCloudShareAcceptance = PendingCloudShareAcceptance(
+                    existingCollectionName: currentHousehold.name
+                )
+                pendingCloudShareMetadata = metadata
+                return
+            }
+            await acceptCloudShare(metadata, replacingExistingCollection: false)
+        } catch { show(error) }
+    }
+
+    func confirmCloudShareReplacement() {
+        guard pendingCloudShareAcceptance != nil,
+              let metadata = pendingCloudShareMetadata else { return }
+        pendingCloudShareAcceptance = nil
+        pendingCloudShareMetadata = nil
+        Task { await acceptCloudShare(metadata, replacingExistingCollection: true) }
+    }
+
+    func cancelCloudShareReplacement() {
+        pendingCloudShareAcceptance = nil
+        pendingCloudShareMetadata = nil
+    }
+
+    private func acceptCloudShare(
+        _ metadata: CKShare.Metadata,
+        replacingExistingCollection: Bool
+    ) async {
         guard let sharingService, let syncCoordinator else { return }
+        guard !isAcceptingCloudShare else { return }
+        isAcceptingCloudShare = true
+        defer { isAcceptingCloudShare = false }
         do {
             let acceptance = try await sharingService.acceptShare(metadata: metadata)
-            persistCloudRoute(acceptance.route)
-            try await syncCoordinator.synchronize(householdID: acceptance.householdID)
+            if replacingExistingCollection {
+                backgroundRefreshTask?.cancel()
+                backgroundRefreshTask = nil
+                backgroundRefreshRequested = false
+                // TODO(sync-reconciliation): replace destructive household replacement with
+                // deterministic database reconciliation once merge semantics are defined.
+                try await performHouseholdReplacement(
+                    HouseholdReplacementAttempt(acceptance: acceptance)
+                )
+            } else {
+                persistCloudRoute(acceptance.route)
+                try await syncCoordinator.synchronize(householdID: acceptance.householdID)
+                recordSuccessfulCloudSync(for: acceptance.householdID)
+            }
             await reload()
+            await refreshHouseholdParticipants()
         } catch { show(error) }
+    }
+
+    private func performHouseholdReplacement(
+        _ attempt: HouseholdReplacementAttempt
+    ) async throws {
+        guard let sharingService, let syncCoordinator else { return }
+        let repository = repository
+        let photoStore = photoStore
+        let actions = HouseholdReplacementActions(
+            resetLocalData: {
+                try await repository.resetForHouseholdReplacement()
+            },
+            activateRoute: { [weak self] route in
+                await sharingService.restore(route: route)
+                await MainActor.run { self?.persistCloudRoute(route) }
+            },
+            synchronize: { [weak self] householdID in
+                try await syncCoordinator.synchronize(householdID: householdID)
+                await MainActor.run { self?.recordSuccessfulCloudSync(for: householdID) }
+            },
+            removeLocalPhotos: {
+                try await photoStore.removeAll()
+            }
+        )
+        try await HouseholdReplacementCoordinator.run(
+            attempt,
+            actions: actions,
+            checkpoint: { [weak self] value in
+                try await MainActor.run {
+                    try self?.persistHouseholdReplacementAttempt(value)
+                }
+            }
+        )
+    }
+
+    private func resumePendingHouseholdReplacementIfNeeded() async {
+        guard let attempt = persistedHouseholdReplacementAttempt(),
+              !isAcceptingCloudShare else { return }
+        isAcceptingCloudShare = true
+        defer { isAcceptingCloudShare = false }
+        do {
+            try await performHouseholdReplacement(attempt)
+            await reload()
+            await refreshHouseholdParticipants()
+        } catch { show(error) }
+    }
+
+    private func persistedHouseholdReplacementAttempt() -> HouseholdReplacementAttempt? {
+        guard let data = UserDefaults.standard.data(forKey: cloudReplacementAttemptDefaultsKey) else {
+            return nil
+        }
+        return try? JSONDecoder().decode(HouseholdReplacementAttempt.self, from: data)
+    }
+
+    private func persistHouseholdReplacementAttempt(
+        _ attempt: HouseholdReplacementAttempt?
+    ) throws {
+        let defaults = UserDefaults.standard
+        guard let attempt else {
+            defaults.removeObject(forKey: cloudReplacementAttemptDefaultsKey)
+            return
+        }
+        defaults.set(try JSONEncoder().encode(attempt), forKey: cloudReplacementAttemptDefaultsKey)
     }
 
     private func restoreCloudRouteIfPresent() async {
@@ -708,6 +928,25 @@ final class AppModel: ObservableObject {
         if let data = try? JSONEncoder().encode(route) {
             UserDefaults.standard.set(data, forKey: cloudRouteDefaultsKey)
         }
+    }
+
+    private func restoreLastSuccessfulCloudSync(for householdID: EntityID?) {
+        let defaults = UserDefaults.standard
+        guard let householdID,
+              defaults.string(forKey: lastCloudSyncHouseholdDefaultsKey) == householdID.uuidString,
+              let date = defaults.object(forKey: lastCloudSyncDateDefaultsKey) as? Date else {
+            lastSuccessfulCloudSyncAt = nil
+            return
+        }
+        lastSuccessfulCloudSyncAt = date
+    }
+
+    private func recordSuccessfulCloudSync(for householdID: EntityID) {
+        let date = Date()
+        let defaults = UserDefaults.standard
+        defaults.set(householdID.uuidString, forKey: lastCloudSyncHouseholdDefaultsKey)
+        defaults.set(date, forKey: lastCloudSyncDateDefaultsKey)
+        lastSuccessfulCloudSyncAt = date
     }
 
     private func rebuildSyncCoordinator() {
@@ -737,22 +976,32 @@ final class AppModel: ObservableObject {
         defaults.set(MeasurementSystem.metric.rawValue, forKey: "measurements.defaultSystem")
         defaults.removeObject(forKey: MeasurementPreferenceDefaults.cupDisplayKey)
         defaults.removeObject(forKey: CupWeightDecisionStorage.key)
+        defaults.removeObject(forKey: lastCloudSyncHouseholdDefaultsKey)
+        defaults.removeObject(forKey: lastCloudSyncDateDefaultsKey)
+        defaults.removeObject(forKey: cloudReplacementAttemptDefaultsKey)
     }
 
     private func performBackgroundRefresh() async {
+        _ = await synchronizeNow()
+    }
+
+    func synchronizeNow() async -> Bool {
         guard let syncCoordinator,
               let localHousehold = try? await repository.currentHousehold(),
-              restoredCloudRoute()?.householdID == localHousehold.id else { return }
+              restoredCloudRoute()?.householdID == localHousehold.id else { return false }
         do {
             try await syncCoordinator.synchronize()
             await reloadLocalProjections()
             await downloadMissingPhotos()
+            recordSuccessfulCloudSync(for: localHousehold.id)
+            return true
         } catch {
             errorMessage = SaffronLocalization.format(
                 "error.cloudSync",
                 table: "Generated",
                 SaffronLocalization.errorMessage(error)
             )
+            return false
         }
     }
 
@@ -850,12 +1099,64 @@ final class AppModel: ObservableObject {
 
 @MainActor
 private enum CloudShareAcceptanceBridge {
-    static var handler: ((CKShare.Metadata) -> Void)?
+    static var handler: ((CKShare.Metadata) -> Void)? {
+        didSet {
+            guard let handler, !pendingMetadata.isEmpty else { return }
+            let pending = pendingMetadata
+            pendingMetadata.removeAll()
+            pending.forEach(handler)
+        }
+    }
+    private static var pendingMetadata: [CKShare.Metadata] = []
+
+    static func receive(_ metadata: CKShare.Metadata) {
+        if let handler {
+            handler(metadata)
+        } else {
+            pendingMetadata.append(metadata)
+        }
+    }
 }
 
 final class SaffronAppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        configurationForConnecting connectingSceneSession: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(
+            name: nil,
+            sessionRole: connectingSceneSession.role
+        )
+        configuration.delegateClass = SaffronSceneDelegate.self
+        return configuration
+    }
+
     func application(_ application: UIApplication, userDidAcceptCloudKitShareWith metadata: CKShare.Metadata) {
-        Task { @MainActor in CloudShareAcceptanceBridge.handler?(metadata) }
+        Task { @MainActor in CloudShareAcceptanceBridge.receive(metadata) }
+    }
+}
+
+final class SaffronSceneDelegate: NSObject, UIWindowSceneDelegate {
+    func scene(
+        _ scene: UIScene,
+        willConnectTo session: UISceneSession,
+        options connectionOptions: UIScene.ConnectionOptions
+    ) {
+        if let metadata = connectionOptions.cloudKitShareMetadata {
+            forward(metadata)
+        }
+    }
+
+    func windowScene(
+        _ windowScene: UIWindowScene,
+        userDidAcceptCloudKitShareWith metadata: CKShare.Metadata
+    ) {
+        forward(metadata)
+    }
+
+    private func forward(_ metadata: CKShare.Metadata) {
+        Task { @MainActor in CloudShareAcceptanceBridge.receive(metadata) }
     }
 }
 
@@ -864,6 +1165,7 @@ private actor UnavailablePhotoStore: PhotoAssetStore {
     init(message: String) { self.message = message }
     func saveJPEG(_ data: Data) async throws -> String { throw DomainError.storage(message) }
     func data(for hash: String) async throws -> Data? { throw DomainError.storage(message) }
+    func removeAll() async throws { throw DomainError.storage(message) }
 }
 
 /// A fail-closed repository used only when the durable store cannot be opened.
@@ -873,8 +1175,11 @@ private actor UnavailableRepository: RecipeRepository {
     let message: String
     init(message: String) { self.message = message }
     private func failure() -> DomainError { .storage(message) }
+    func resetForHouseholdReplacement() async throws { throw failure() }
     func currentHousehold() async throws -> Household? { throw failure() }
     func createHousehold(name: String) async throws -> Household { throw failure() }
+    func fetchHouseholdMembers() async throws -> [HouseholdMember] { throw failure() }
+    func saveHouseholdMember(_ member: HouseholdMember) async throws -> HouseholdMember { throw failure() }
     func fetchRecipes(query: RecipeQuery) async throws -> [Recipe] { throw failure() }
     func recipe(id: EntityID) async throws -> Recipe? { throw failure() }
     func saveRecipe(_ recipe: Recipe, expectedRevision: EntityID?) async throws -> Recipe { throw failure() }

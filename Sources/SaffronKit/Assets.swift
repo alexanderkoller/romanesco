@@ -6,6 +6,7 @@ public protocol PhotoAssetStore: Sendable {
     func saveJPEG(_ data: Data) async throws -> String
     func saveJPEGBatch(_ assets: [String: Data]) async throws
     func data(for hash: String) async throws -> Data?
+    func removeAll() async throws
 }
 
 public func validateJPEGData(_ data: Data) throws {
@@ -92,6 +93,13 @@ public actor FilePhotoAssetStore: PhotoAssetStore {
         let url = directory.appendingPathComponent("\(hash).jpg")
         return FileManager.default.fileExists(atPath: url.path) ? try Data(contentsOf: url) : nil
     }
+    public func removeAll() async throws {
+        let manager = FileManager.default
+        if manager.fileExists(atPath: directory.path) {
+            try manager.removeItem(at: directory)
+        }
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
 }
 
 public actor InMemoryPhotoAssetStore: PhotoAssetStore {
@@ -112,4 +120,5 @@ public actor InMemoryPhotoAssetStore: PhotoAssetStore {
         values = candidate
     }
     public func data(for hash: String) async throws -> Data? { values[hash] }
+    public func removeAll() async throws { values.removeAll() }
 }

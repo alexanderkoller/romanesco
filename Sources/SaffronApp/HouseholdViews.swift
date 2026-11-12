@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 import SaffronKit
 
@@ -41,14 +42,10 @@ struct HouseholdSettingsView: View {
                     Label("Auf diesem iPhone sicher gespeichert", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(SaffronTheme.success)
                 }.padding(.vertical, 4)
-                NavigationLink(destination: HouseholdMembersView()) {
-                    Label("Personen", systemImage: "person.2")
+                NavigationLink(destination: SharingAndSyncView()) {
+                    Label("Teilen & Synchronisieren", systemImage: "person.2")
                 }
-                .accessibilityIdentifier("household.members")
-                NavigationLink(destination: SyncStatusView()) {
-                    Label("Geräte & Synchronisierung", systemImage: "arrow.triangle.2.circlepath")
-                }
-                .accessibilityIdentifier("household.sync")
+                .accessibilityIdentifier("household.sharingAndSync")
                 NavigationLink(destination: HouseholdPreferencesView()) {
                     Label("Darstellung & Verhalten", systemImage: "slider.horizontal.3")
                 }
@@ -176,38 +173,178 @@ struct HouseholdSettingsView: View {
     }
 }
 
-private struct HouseholdMembersView: View {
+private struct SharingAndSyncView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var invitationURL: URL?
     @State private var status = HouseholdShareStatus(state: .localOnly)
+    @State private var pending = 0
+    @State private var isCreatingInvitation = false
+    @State private var invitationFeedback: InvitationFeedback?
+    @State private var isSynchronizing = false
+    @State private var syncFeedback: SyncFeedback?
+    @State private var editingParticipant: HouseholdCloudParticipant?
+
     var body: some View {
         List {
             Section("Personen") {
-                VStack(alignment: .leading, spacing: 4) {
-                    Label("Du", systemImage: "person.crop.circle.fill")
-                    Text("Dieses iPhone").font(.caption).foregroundStyle(.secondary)
+                if model.cloudParticipants.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("Du", systemImage: "person.crop.circle.fill")
+                        Text("Dieses iPhone").font(.caption).foregroundStyle(.secondary)
+                    }
+                } else {
+                    ForEach(model.cloudParticipants) { participant in
+                        Button {
+                            editingParticipant = participant
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: participant.isCurrentUser
+                                      ? "person.crop.circle.fill" : "person.crop.circle")
+                                    .font(.title3)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(displayName(for: participant))
+                                        .foregroundStyle(SaffronTheme.primaryInk)
+                                    Text(participantDescription(participant))
+                                        .font(.caption)
+                                        .foregroundStyle(SaffronTheme.secondaryInk)
+                                }
+                                Spacer()
+                                Image(systemName: "pencil")
+                                    .foregroundStyle(SaffronTheme.secondaryInk)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .accessibilityHint("Bearbeitet den angezeigten Namen")
+                        .accessibilityIdentifier("household.participant.\(participant.cloudIdentity)")
+                    }
                 }
-            }
-            Section {
-                if let invitationURL {
-                    ShareLink(item: invitationURL) {
-                        Label("Einladung teilen", systemImage: "square.and.arrow.up")
-                    }.accessibilityIdentifier("household.shareInvitation")
-                } else if status.state != .participant {
-                    Button("Familie einladen") {
-                        Task {
-                            invitationURL = await model.createHouseholdShare()
-                            status = await model.householdShareStatus()
+                if status.state != .participant {
+                    Button {
+                        createAndPresentInvitation()
+                    } label: {
+                        HStack {
+                            Text(isCreatingInvitation
+                                 ? String(localized: "Einladung wird erstellt …")
+                                 : status.state == .ownerShared
+                                     ? String(localized: "Weitere Person einladen")
+                                     : String(localized: "Familie einladen"))
+                            Spacer()
+                            if isCreatingInvitation {
+                                ProgressView()
+                            } else if invitationFeedback == .ready {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(SaffronTheme.success)
+                                    .accessibilityHidden(true)
+                                    .accessibilityIdentifier("household.invitationSuccessIndicator")
+                            }
                         }
                     }
+                    .disabled(isCreatingInvitation)
+                    .accessibilityValue(invitationFeedback == .ready ? String(localized: "Einladung ist bereit.") : "")
                     .accessibilityIdentifier("household.invite")
+                }
+                if let invitationFeedback, invitationFeedback != .ready {
+                    Label(invitationFeedback.message, systemImage: invitationFeedback.systemImage)
+                        .font(.footnote)
+                        .foregroundStyle(invitationFeedback.color)
+                        .accessibilityIdentifier("household.invitationFeedback")
                 }
                 Text(statusText).font(.footnote).foregroundStyle(.secondary)
             }
+            Section {
+                Label(status.state == .localOnly ? String(localized: "Nur auf diesem iPhone") : String(localized: "Mit iCloud verbunden"),
+                      systemImage: status.state == .localOnly ? "iphone" : "icloud.fill")
+                LabeledContent("Zuletzt synchronisiert") {
+                    Text(lastSuccessfulSyncText)
+                }
+                .accessibilityIdentifier("sync.lastSuccessful")
+                LabeledContent("Lokale Änderungen", value: "\(pending)")
+                Button {
+                    synchronize()
+                } label: {
+                    HStack {
+                        Text(isSynchronizing
+                             ? String(localized: "Synchronisierung läuft …")
+                             : String(localized: "Jetzt synchronisieren"))
+                        Spacer()
+                        if isSynchronizing {
+                            ProgressView()
+                        } else if syncFeedback == .completed {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(SaffronTheme.success)
+                                .accessibilityHidden(true)
+                                .accessibilityIdentifier("sync.successIndicator")
+                        }
+                    }
+                }
+                .disabled(isSynchronizing)
+                .accessibilityValue(syncFeedback == .completed ? String(localized: "Synchronisierung abgeschlossen.") : "")
+                .accessibilityIdentifier("sync.refresh")
+                if let syncFeedback, syncFeedback != .completed {
+                    Label(syncFeedback.message, systemImage: syncFeedback.systemImage)
+                        .font(.footnote)
+                        .foregroundStyle(syncFeedback.color)
+                        .accessibilityIdentifier("sync.feedback")
+                }
+            } header: {
+                Text("iCloud")
+            } footer: {
+                Text(status.state == .localOnly
+                     ? String(localized: "Die Sammlung ist noch nicht geteilt. Erstelle unter Personen eine Einladung, um die Synchronisierung einzurichten.")
+                     : String(localized: "Rezepte, Einkaufsliste, Planung und Fotos werden über die gemeinsame iCloud-Sammlung synchronisiert."))
+            }
         }
         .saffronScrollableBackground()
-        .navigationTitle("Mitglieder")
-        .task { status = await model.householdShareStatus() }
+        .refreshable { await refreshStatus(reloadLocal: false) }
+        .navigationTitle("Teilen & Synchronisieren")
+        .task { await refreshStatus(reloadLocal: true) }
+        .sheet(item: $editingParticipant) { participant in
+            HouseholdMemberNameEditor(
+                participant: participant,
+                initialName: displayName(for: participant)
+            ) { name in
+                await model.saveHouseholdMemberName(for: participant, name: name)
+            }
+        }
+    }
+
+    private func presentInvitation() async {
+        let testInvitationURL = model.uiTestCloudInvitationURL
+        let preparation = testInvitationURL == nil
+            ? await model.householdShareControllerPreparation()
+            : nil
+        guard preparation != nil || testInvitationURL != nil else {
+            invitationFeedback = .failed
+            return
+        }
+        CloudInvitationActivityPresenter.present(
+            preparation: preparation,
+            testInvitationURL: testInvitationURL,
+            message: "Install Saffron, then open this invitation and accept it. You can accept it at any time from this message.",
+            onFailure: { invitationFeedback = .failed },
+            onChange: {
+                invitationFeedback = .ready
+                Task { await refreshStatus(reloadLocal: false) }
+            }
+        )
+    }
+
+    private func createAndPresentInvitation() {
+        guard !isCreatingInvitation else { return }
+        invitationFeedback = nil
+        isCreatingInvitation = true
+        Task {
+            let invitationURL = await model.createHouseholdShare()
+            status = await model.householdShareStatus()
+            isCreatingInvitation = false
+            guard invitationURL != nil else {
+                invitationFeedback = .failed
+                UIAccessibility.post(notification: .announcement, argument: invitationFeedback?.message)
+                return
+            }
+            await model.refreshHouseholdParticipants()
+            await presentInvitation()
+            UIAccessibility.post(notification: .announcement, argument: invitationFeedback?.message)
+        }
     }
 
     private var statusText: String {
@@ -215,6 +352,238 @@ private struct HouseholdMembersView: View {
         case .localOnly: String(localized: "Noch nicht über iCloud geteilt.")
         case .ownerShared: String(localized: "Diese Sammlung wird über iCloud geteilt.")
         case .participant: String(localized: "Du verwendest eine über iCloud geteilte Sammlung.")
+        }
+    }
+
+    private var lastSuccessfulSyncText: String {
+        guard let date = model.lastSuccessfulCloudSyncAt else {
+            return String(localized: "Noch nie")
+        }
+        return date.formatted(date: .abbreviated, time: .shortened)
+    }
+
+    private func synchronize() {
+        guard !isSynchronizing else { return }
+        syncFeedback = nil
+        isSynchronizing = true
+        Task {
+            if status.state == .localOnly {
+                await refreshStatus(reloadLocal: true)
+                syncFeedback = .notConfigured
+            } else {
+                let succeeded = await model.synchronizeNow()
+                await refreshStatus(reloadLocal: false)
+                syncFeedback = succeeded ? .completed : .failed
+            }
+            isSynchronizing = false
+            UIAccessibility.post(notification: .announcement, argument: syncFeedback?.message)
+        }
+    }
+
+    private func refreshStatus(reloadLocal: Bool) async {
+        if reloadLocal { await model.reload() }
+        pending = await model.pendingMutationCount()
+        status = await model.householdShareStatus()
+        await model.refreshHouseholdParticipants()
+    }
+
+    private func displayName(for participant: HouseholdCloudParticipant) -> String {
+        model.householdMembers.first(where: { $0.cloudIdentity == participant.cloudIdentity })?.name
+            ?? participant.suggestedName
+            ?? (participant.isCurrentUser ? String(localized: "Du") : String(localized: "Person"))
+    }
+
+    private func participantDescription(_ participant: HouseholdCloudParticipant) -> String {
+        if participant.isCurrentUser { return String(localized: "Du") }
+        if participant.state == .pending { return String(localized: "Einladung ausstehend") }
+        if participant.role == .owner { return String(localized: "Eigentümer:in") }
+        return String(localized: "Mitglied")
+    }
+
+    private enum InvitationFeedback {
+        case ready
+        case failed
+
+        var message: String {
+            switch self {
+            case .ready: String(localized: "Einladung ist bereit.")
+            case .failed: String(localized: "Einladung konnte nicht erstellt werden.")
+            }
+        }
+
+        var systemImage: String { self == .ready ? "checkmark.circle.fill" : "exclamationmark.triangle.fill" }
+        var color: Color { self == .ready ? SaffronTheme.success : SaffronTheme.destructive }
+    }
+
+    private enum SyncFeedback {
+        case completed
+        case notConfigured
+        case failed
+
+        var message: String {
+            switch self {
+            case .completed: String(localized: "Synchronisierung abgeschlossen.")
+            case .notConfigured: String(localized: "iCloud-Synchronisierung ist noch nicht eingerichtet.")
+            case .failed: String(localized: "Synchronisierung fehlgeschlagen.")
+            }
+        }
+
+        var systemImage: String {
+            switch self {
+            case .completed: "checkmark.circle.fill"
+            case .notConfigured: "info.circle.fill"
+            case .failed: "exclamationmark.triangle.fill"
+            }
+        }
+
+        var color: Color {
+            switch self {
+            case .completed: SaffronTheme.success
+            case .notConfigured: SaffronTheme.information
+            case .failed: SaffronTheme.destructive
+            }
+        }
+    }
+}
+
+@MainActor
+private enum CloudInvitationActivityPresenter {
+    static func present(
+        preparation: CloudKitShareControllerPreparation?,
+        testInvitationURL: URL?,
+        message: String,
+        onFailure: @escaping () -> Void,
+        onChange: @escaping () -> Void
+    ) {
+        let itemProvider: NSItemProvider
+        if let preparation {
+            itemProvider = NSItemProvider(object: message as NSString)
+            itemProvider.registerCKShare(
+                preparation.share,
+                container: preparation.container,
+                allowedSharingOptions: .standard
+            )
+        } else if let testInvitationURL {
+            // UI tests run without CloudKit entitlements. Keep their share-sheet
+            // probe to one item provider so it cannot mask the production bug
+            // caused by passing text and collaboration as separate items.
+            itemProvider = NSItemProvider(object: testInvitationURL as NSURL)
+        } else {
+            onFailure()
+            return
+        }
+        let configuration = UIActivityItemsConfiguration(itemProviders: [itemProvider])
+        configuration.metadataProvider = { key in
+            switch key {
+            case .title:
+                return "Saffron invitation"
+            case .messageBody:
+                return message
+            default:
+                return nil
+            }
+        }
+        if preparation != nil {
+            configuration.perItemMetadataProvider = { _, key in
+                guard key == .collaborationModeRestrictions else { return nil }
+                return [UIActivityViewController.CollaborationModeRestriction(disabledMode: .sendCopy)]
+            }
+        }
+        let controller = UIActivityViewController(activityItemsConfiguration: configuration)
+        controller.completionWithItemsHandler = { _, completed, _, error in
+            Task { @MainActor in
+                if error != nil {
+                    onFailure()
+                } else if completed {
+                    onChange()
+                }
+            }
+        }
+
+        guard let presenter = frontmostViewController() else {
+            onFailure()
+            return
+        }
+        if let popover = controller.popoverPresentationController {
+            popover.sourceView = presenter.view
+            popover.sourceRect = CGRect(
+                x: presenter.view.bounds.midX,
+                y: presenter.view.bounds.midY,
+                width: 1,
+                height: 1
+            )
+        }
+        presenter.present(controller, animated: true)
+    }
+
+    private static func frontmostViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let root = scenes
+            .flatMap(\.windows)
+            .first(where: { $0.isKeyWindow })?
+            .rootViewController
+        return frontmostViewController(from: root)
+    }
+
+    private static func frontmostViewController(from controller: UIViewController?) -> UIViewController? {
+        if let presented = controller?.presentedViewController {
+            return frontmostViewController(from: presented)
+        }
+        if let navigation = controller as? UINavigationController {
+            return frontmostViewController(from: navigation.visibleViewController)
+        }
+        if let tabs = controller as? UITabBarController {
+            return frontmostViewController(from: tabs.selectedViewController)
+        }
+        return controller
+    }
+}
+
+private struct HouseholdMemberNameEditor: View {
+    let participant: HouseholdCloudParticipant
+    let onSave: (String) async -> Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var isSaving = false
+
+    init(participant: HouseholdCloudParticipant, initialName: String,
+         onSave: @escaping (String) async -> Bool) {
+        self.participant = participant
+        self.onSave = onSave
+        _name = State(initialValue: initialName)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Name", text: $name)
+                    .textContentType(.name)
+                    .accessibilityIdentifier("household.memberName")
+                if let suggestedName = participant.suggestedName, suggestedName != name {
+                    Button {
+                        name = suggestedName
+                    } label: {
+                        LabeledContent("Von iCloud übernehmen", value: suggestedName)
+                    }
+                }
+            }
+            .navigationTitle("Person benennen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Sichern") {
+                        isSaving = true
+                        Task {
+                            if await onSave(name) { dismiss() }
+                            isSaving = false
+                        }
+                    }
+                    .disabled(isSaving || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
         }
     }
 }
@@ -271,34 +640,6 @@ private struct HouseholdPreferencesView: View {
         }
         .saffronScrollableBackground()
         .navigationTitle("Darstellung & Verhalten")
-    }
-}
-
-private struct SyncStatusView: View {
-    @EnvironmentObject private var model: AppModel
-    @State private var pending = 0
-    @State private var status = HouseholdShareStatus(state: .localOnly)
-    var body: some View {
-        List {
-            LabeledContent("Lokale Änderungen", value: "\(pending)")
-            Label(status.state == .localOnly ? String(localized: "Nur auf diesem iPhone") : String(localized: "Mit iCloud verbunden"),
-                  systemImage: status.state == .localOnly ? "iphone" : "icloud.fill")
-            Text(status.state == .localOnly
-                 ? String(localized: "Die Sammlung ist noch nicht geteilt. Erstelle unter Personen eine Einladung, um die Synchronisierung einzurichten.")
-                 : String(localized: "Rezepte, Einkaufsliste, Planung und Fotos werden über die gemeinsame iCloud-Sammlung synchronisiert."))
-                .font(.footnote).foregroundStyle(.secondary)
-            Button("Jetzt synchronisieren") { Task { await refresh() } }
-                .accessibilityIdentifier("sync.refresh")
-        }
-        .saffronScrollableBackground()
-        .navigationTitle("Synchronisierung")
-        .task { await refresh() }
-    }
-
-    private func refresh() async {
-        await model.reload()
-        pending = await model.pendingMutationCount()
-        status = await model.householdShareStatus()
     }
 }
 

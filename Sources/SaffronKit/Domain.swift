@@ -181,6 +181,32 @@ public struct Household: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+public struct HouseholdMember: Codable, Hashable, Sendable, Identifiable {
+    public var id: EntityID
+    public var householdID: EntityID
+    public var cloudIdentity: String
+    public var name: String
+    public var updatedAt: Date
+    public var isDeleted: Bool
+
+    public init(householdID: EntityID, cloudIdentity: String, name: String,
+                updatedAt: Date = .now, isDeleted: Bool = false) {
+        self.id = Self.stableID(for: cloudIdentity)
+        self.householdID = householdID
+        self.cloudIdentity = cloudIdentity
+        self.name = name
+        self.updatedAt = updatedAt
+        self.isDeleted = isDeleted
+    }
+
+    public static func stableID(for cloudIdentity: String) -> EntityID {
+        let digest = sha256(Data(("household-member:" + cloudIdentity).utf8))
+        let value = String(digest.prefix(32))
+        let formatted = "\(value.prefix(8))-\(value.dropFirst(8).prefix(4))-\(value.dropFirst(12).prefix(4))-\(value.dropFirst(16).prefix(4))-\(value.dropFirst(20).prefix(12))"
+        return EntityID(uuidString: formatted)!
+    }
+}
+
 public enum MealSlot: String, Codable, CaseIterable, Sendable {
     case breakfast = "Frühstück"
     case lunch = "Mittagessen"
@@ -257,17 +283,20 @@ public struct PortableHousehold: Codable, Sendable {
     public var recipes: [Recipe]
     public var categories: [RecipeCategory]
     public var shoppingItems: [ShoppingItem]
+    public var members: [HouseholdMember]
     public var meals: [MealEntry]
     public var aisleOrder: [Aisle]
     public var measurementDecisions: [String: CupWeightDecision]
     public var assets: [String: Data]
     public init(formatVersion: Int = 1, exportedAt: Date = .now, household: Household,
-                recipes: [Recipe], categories: [RecipeCategory], shoppingItems: [ShoppingItem], meals: [MealEntry],
+                recipes: [Recipe], categories: [RecipeCategory], shoppingItems: [ShoppingItem],
+                members: [HouseholdMember] = [], meals: [MealEntry],
                 aisleOrder: [Aisle] = Aisle.defaultOrder,
                 measurementDecisions: [String: CupWeightDecision] = [:],
                 assets: [String: Data] = [:]) {
         self.formatVersion = formatVersion; self.exportedAt = exportedAt; self.household = household
-        self.recipes = recipes; self.categories = categories; self.shoppingItems = shoppingItems; self.meals = meals
+        self.recipes = recipes; self.categories = categories; self.shoppingItems = shoppingItems
+        self.members = members; self.meals = meals
         self.aisleOrder = Aisle.normalizedOrder(aisleOrder)
         self.measurementDecisions = measurementDecisions
         self.assets = assets
@@ -275,7 +304,7 @@ public struct PortableHousehold: Codable, Sendable {
 }
 
 public struct Mutation: Codable, Hashable, Sendable, Identifiable {
-    public enum EntityKind: String, Codable, Sendable { case household, recipe, category, shoppingItem, shoppingBatch, shoppingListSettings, measurementDecision, meal }
+    public enum EntityKind: String, Codable, Sendable { case household, householdMember, recipe, category, shoppingItem, shoppingBatch, shoppingListSettings, measurementDecision, meal }
     public var id: EntityID
     public var householdID: EntityID
     public var entityKind: EntityKind

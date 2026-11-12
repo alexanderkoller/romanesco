@@ -115,6 +115,11 @@ final class SQLiteRepositoryStorage {
 
     // MARK: - Public repository operations
 
+    func resetForHouseholdReplacement() throws {
+        let deviceID = try readMetadata().deviceID
+        try replaceAll(with: .empty(deviceID: deviceID))
+    }
+
     func currentHousehold() throws -> Household? {
         var result: Household?
         try database.query(Self.householdSelect + " LIMIT 1") { result = try Self.readHousehold($0) }
@@ -133,6 +138,18 @@ final class SQLiteRepositoryStorage {
             try enqueue(value, kind: .household, id: value.id, field: "content")
             return value
         }
+    }
+
+    func fetchHouseholdMembers() throws -> [HouseholdMember] {
+        var values: [HouseholdMember] = []
+        try database.query(Self.householdMemberSelect + " WHERE is_deleted = 0 ORDER BY name, id") {
+            values.append(try Self.readHouseholdMember($0))
+        }
+        return values
+    }
+
+    func saveHouseholdMember(_ member: HouseholdMember) throws -> HouseholdMember {
+        try database.transaction { try saveHouseholdMemberInTransaction(member) }
     }
 
     func fetchRecipes(query: RecipeQuery) throws -> [Recipe] {
@@ -547,6 +564,26 @@ final class SQLiteRepositoryStorage {
         return value
     }
 
+    private func saveHouseholdMemberInTransaction(_ input: HouseholdMember) throws -> HouseholdMember {
+        guard try currentHousehold()?.id == input.householdID else { throw DomainError.accessDenied }
+        let identity = input.cloudIdentity.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = input.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !identity.isEmpty, identity.count <= 512 else {
+            throw DomainError.validation("Household member identity is invalid.")
+        }
+        guard !name.isEmpty, name.count <= 80 else {
+            throw DomainError.validation("Household member name must contain 1–80 characters.")
+        }
+        var value = input
+        value.id = HouseholdMember.stableID(for: identity)
+        value.cloudIdentity = identity
+        value.name = name
+        value.updatedAt = .now
+        try upsertHouseholdMember(value)
+        try enqueue(value, kind: .householdMember, id: value.id, field: value.isDeleted ? "deleted" : "content")
+        return value
+    }
+
     private func saveCategoryInTransaction(_ input: RecipeCategory) throws -> RecipeCategory {
         guard try currentHousehold()?.id == input.householdID else { throw DomainError.accessDenied }
         let name = input.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -697,6 +734,8 @@ final class SQLiteRepositoryStorage {
         switch mutation.entityKind {
         case .household:
             try upsertHousehold(JSONDecoder.storage.decode(Household.self, from: mutation.payload))
+        case .householdMember:
+            try upsertHouseholdMember(JSONDecoder.storage.decode(HouseholdMember.self, from: mutation.payload))
         case .recipe:
             var value = try JSONDecoder.storage.decode(Recipe.self, from: mutation.payload)
             let current = try recipeIncludingDeleted(id: value.id)
@@ -759,6 +798,29 @@ final class SQLiteRepositoryStorage {
         )
     }
 
+    private func upsertHouseholdMember(_ value: HouseholdMember) throws {
+        try database.execute(
+            """
+            INSERT INTO household_members(id, household_id, cloud_identity, name, updated_at, is_deleted)
+            VALUES(?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                household_id = excluded.household_id,
+                cloud_identity = excluded.cloud_identity,
+                name = excluded.name,
+                updated_at = excluded.updated_at,
+                is_deleted = excluded.is_deleted
+            """,
+            bind: { statement in
+                try statement.bind(Self.id(value.id), at: 1)
+                try statement.bind(Self.id(value.householdID), at: 2)
+                try statement.bind(value.cloudIdentity, at: 3)
+                try statement.bind(value.name, at: 4)
+                try statement.bind(value.updatedAt.timeIntervalSince1970, at: 5)
+                try statement.bind(Int64(value.isDeleted ? 1 : 0), at: 6)
+            }
+        )
+    }
+
     private func upsertRecipe(_ value: Recipe) throws {
         try database.execute(
             """
@@ -812,17 +874,13 @@ final class SQLiteRepositoryStorage {
         try database.execute("DELETE FROM recipe_search_short WHERE recipe_id = ?", bind: { try $0.bind(Self.id(value.id), at: 1) })
         if !value.isDeleted {
             try database.execute(
-                "INSERT INTO recipe_search(recipe_id, name, ingredients, directions) VALUES(?, ?, ?, ?)",
+                "INSERT INTO recipe_search(recipe_id, name) VALUES(?, ?)",
                 bind: { statement in
                     try statement.bind(Self.id(value.id), at: 1)
                     try statement.bind(Self.normalizedSearchText(value.name), at: 2)
-                    try statement.bind(Self.normalizedSearchText(value.rawIngredients), at: 3)
-                    try statement.bind(Self.normalizedSearchText(value.directions), at: 4)
                 }
             )
-            for gram in Self.shortSearchGrams(
-                Self.normalizedSearchText(value.name + "\n" + value.rawIngredients + "\n" + value.directions)
-            ) {
+            for gram in recipeSearchGrams(Self.normalizedSearchText(value.name)) {
                 try database.execute(
                     "INSERT INTO recipe_search_short(recipe_id, gram) VALUES(?, ?)",
                     bind: { statement in
@@ -1216,6 +1274,8 @@ final class SQLiteRepositoryStorage {
         try database.query(Self.shoppingSelect) { shoppingItems.append(try Self.readShoppingItem($0)) }
         var meals: [MealEntry] = []
         try database.query(Self.mealSelect) { meals.append(try Self.readMeal($0)) }
+        var members: [HouseholdMember] = []
+        try database.query(Self.householdMemberSelect) { members.append(try Self.readHouseholdMember($0)) }
 
         var revisions: [EntityID: [RecipeRevision]] = [:]
         try database.query("SELECT recipe_id, payload FROM recipe_revisions ORDER BY sequence") { statement in
@@ -1248,6 +1308,7 @@ final class SQLiteRepositoryStorage {
             deviceID: metadata.deviceID,
             logicalCounter: metadata.logicalCounter,
             household: try currentHousehold(),
+            members: Dictionary(uniqueKeysWithValues: members.map { ($0.id, $0) }),
             recipes: Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0) }),
             categories: Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0) }),
             shoppingItems: Dictionary(uniqueKeysWithValues: shoppingItems.map { ($0.id, $0) }),
@@ -1274,7 +1335,7 @@ final class SQLiteRepositoryStorage {
             "recipe_original_documents",
             "conflicting_recipes", "shopping_batch_ids", "import_run_ids", "outbox",
             "applied_mutations", "winning_versions", "measurement_decisions", "aisle_order",
-            "meals", "shopping_items", "recipes", "categories", "household", "metadata"
+            "meals", "shopping_items", "recipes", "categories", "household_members", "household", "metadata"
         ] {
             try database.execute("DELETE FROM \(table)")
         }
@@ -1287,6 +1348,7 @@ final class SQLiteRepositoryStorage {
             }
         )
         if let household = state.household { try upsertHousehold(household) }
+        for member in state.members.values { try upsertHouseholdMember(member) }
         // Parent links are intentionally not foreign-key constrained because
         // remote category mutations can arrive out of order.
         for category in state.categories.values { try upsertCategory(category) }
@@ -1314,6 +1376,9 @@ final class SQLiteRepositoryStorage {
     // MARK: - Row mapping
 
     private static let householdSelect = "SELECT id, name, default_list_id, created_at FROM household"
+    private static let householdMemberSelect = """
+        SELECT id, household_id, cloud_identity, name, updated_at, is_deleted FROM household_members
+        """
     private static let recipeSelect = """
         SELECT r.id, r.household_id, r.revision_id, r.name, r.description_text,
                r.raw_ingredients, r.directions, r.notes, r.nutrition_text, r.servings_text,
@@ -1355,6 +1420,22 @@ final class SQLiteRepositoryStorage {
             defaultListID: try parseID(listID),
             createdAt: Date(timeIntervalSince1970: statement.double(at: 3))
         )
+    }
+
+    private static func readHouseholdMember(_ statement: SQLiteStatement) throws -> HouseholdMember {
+        guard let id = statement.text(at: 0), let householdID = statement.text(at: 1),
+              let identity = statement.text(at: 2), let name = statement.text(at: 3) else {
+            throw DomainError.storage("A household member row is incomplete.")
+        }
+        var value = HouseholdMember(
+            householdID: try parseID(householdID),
+            cloudIdentity: identity,
+            name: name,
+            updatedAt: Date(timeIntervalSince1970: statement.double(at: 4)),
+            isDeleted: statement.int64(at: 5) != 0
+        )
+        value.id = try parseID(id)
+        return value
     }
 
     private static func readRecipeBase(_ statement: SQLiteStatement) throws -> Recipe {
@@ -1518,7 +1599,7 @@ final class SQLiteRepositoryStorage {
         try statement.bind(Int64(value.rating), at: 15)
         try statement.bind(value.sourceName, at: 16)
         try bindOptional(value.sourceURL?.absoluteString, to: statement, at: 17)
-        try statement.bind(normalizedSearchText(value.name + "\n" + value.rawIngredients + "\n" + value.directions), at: 18)
+        try statement.bind(normalizedSearchText(value.name), at: 18)
         try statement.bind(value.createdAt.timeIntervalSince1970, at: 19)
         try statement.bind(value.updatedAt.timeIntervalSince1970, at: 20)
         try statement.bind(Int64(value.isDeleted ? 1 : 0), at: 21)
@@ -1646,16 +1727,6 @@ final class SQLiteRepositoryStorage {
 
     private static func ftsPhrase(_ value: String) -> String {
         "\"\(value.replacingOccurrences(of: "\"", with: "\"\""))\""
-    }
-
-    private static func shortSearchGrams(_ value: String) -> [String] {
-        let characters = Array(value)
-        var grams = Set(characters.map(String.init))
-        guard characters.count > 1 else { return grams.sorted() }
-        for index in 0..<(characters.count - 1) {
-            grams.insert(String(characters[index...index + 1]))
-        }
-        return grams.sorted()
     }
 
     private static func ingredientIdentity(_ text: String) -> String {

@@ -6,7 +6,7 @@ import Foundation
 /// decode or replace an aggregate snapshot. Codable payloads are reserved for
 /// immutable history and synchronization records that are consumed whole.
 enum SQLiteSchema {
-    static let currentVersion = 1
+    static let currentVersion = 3
 
     static func prepare(in database: SQLiteDatabase) throws {
         let storedVersion = try database.userVersion
@@ -17,13 +17,22 @@ enum SQLiteSchema {
         }
 
         if storedVersion == 0 {
-            try createVersionOne(in: database)
+            try createCurrentSchema(in: database)
+        } else {
+            var version = storedVersion
+            if version == 1 {
+                try migrateVersionOneToVersionTwo(in: database)
+                version = 2
+            }
+            if version == 2 {
+                try migrateVersionTwoToVersionThree(in: database)
+            }
         }
 
         try validate(in: database)
     }
 
-    private static func createVersionOne(in database: SQLiteDatabase) throws {
+    private static func createCurrentSchema(in database: SQLiteDatabase) throws {
         try database.transaction {
             try database.execute(
                 """
@@ -39,6 +48,15 @@ enum SQLiteSchema {
                     name TEXT NOT NULL,
                     default_list_id TEXT NOT NULL,
                     created_at REAL NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS household_members (
+                    id TEXT PRIMARY KEY,
+                    household_id TEXT NOT NULL REFERENCES household(id),
+                    cloud_identity TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    updated_at REAL NOT NULL,
+                    is_deleted INTEGER NOT NULL CHECK (is_deleted IN (0, 1))
                 );
 
                 CREATE TABLE recipes (
@@ -248,15 +266,13 @@ enum SQLiteSchema {
                     CREATE VIRTUAL TABLE recipe_search USING fts5(
                         recipe_id UNINDEXED,
                         name,
-                        ingredients,
-                        directions,
                         tokenize='trigram remove_diacritics 1'
                     )
                     """
                 )
             } catch {
                 throw DomainError.unsupported(
-                    "This device's SQLite build does not provide the FTS5 trigram tokenizer required for recipe keyword and substring search."
+                    "This device's SQLite build does not provide the FTS5 trigram tokenizer required for recipe name search."
                 )
             }
 
@@ -264,10 +280,83 @@ enum SQLiteSchema {
         }
     }
 
+    private static func migrateVersionTwoToVersionThree(in database: SQLiteDatabase) throws {
+        try database.transaction {
+            try database.execute(
+                """
+                CREATE TABLE IF NOT EXISTS household_members (
+                    id TEXT PRIMARY KEY,
+                    household_id TEXT NOT NULL REFERENCES household(id),
+                    cloud_identity TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    updated_at REAL NOT NULL,
+                    is_deleted INTEGER NOT NULL CHECK (is_deleted IN (0, 1))
+                )
+                """
+            )
+            try database.execute("UPDATE metadata SET schema_version = 3")
+            try database.setUserVersion(currentVersion)
+        }
+    }
+
+    private static func migrateVersionOneToVersionTwo(in database: SQLiteDatabase) throws {
+        try database.transaction {
+            var recipes: [(id: String, name: String, isDeleted: Bool)] = []
+            try database.query("SELECT id, name, is_deleted FROM recipes") { statement in
+                guard let id = statement.text(at: 0), let name = statement.text(at: 1) else {
+                    throw DomainError.storage("A recipe search entry is incomplete.")
+                }
+                recipes.append((id, name, statement.int64(at: 2) != 0))
+            }
+
+            try database.execute("DROP TABLE recipe_search")
+            do {
+                try database.execute(
+                    "CREATE VIRTUAL TABLE recipe_search USING fts5(recipe_id UNINDEXED, name, tokenize='trigram remove_diacritics 1')"
+                )
+            } catch {
+                throw DomainError.unsupported(
+                    "This device's SQLite build does not provide the FTS5 trigram tokenizer required for recipe name search."
+                )
+            }
+            try database.execute("DELETE FROM recipe_search_short")
+            for recipe in recipes {
+                let normalized = normalizedRecipeSearchText(recipe.name)
+                try database.execute(
+                    "UPDATE recipes SET normalized_search_text = ? WHERE id = ?",
+                    bind: { statement in
+                        try statement.bind(normalized, at: 1)
+                        try statement.bind(recipe.id, at: 2)
+                    }
+                )
+                guard !recipe.isDeleted else { continue }
+                try database.execute(
+                    "INSERT INTO recipe_search(recipe_id, name) VALUES(?, ?)",
+                    bind: { statement in
+                        try statement.bind(recipe.id, at: 1)
+                        try statement.bind(normalized, at: 2)
+                    }
+                )
+                for gram in recipeSearchGrams(normalized) {
+                    try database.execute(
+                        "INSERT INTO recipe_search_short(recipe_id, gram) VALUES(?, ?)",
+                        bind: { statement in
+                            try statement.bind(recipe.id, at: 1)
+                            try statement.bind(gram, at: 2)
+                        }
+                    )
+                }
+            }
+            try database.execute("UPDATE metadata SET schema_version = 2")
+            try database.setUserVersion(2)
+        }
+    }
+
     private static func validate(in database: SQLiteDatabase) throws {
         let requiredColumns: [String: Set<String>] = [
             "metadata": ["singleton", "schema_version", "device_id", "logical_counter"],
             "household": ["id", "name", "default_list_id", "created_at"],
+            "household_members": ["id", "household_id", "cloud_identity", "name", "updated_at", "is_deleted"],
             "recipes": [
                 "id", "household_id", "revision_id", "name", "description_text", "raw_ingredients",
                 "directions", "notes", "nutrition_text", "servings_text", "prep_time_text",
@@ -308,7 +397,7 @@ enum SQLiteSchema {
             "applied_mutations": ["mutation_id"],
             "winning_versions": ["entity_kind", "entity_id", "counter", "device_id", "mutation_id"],
             "recipe_search_short": ["recipe_id", "gram"],
-            "recipe_search": ["recipe_id", "name", "ingredients", "directions"]
+            "recipe_search": ["recipe_id", "name"]
         ]
 
         for (table, expected) in requiredColumns {

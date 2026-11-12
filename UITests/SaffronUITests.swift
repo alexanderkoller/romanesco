@@ -18,6 +18,42 @@ final class SaffronUITests: XCTestCase {
         contentSizeCategory = nil
     }
 
+    func testInvitationHelpExplainsRecipientStartup() throws {
+        launch(reset: true, seed: "empty", language: "de")
+
+        let join = app.buttons["welcome.joinHousehold"]
+        XCTAssertTrue(join.waitForExistence(timeout: 3))
+        join.tap()
+
+        XCTAssertTrue(app.alerts["So nimmst du eine Einladung an"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "keine eigene Sammlung erstellen")
+        ).firstMatch.exists)
+        attachScreenshot(named: "invitation-startup-help")
+    }
+
+    func testExistingCollectionInvitationRequiresDestructiveConfirmation() throws {
+        launch(reset: true, seed: "demo", shareReplacementWarning: true)
+
+        let alert = app.alerts["Lokale Sammlung ersetzen?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@", "Rezepte, Planungen, Einkaufsartikel und Fotos"
+        )).firstMatch.exists)
+        XCTAssertTrue(alert.buttons["Ersetzen & beitreten"].exists)
+        attachScreenshot(named: "cloud-invitation-replacement-warning")
+        alert.buttons["Abbrechen"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(tab("Rezepte", id: "tab.recipes").exists)
+        XCTAssertTrue(app.staticTexts["Test-Pasta"].waitForExistence(timeout: 3),
+                      "Cancelling an invitation must preserve the current recipes")
+
+        relaunch()
+        XCTAssertTrue(app.staticTexts["Test-Pasta"].waitForExistence(timeout: 5),
+                      "Cancelling an invitation must remain side-effect-free after restart")
+        XCTAssertFalse(app.alerts["Lokale Sammlung ersetzen?"].exists)
+    }
+
     func testGermanImportedServingLabelCapitalizesPortionen() throws {
         launch(reset: true, seed: "empty", language: "de")
         createHouseholdIfNeeded()
@@ -112,7 +148,7 @@ final class SaffronUITests: XCTestCase {
 
         tab("Settings", id: "tab.settings").tap()
         XCTAssertFalse(app.staticTexts["Overview"].exists)
-        XCTAssertTrue(app.buttons["household.sync"].exists)
+        XCTAssertTrue(app.buttons["household.sharingAndSync"].exists)
         XCTAssertTrue(app.buttons["household.settings"].exists)
         attachScreenshot(named: "settings-root-hierarchy")
         app.buttons["household.settings"].tap()
@@ -306,8 +342,7 @@ final class SaffronUITests: XCTestCase {
         app.buttons["planning.today"].tap()
 
         tab("Einstellungen", id: "tab.settings").tap()
-        XCTAssertTrue(app.buttons["household.members"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["household.sync"].exists)
+        XCTAssertTrue(app.buttons["household.sharingAndSync"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["household.settings"].exists)
         let paprikaImport = app.buttons["household.importPaprika"]
         if !paprikaImport.waitForExistence(timeout: 1) { app.swipeUp() }
@@ -325,6 +360,85 @@ final class SaffronUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["UI Testsuppe bearbeitet"].waitForExistence(timeout: 5),
                       "A saved recipe must survive app termination and relaunch")
         attachScreenshot(named: "critical-local-workflow")
+    }
+
+    func testCloudActionsAlwaysShowVisualFeedback() throws {
+        launch(reset: true, seed: "empty")
+        createHouseholdIfNeeded()
+
+        tab("Einstellungen", id: "tab.settings").tap()
+        app.buttons["household.sharingAndSync"].tap()
+
+        let invite = app.buttons["household.invite"]
+        XCTAssertTrue(invite.waitForExistence(timeout: 3))
+        invite.tap()
+        let invitationFeedback = app.descendants(matching: .any)["household.invitationFeedback"]
+        XCTAssertTrue(invitationFeedback.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Einladung konnte nicht erstellt werden."].exists)
+        attachScreenshot(named: "invitation-feedback")
+
+        let lastSync = app.descendants(matching: .any)["sync.lastSuccessful"]
+        XCTAssertTrue(lastSync.waitForExistence(timeout: 3))
+        let lastSyncValue = lastSync.value as? String
+        XCTAssertTrue(lastSync.label.contains("Noch nie") || lastSyncValue?.contains("Noch nie") == true)
+        let sync = app.buttons["sync.refresh"]
+        XCTAssertTrue(sync.waitForExistence(timeout: 3))
+        sync.tap()
+        let syncFeedback = app.descendants(matching: .any)["sync.feedback"]
+        XCTAssertTrue(syncFeedback.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["iCloud-Synchronisierung ist noch nicht eingerichtet."].exists)
+        attachScreenshot(named: "cloud-action-feedback")
+    }
+
+    func testSharingShowsMultipleParticipantsAndPersistsAssignedName() throws {
+        launch(reset: true, seed: "empty", participantFixtures: true)
+        createHouseholdIfNeeded()
+        tab("Einstellungen", id: "tab.settings").tap()
+        app.buttons["household.sharingAndSync"].tap()
+
+        XCTAssertTrue(app.buttons["household.participant.ui-owner"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["household.participant.ui-member-1"].exists)
+        XCTAssertTrue(app.buttons["household.participant.ui-member-2"].exists)
+        XCTAssertTrue(app.staticTexts["Einladung ausstehend"].exists)
+        attachScreenshot(named: "multiple-household-participants")
+
+        app.buttons["household.participant.ui-member-1"].tap()
+        let name = app.textFields["household.memberName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        replaceText(in: name, with: "Mara Küche")
+        app.buttons["Sichern"].tap()
+        XCTAssertTrue(app.staticTexts["Mara Küche"].waitForExistence(timeout: 3))
+
+        app.terminate()
+        launch(reset: false, seed: "empty", participantFixtures: true)
+        tab("Einstellungen", id: "tab.settings").tap()
+        app.buttons["household.sharingAndSync"].tap()
+        XCTAssertTrue(app.staticTexts["Mara Küche"].waitForExistence(timeout: 3))
+    }
+
+    func testSharingInvitationPresentsSystemActivitiesInsteadOfBlankSheet() throws {
+        launch(reset: true, seed: "empty", participantFixtures: true)
+        createHouseholdIfNeeded()
+        tab("Einstellungen", id: "tab.settings").tap()
+        app.buttons["household.sharingAndSync"].tap()
+
+        let create = app.buttons["household.invite"]
+        XCTAssertTrue(create.waitForExistence(timeout: 3))
+        create.tap()
+
+        let messages = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Nachrichten", "Messages")
+        ).firstMatch
+        let copy = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Kopieren", "Copy")
+        ).firstMatch
+        _ = messages.waitForExistence(timeout: 5)
+        attachScreenshot(named: "cloud-invitation-system-activities")
+        let hierarchy = XCTAttachment(string: app.debugDescription)
+        hierarchy.name = "cloud-invitation-system-activities-hierarchy"
+        hierarchy.lifetime = .keepAlways
+        add(hierarchy)
+        XCTAssertTrue(messages.exists || copy.waitForExistence(timeout: 2))
     }
 
     func testLightModeHierarchy() throws {
@@ -685,7 +799,9 @@ final class SaffronUITests: XCTestCase {
         locale: String? = nil,
         appearance: String? = "light",
         contentSizeCategory: String? = nil,
-        privateNetworkErrorHost: String? = nil
+        privateNetworkErrorHost: String? = nil,
+        participantFixtures: Bool = false,
+        shareReplacementWarning: Bool = false
     ) {
         self.language = language
         self.appearance = appearance
@@ -701,6 +817,10 @@ final class SaffronUITests: XCTestCase {
         app.launchEnvironment["SAFFRON_UI_TEST_RESET"] = reset ? "1" : "0"
         app.launchEnvironment["SAFFRON_UI_TEST_SEED"] = seed
         app.launchEnvironment["SAFFRON_DISABLE_CLOUD"] = "1"
+        if participantFixtures { app.launchEnvironment["SAFFRON_UI_TEST_PARTICIPANTS"] = "1" }
+        if shareReplacementWarning {
+            app.launchEnvironment["SAFFRON_UI_TEST_SHARE_REPLACEMENT_WARNING"] = "1"
+        }
         if let privateNetworkErrorHost {
             app.launchEnvironment["SAFFRON_UI_TEST_PRIVATE_NETWORK_ERROR_HOST"] = privateNetworkErrorHost
         }

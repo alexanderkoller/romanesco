@@ -22,6 +22,7 @@
 		1FB7A710D68B857E23BB9621 /* SQLiteSchema.swift in Sources */ = {isa = PBXBuildFile; fileRef = 380655130C6C6E82540D017A /* SQLiteSchema.swift */; };
 		232F5CBF72D02641E1F44810 /* CloudSharingArchitectureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03543AF2208E8FE224228474 /* CloudSharingArchitectureTests.swift */; };
 		24468097421560B4FB0565CA /* AppLocalization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7794A91D084F018A9B8D8B81 /* AppLocalization.swift */; };
+		256E5BBA3A3A7247EC8EAA0A /* HouseholdReplacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEB49FD8D6D4E55B70D7F477 /* HouseholdReplacement.swift */; };
 		29A7B3A805382FA136C424C5 /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = D22BA9338C2F1BE3DF2DD297 /* libsqlite3.tbd */; };
 		2C33D09710A0D5241A723AD4 /* SQLiteRepositoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DC6604110BF43DA2197538B /* SQLiteRepositoryTests.swift */; };
 		34C70780915ACC66BB0D4B8E /* PersistenceSyncAdversarialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 333CC3BBC3B8FA94116C85B9 /* PersistenceSyncAdversarialTests.swift */; };
@@ -37,6 +38,7 @@
 		66B014A9AA11F117A8687B60 /* RecipeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5852BC65C194C34CF22CE57 /* RecipeViews.swift */; };
 		698BD853D72E096B035AD29A /* SaffronTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76BAF3257122A270BFF42F2C /* SaffronTheme.swift */; };
 		6AEA66875E3DA68C06F23794 /* DomainFeatureAdversarialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DD8342502CDECC359CF7F51 /* DomainFeatureAdversarialTests.swift */; };
+		6BDB694CAD2C33C0D91BE039 /* HouseholdReplacementCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6B81F5C7B9DBED04FBD1E9F /* HouseholdReplacementCoordinatorTests.swift */; };
 		727DF7F05CFCA82046D86DCA /* PhotoCookingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDEFE2D0559CCD7B80E25FBC /* PhotoCookingViews.swift */; };
 		791677EE8BA1EF3C6FAFE99A /* planning-dark-axxxl.png in Resources */ = {isa = PBXBuildFile; fileRef = E06BD59B65D2920EE1269696 /* planning-dark-axxxl.png */; };
 		7AA3C17C27E065964DB327FC /* RepositoryPerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B5C7A8B1B1F0C30C7C6A525 /* RepositoryPerformanceTests.swift */; };
@@ -171,10 +173,12 @@
 		BA26CCEE605DBDB095C297EF /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		BB788240D1F23B258251E148 /* SQLiteRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLiteRepository.swift; sourceTree = "<group>"; };
 		BCBBC363D0FB3112D66728E4 /* SaffronApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaffronApp.swift; sourceTree = "<group>"; };
+		BEB49FD8D6D4E55B70D7F477 /* HouseholdReplacement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseholdReplacement.swift; sourceTree = "<group>"; };
 		C0E62BAD9D2D9216D0F3ECD6 /* Generated.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Generated.xcstrings; sourceTree = "<group>"; };
 		CDEFE2D0559CCD7B80E25FBC /* PhotoCookingViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoCookingViews.swift; sourceTree = "<group>"; };
 		D00A7002362B707C55E5BCA7 /* SaffronKitTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SaffronKitTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D22BA9338C2F1BE3DF2DD297 /* libsqlite3.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libsqlite3.tbd; path = usr/lib/libsqlite3.tbd; sourceTree = SDKROOT; };
+		D6B81F5C7B9DBED04FBD1E9F /* HouseholdReplacementCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseholdReplacementCoordinatorTests.swift; sourceTree = "<group>"; };
 		D70302F1B2355666740076C3 /* PublicHTTPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublicHTTPClient.swift; sourceTree = "<group>"; };
 		DF1AF6B0C83E4DDCCA5427AD /* Domain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Domain.swift; sourceTree = "<group>"; };
 		E06BD59B65D2920EE1269696 /* planning-dark-axxxl.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "planning-dark-axxxl.png"; sourceTree = "<group>"; };
@@ -240,6 +244,7 @@
 				8F659D72BA75AB9BC0814BE4 /* Assets.swift */,
 				15F73E53EC640B3C3E6701B4 /* CloudAssets.swift */,
 				DF1AF6B0C83E4DDCCA5427AD /* Domain.swift */,
+				BEB49FD8D6D4E55B70D7F477 /* HouseholdReplacement.swift */,
 				307CDA2DFD690A75B7747E36 /* Import.swift */,
 				84F285466C5408626DC11EB4 /* Measurements.swift */,
 				22033B1F8E1915202ECD419E /* PaprikaArchive.swift */,
@@ -266,6 +271,7 @@
 				302065C42386ED5CAF442B04 /* CookingLifecycleTests.swift */,
 				6DD8342502CDECC359CF7F51 /* DomainFeatureAdversarialTests.swift */,
 				1CA8AA4E6A24E272C22C5D27 /* DomainRepositoryTests.swift */,
+				D6B81F5C7B9DBED04FBD1E9F /* HouseholdReplacementCoordinatorTests.swift */,
 				68C601B709D47CAC9927B608 /* ImportArchiveAdversarialTests.swift */,
 				91D95205C9B8C8123793C0D0 /* ImportTests.swift */,
 				77C007778025CAB5E2B4E047 /* IncrementalSyncTests.swift */,
@@ -434,7 +440,17 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					28DBB5CD5A2EB43917CE451B = {
+						DevelopmentTeam = 9NXQ4CD8SJ;
 						TestTargetID = 4C65E88DAFFF6391CA4CCF33;
+					};
+					4378418F8D26613FF62401E8 = {
+						DevelopmentTeam = 9NXQ4CD8SJ;
+					};
+					4C65E88DAFFF6391CA4CCF33 = {
+						DevelopmentTeam = 9NXQ4CD8SJ;
+					};
+					D73B06FBE85A8046F94FBFDE = {
+						DevelopmentTeam = 9NXQ4CD8SJ;
 					};
 				};
 			};
@@ -503,6 +519,7 @@
 				87FE4C2BAF580C2E3C50A4DC /* CookingLifecycleTests.swift in Sources */,
 				6AEA66875E3DA68C06F23794 /* DomainFeatureAdversarialTests.swift in Sources */,
 				5055F5DA675E149246EA2A95 /* DomainRepositoryTests.swift in Sources */,
+				6BDB694CAD2C33C0D91BE039 /* HouseholdReplacementCoordinatorTests.swift in Sources */,
 				067F5DADFB5F5B517E1901E7 /* ImportArchiveAdversarialTests.swift in Sources */,
 				3FD0592B4AD98FDCD418E35E /* ImportTests.swift in Sources */,
 				52ED05DF98AF19F884AA6C10 /* IncrementalSyncTests.swift in Sources */,
@@ -556,6 +573,7 @@
 				5661CB6E8CE7F62019513A09 /* Assets.swift in Sources */,
 				9EFCA29D222C25988969C801 /* CloudAssets.swift in Sources */,
 				E122DE62A1D0948E0493B179 /* Domain.swift in Sources */,
+				256E5BBA3A3A7247EC8EAA0A /* HouseholdReplacement.swift in Sources */,
 				0094F00DD4346E1CF49AAD58 /* Import.swift in Sources */,
 				1407C816464D5F7129642674 /* Measurements.swift in Sources */,
 				06FC8DFA94168CA3372CD102 /* PaprikaArchive.swift in Sources */,
@@ -649,11 +667,13 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Sources/SaffronApp/Saffron.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = Sources/SaffronApp/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = de.akoller.saffron;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -666,11 +686,13 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Sources/SaffronApp/Saffron.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = Sources/SaffronApp/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = de.akoller.saffron;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -706,11 +728,13 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = Sources/SaffronApp/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = de.koller.saffron.local;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SAFFRON_LOCAL_ONLY";
@@ -787,7 +811,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 9NXQ4CD8SJ;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -804,6 +828,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
+				ICLOUD_CONTAINER_ENVIRONMENT = Development;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -868,7 +893,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 9NXQ4CD8SJ;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -879,6 +904,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
+				ICLOUD_CONTAINER_ENVIRONMENT = Production;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
@@ -959,6 +985,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
+				ICLOUD_CONTAINER_ENVIRONMENT = Development;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;

@@ -6,6 +6,8 @@
     <array>
         <string>iCloud.de.akoller.saffron</string>
     </array>
+    <key>com.apple.developer.icloud-container-environment</key>
+    <string>$(ICLOUD_CONTAINER_ENVIRONMENT)</string>
     <key>com.apple.developer.icloud-services</key>
     <array>
         <string>CloudKit</string>

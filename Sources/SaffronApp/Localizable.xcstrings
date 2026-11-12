@@ -700,6 +700,22 @@
         }
       }
     },
+    "Bearbeitet den angezeigten Namen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearbeitet den angezeigten Namen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edits the displayed name"
+          }
+        }
+      }
+    },
     "Beiträge" : {
       "localizations" : {
         "de" : {
@@ -1456,6 +1472,22 @@
         }
       }
     },
+    "Eigentümer:in" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigentümer:in"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Owner"
+          }
+        }
+      }
+    },
     "Ein" : {
       "localizations" : {
         "de" : {
@@ -1585,7 +1617,56 @@
         }
       }
     },
+    "Einladung ausstehend" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladung ausstehend"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitation Pending"
+          }
+        }
+      }
+    },
+    "Einladung ist bereit." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladung ist bereit."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitation is ready."
+          }
+        }
+      }
+    },
+    "Einladung konnte nicht erstellt werden." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladung konnte nicht erstellt werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The invitation could not be created."
+          }
+        }
+      }
+    },
     "Einladung noch nicht verfügbar" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1602,6 +1683,7 @@
       }
     },
     "Einladung teilen" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1613,6 +1695,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Share Invitation"
+          }
+        }
+      }
+    },
+    "Einladung wird erstellt …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladung wird erstellt …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creating invitation…"
           }
         }
       }
@@ -1709,6 +1807,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "Ersetzen & beitreten" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ersetzen & beitreten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace & Join"
           }
         }
       }
@@ -2178,6 +2292,22 @@
         }
       }
     },
+    "Gemeinsame Sammlung wird geladen …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemeinsame Sammlung wird geladen …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading Shared Collection…"
+          }
+        }
+      }
+    },
     "Geplante Mahlzeiten" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2212,6 +2342,7 @@
       }
     },
     "Geräte & Synchronisierung" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2371,6 +2502,38 @@
         }
       }
     },
+    "iCloud" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        }
+      }
+    },
+    "iCloud-Synchronisierung ist noch nicht eingerichtet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud-Synchronisierung ist noch nicht eingerichtet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud synchronization has not been set up yet."
+          }
+        }
+      }
+    },
     "Ihr könnt zunächst lokal beginnen und die Sammlung später über iCloud teilen." : {
       "localizations" : {
         "de" : {
@@ -2463,6 +2626,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Imports a Paprika recipe collection from a paprikarecipes file"
+          }
+        }
+      }
+    },
+    "Installiere Saffron und stelle sicher, dass du auf diesem iPhone bei iCloud angemeldet bist. Öffne danach die Einladung aus Nachrichten oder Mail und tippe auf „Annehmen“. Du musst keine eigene Sammlung erstellen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installiere Saffron und stelle sicher, dass du auf diesem iPhone bei iCloud angemeldet bist. Öffne danach die Einladung aus Nachrichten oder Mail und tippe auf „Annehmen“. Du musst keine eigene Sammlung erstellen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install Saffron and make sure you’re signed in to iCloud on this iPhone. Then open the invitation from Messages or Mail and tap Accept. You don’t need to create your own collection."
           }
         }
       }
@@ -2916,6 +3095,22 @@
         }
       }
     },
+    "Lokale Sammlung ersetzen?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lokale Sammlung ersetzen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace Local Collection?"
+          }
+        }
+      }
+    },
     "Löschen" : {
       "localizations" : {
         "de" : {
@@ -3108,7 +3303,24 @@
         }
       }
     },
+    "Mitglied" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mitglied"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Member"
+          }
+        }
+      }
+    },
     "Mitglieder" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3285,22 +3497,6 @@
         }
       }
     },
-    "Name oder Zutaten" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Name oder Zutaten"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Name or Ingredients"
-          }
-        }
-      }
-    },
     "Neue Kategorie" : {
       "localizations" : {
         "de" : {
@@ -3441,6 +3637,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not shared via iCloud yet."
+          }
+        }
+      }
+    },
+    "Noch nie" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nie"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never"
           }
         }
       }
@@ -3730,6 +3942,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Adjust the value if grinding, preparation, or packing differs from the original assumption."
+          }
+        }
+      }
+    },
+    "Person" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Person"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Person"
+          }
+        }
+      }
+    },
+    "Person benennen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Person benennen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name Person"
           }
         }
       }
@@ -4086,6 +4330,22 @@
         }
       }
     },
+    "Rezeptname" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rezeptname"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recipe name"
+          }
+        }
+      }
+    },
     "Rezepttitel" : {
       "localizations" : {
         "de" : {
@@ -4329,7 +4589,24 @@
         }
       }
     },
+    "So nimmst du eine Einladung an" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So nimmst du eine Einladung an"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How to Accept an Invitation"
+          }
+        }
+      }
+    },
     "Sobald iCloud-Freigaben eingerichtet sind, könnt ihr hier eine Einladung zur gemeinsamen Sammlung öffnen." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4427,6 +4704,7 @@
       }
     },
     "Synchronisierung" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4438,6 +4716,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Synchronization"
+          }
+        }
+      }
+    },
+    "Synchronisierung abgeschlossen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisierung abgeschlossen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronization complete."
+          }
+        }
+      }
+    },
+    "Synchronisierung fehlgeschlagen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisierung fehlgeschlagen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronization failed."
+          }
+        }
+      }
+    },
+    "Synchronisierung läuft …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisierung läuft …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronizing…"
           }
         }
       }
@@ -4502,6 +4828,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Technical Details"
+          }
+        }
+      }
+    },
+    "Teilen & Synchronisieren" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teilen & Synchronisieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sharing & Sync"
           }
         }
       }
@@ -4909,6 +5251,22 @@
         }
       }
     },
+    "Verstanden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verstanden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Got It"
+          }
+        }
+      }
+    },
     "Volumen pro Cup" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4922,6 +5280,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Volume per Cup"
+          }
+        }
+      }
+    },
+    "Von iCloud übernehmen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von iCloud übernehmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use iCloud Name"
           }
         }
       }
@@ -5120,6 +5494,22 @@
         }
       }
     },
+    "Weitere Person einladen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weitere Person einladen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invite Another Person"
+          }
+        }
+      }
+    },
     "Wenn die Zutat anders gemahlen, gesiebt oder gepackt ist, kannst du das Gewicht korrigieren." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5133,6 +5523,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "If the ingredient is ground, sifted, or packed differently, you can adjust the weight."
+          }
+        }
+      }
+    },
+    "Wenn du der geteilten Sammlung beitrittst, werden alle Rezepte, Planungen, Einkaufsartikel und Fotos aus „%@“ auf diesem iPhone gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn du der geteilten Sammlung beitrittst, werden alle Rezepte, Planungen, Einkaufsartikel und Fotos aus „%1$@“ auf diesem iPhone gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Joining the shared collection will delete all recipes, plans, shopping items, and photos from “%1$@” on this iPhone. This can’t be undone."
           }
         }
       }
@@ -5293,6 +5699,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Directions"
+          }
+        }
+      }
+    },
+    "Zuletzt synchronisiert" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuletzt synchronisiert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last Synced"
           }
         }
       }
