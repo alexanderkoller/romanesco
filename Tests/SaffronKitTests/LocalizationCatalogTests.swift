@@ -45,6 +45,16 @@ final class LocalizationCatalogTests: XCTestCase {
         XCTAssertTrue(project.contains("SWIFT_EMIT_LOC_STRINGS: YES"))
     }
 
+    func testGeneratedInfoPlistUsesVersionBuildSettings() throws {
+        let url = repositoryRoot.appendingPathComponent("Sources/SaffronApp/Info.plist")
+        let data = try Data(contentsOf: url)
+        let plist = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        )
+        XCTAssertEqual(plist["CFBundleShortVersionString"] as? String, "$(MARKETING_VERSION)")
+        XCTAssertEqual(plist["CFBundleVersion"] as? String, "$(CURRENT_PROJECT_VERSION)")
+    }
+
     func testExplicitLocalizedStringKeysExistInCatalog() throws {
         let catalogData = try Data(contentsOf: catalogURL(named: "Localizable"))
         let root = try XCTUnwrap(JSONSerialization.jsonObject(with: catalogData) as? [String: Any])

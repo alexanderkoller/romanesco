@@ -149,7 +149,11 @@ public actor InMemoryRepository: RecipeRepository {
     }
     public func pendingMutations() async throws -> [Mutation] { store.outbox }
     public func acknowledgeMutations(_ ids: Set<EntityID>) async throws { store.outbox.removeAll { ids.contains($0.id) } }
-    public func applyRemoteMutations(_ mutations: [Mutation]) async throws { try store.applyRemote(mutations) }
+    public func applyRemoteMutations(_ mutations: [Mutation]) async throws {
+        var candidate = store
+        try candidate.applyRemote(mutations)
+        store = candidate
+    }
 }
 
 public actor LocalRepository: RecipeRepository {
@@ -546,6 +550,7 @@ public struct StoreState: Codable, Sendable {
 
     mutating func addIngredients(recipe: Recipe, selections: [IngredientSelection], multiplier: Decimal, batchID: EntityID) throws -> [ShoppingItem] {
         guard let household, recipe.householdID == household.id else { throw DomainError.accessDenied }
+        guard multiplier > 0 else { throw DomainError.validation("Ingredient multiplier must be positive.") }
         if batchIDs.contains(batchID) {
             return shoppingItems.values.filter { $0.batchID == batchID }.sorted { $0.createdAt < $1.createdAt }
         }
@@ -778,11 +783,13 @@ public struct StoreState: Codable, Sendable {
                 appliedMutationIDs.insert(mutation.id); continue
             }
             switch mutation.entityKind {
-            case .household: household = try JSONDecoder.storage.decode(Household.self, from: mutation.payload)
+            case .household:
+                household = try decodeRemoteEntity(Household.self, from: mutation, householdID: \.id)
             case .householdMember:
-                let value = try JSONDecoder.storage.decode(HouseholdMember.self, from: mutation.payload); members[value.id] = value
+                let value = try decodeRemoteEntity(HouseholdMember.self, from: mutation, householdID: \.householdID)
+                members[value.id] = value
             case .recipe:
-                var value = try JSONDecoder.storage.decode(Recipe.self, from: mutation.payload)
+                var value = try decodeRemoteEntity(Recipe.self, from: mutation, householdID: \.householdID)
                 // Recipe mutations intentionally omit the potentially large
                 // Paprika source document. Keep the receiver's archival copy
                 // available immediately; otherwise an export between this
@@ -801,9 +808,11 @@ public struct StoreState: Codable, Sendable {
                 }
                 recipes[value.id] = value; recipeRevisions[value.id, default: []].append(RecipeRevision(recipe: value, source: "remote"))
             case .category:
-                let value = try JSONDecoder.storage.decode(RecipeCategory.self, from: mutation.payload); categories[value.id] = value
+                let value = try decodeRemoteEntity(RecipeCategory.self, from: mutation, householdID: \.householdID)
+                categories[value.id] = value
             case .shoppingItem:
-                let value = try JSONDecoder.storage.decode(ShoppingItem.self, from: mutation.payload); shoppingItems[value.id] = value
+                let value = try decodeRemoteEntity(ShoppingItem.self, from: mutation, householdID: \.householdID)
+                shoppingItems[value.id] = value
             case .shoppingBatch: break
             case .shoppingListSettings:
                 aisleOrder = Aisle.normalizedOrder(try JSONDecoder.storage.decode([Aisle].self, from: mutation.payload))
@@ -816,7 +825,8 @@ public struct StoreState: Codable, Sendable {
                     measurementDecisions[value.ingredientIdentity] = value
                 }
             case .meal:
-                let value = try JSONDecoder.storage.decode(MealEntry.self, from: mutation.payload); meals[value.id] = value
+                let value = try decodeRemoteEntity(MealEntry.self, from: mutation, householdID: \.householdID)
+                meals[value.id] = value
             }
             winningVersions[key] = MutationVersion(mutation); appliedMutationIDs.insert(mutation.id)
         }
@@ -826,6 +836,21 @@ public struct StoreState: Codable, Sendable {
         _ = field
         return "\(kind.rawValue):\(id.uuidString)"
     }
+}
+
+func decodeRemoteEntity<Value: Decodable & Identifiable>(
+    _ type: Value.Type,
+    from mutation: Mutation,
+    householdID: KeyPath<Value, EntityID>
+) throws -> Value where Value.ID == EntityID {
+    let value = try JSONDecoder.storage.decode(type, from: mutation.payload)
+    guard value.id == mutation.entityID else {
+        throw DomainError.storage("A sync mutation payload does not match its entity identifier.")
+    }
+    guard value[keyPath: householdID] == mutation.householdID else {
+        throw DomainError.storage("A sync mutation payload belongs to another household.")
+    }
+    return value
 }
 
 private struct MeasurementDecisionDeletion: Codable {

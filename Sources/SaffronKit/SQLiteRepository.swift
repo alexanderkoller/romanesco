@@ -391,6 +391,9 @@ final class SQLiteRepositoryStorage {
             guard let household = try currentHousehold(), recipe.householdID == household.id else {
                 throw DomainError.accessDenied
             }
+            guard multiplier > 0 else {
+                throw DomainError.validation("Ingredient multiplier must be positive.")
+            }
             if try containsID(table: "shopping_batch_ids", column: "id", id: batchID) {
                 var existing: [ShoppingItem] = []
                 try database.query(
@@ -733,11 +736,11 @@ final class SQLiteRepositoryStorage {
 
         switch mutation.entityKind {
         case .household:
-            try upsertHousehold(JSONDecoder.storage.decode(Household.self, from: mutation.payload))
+            try upsertHousehold(decodeRemoteEntity(Household.self, from: mutation, householdID: \.id))
         case .householdMember:
-            try upsertHouseholdMember(JSONDecoder.storage.decode(HouseholdMember.self, from: mutation.payload))
+            try upsertHouseholdMember(decodeRemoteEntity(HouseholdMember.self, from: mutation, householdID: \.householdID))
         case .recipe:
-            var value = try JSONDecoder.storage.decode(Recipe.self, from: mutation.payload)
+            var value = try decodeRemoteEntity(Recipe.self, from: mutation, householdID: \.householdID)
             let current = try recipeIncludingDeleted(id: value.id)
             if value.originalJSON == nil { value.originalJSON = current?.originalJSON }
             let pendingLocal = try hasPendingLocalRecipeMutation(
@@ -752,9 +755,9 @@ final class SQLiteRepositoryStorage {
             try upsertRecipe(value)
             try insertRevision(RecipeRevision(recipe: value, source: "remote"))
         case .category:
-            try upsertCategory(JSONDecoder.storage.decode(RecipeCategory.self, from: mutation.payload))
+            try upsertCategory(decodeRemoteEntity(RecipeCategory.self, from: mutation, householdID: \.householdID))
         case .shoppingItem:
-            try upsertShoppingItem(JSONDecoder.storage.decode(ShoppingItem.self, from: mutation.payload))
+            try upsertShoppingItem(decodeRemoteEntity(ShoppingItem.self, from: mutation, householdID: \.householdID))
         case .shoppingBatch:
             break
         case .shoppingListSettings:
@@ -777,7 +780,7 @@ final class SQLiteRepositoryStorage {
                 )
             }
         case .meal:
-            try upsertMeal(JSONDecoder.storage.decode(MealEntry.self, from: mutation.payload))
+            try upsertMeal(decodeRemoteEntity(MealEntry.self, from: mutation, householdID: \.householdID))
         }
 
         try upsertWinningVersion(kind: mutation.entityKind, id: mutation.entityID, version: incoming)

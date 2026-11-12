@@ -54,6 +54,31 @@ final class SaffronUITests: XCTestCase {
         XCTAssertFalse(app.alerts["Lokale Sammlung ersetzen?"].exists)
     }
 
+    func testEnglishCollectionReplacementWarningCancelsWithoutDataLoss() throws {
+        launch(reset: true, seed: "demo", language: "en", shareReplacementWarning: true)
+
+        let alert = app.alerts["Replace Local Collection?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@ AND label CONTAINS %@",
+            "recipes, plans, shopping items, and photos", "can’t be undone"
+        )).firstMatch.exists)
+        XCTAssertTrue(alert.buttons["Replace & Join"].exists)
+        let cancel = alert.buttons["Cancel"]
+        XCTAssertTrue(cancel.exists)
+        cancel.tap()
+
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(tab("Recipes", id: "tab.recipes").exists)
+        XCTAssertTrue(app.staticTexts["Test-Pasta"].waitForExistence(timeout: 3),
+                      "Cancelling the English warning must preserve user-authored recipe data")
+
+        relaunch()
+        XCTAssertTrue(app.staticTexts["Test-Pasta"].waitForExistence(timeout: 5),
+                      "Cancellation must remain side-effect-free after restart")
+        XCTAssertFalse(app.alerts["Replace Local Collection?"].exists)
+    }
+
     func testGermanImportedServingLabelCapitalizesPortionen() throws {
         launch(reset: true, seed: "empty", language: "de")
         createHouseholdIfNeeded()
@@ -472,6 +497,61 @@ final class SaffronUITests: XCTestCase {
         XCTAssertTrue(explanation.label.contains("Rezepttext"))
         XCTAssertTrue(explanation.label.contains("derzeit nicht aktiviert"))
         attachScreenshot(named: "private-network-import-explanation")
+    }
+
+    func testManualTextImportValidatesEditableTitleAndPersistsUnicode() throws {
+        launch(reset: true, seed: "empty", language: "en")
+        createHouseholdIfNeeded()
+
+        tab("Recipes", id: "tab.recipes").tap()
+        let importClipboard = app.buttons["recipes.empty.importClipboard"]
+        XCTAssertTrue(importClipboard.waitForExistence(timeout: 3))
+        importClipboard.tap()
+
+        let text = app.textViews["clipboardImport.text"]
+        XCTAssertTrue(text.waitForExistence(timeout: 3))
+        text.tap()
+        text.typeText("Temporary title\nIngredients\n1 1/2 tbsp jalapeño 🌶\nDirections\nCrème brûlée gently.\nServe 日本語.")
+        if app.keyboards.firstMatch.exists && app.keyboards.firstMatch.isHittable {
+            app.keyboards.firstMatch.swipeDown()
+        }
+        let analyze = app.buttons["clipboardImport.analyze"]
+        XCTAssertTrue(analyze.isEnabled)
+        analyze.tap()
+
+        let title = app.textFields["importReview.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.value as? String, "Temporary title")
+        replaceText(in: title, with: "   ")
+        let save = app.buttons["importReview.save"]
+        XCTAssertTrue(save.exists)
+        XCTAssertFalse(save.isEnabled, "Whitespace-only imported titles must never be committed")
+
+        let durableTitle = "Crème brûlée 🍮 – 日本語"
+        replaceText(in: title, with: durableTitle)
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+
+        let imported = app.staticTexts[durableTitle]
+        XCTAssertTrue(imported.waitForExistence(timeout: 5))
+        imported.tap()
+        let importedIngredient = app.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@ AND label CONTAINS %@",
+            "jalapeño", "🌶"
+        )).firstMatch
+        XCTAssertTrue(importedIngredient.waitForExistence(timeout: 3),
+                      "Imported ingredient text and Unicode must remain visible after display formatting")
+        let importedDirections = app.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Crème brûlée gently.", "Serve 日本語."
+        )).firstMatch
+        XCTAssertTrue(importedDirections.exists,
+                      "Blank-line-normalized directions must retain every imported Unicode step")
+
+        relaunch()
+        tab("Recipes", id: "tab.recipes").tap()
+        XCTAssertTrue(app.staticTexts[durableTitle].waitForExistence(timeout: 5),
+                      "An edited imported title must survive process restart")
     }
 
     func testRecipeDetailAddsLinkedMealToPlan() throws {

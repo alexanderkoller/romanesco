@@ -1,0 +1,135 @@
+#!/bin/bash
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$repo_root"
+
+upload=false
+if [[ "${1:-}" == "--upload" ]]; then
+    upload=true
+elif [[ $# -ne 0 ]]; then
+    echo "Usage: $0 [--upload]" >&2
+    exit 64
+fi
+
+command -v xcodegen >/dev/null || {
+    echo "xcodegen is required. Install it before releasing." >&2
+    exit 69
+}
+
+use_api_key=false
+if [[ -n "${ASC_KEY_PATH:-}" || -n "${ASC_KEY_ID:-}" || -n "${ASC_ISSUER_ID:-}" ]]; then
+    if [[ -z "${ASC_KEY_PATH:-}" || -z "${ASC_KEY_ID:-}" || -z "${ASC_ISSUER_ID:-}" ]]; then
+        echo "ASC_KEY_PATH, ASC_KEY_ID, and ASC_ISSUER_ID must be provided together." >&2
+        exit 64
+    fi
+    use_api_key=true
+fi
+
+run_xcodebuild() {
+    if [[ "$use_api_key" == true ]]; then
+        xcodebuild "$@" \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+    else
+        xcodebuild "$@"
+    fi
+}
+
+version="$(awk '/MARKETING_VERSION:/ { print $2; exit }' project.yml)"
+configured_build="$(awk '/CURRENT_PROJECT_VERSION:/ { print $2; exit }' project.yml)"
+if [[ ! "$version" =~ ^[0-9]+([.][0-9]+)*$ || ! "$configured_build" =~ ^[0-9]+$ ]]; then
+    echo "Could not read a numeric version and build from project.yml." >&2
+    exit 65
+fi
+
+archive_root="${HOME}/Library/Developer/Xcode/Archives"
+highest_archived_build=0
+while IFS= read -r archive; do
+    info="$archive/Info.plist"
+    [[ -f "$info" ]] || continue
+    archived_version="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' "$info" 2>/dev/null || true)"
+    archived_build="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleVersion' "$info" 2>/dev/null || true)"
+    if [[ "$archived_version" == "$version" && "$archived_build" =~ ^[0-9]+$ && "$archived_build" -gt "$highest_archived_build" ]]; then
+        highest_archived_build="$archived_build"
+    fi
+done < <(find "$archive_root" -type d -name '*.xcarchive' -prune 2>/dev/null || true)
+
+next_build="$configured_build"
+if [[ "$next_build" -le "$highest_archived_build" ]]; then
+    next_build=$((highest_archived_build + 1))
+fi
+
+if [[ "$next_build" != "$configured_build" ]]; then
+    /usr/bin/sed -i '' -E "s/(CURRENT_PROJECT_VERSION: )[0-9]+/\\1${next_build}/" project.yml
+fi
+
+echo "Preparing Saffron ${version} (${next_build})"
+xcodegen generate
+
+resolved_settings="$(xcodebuild \
+    -project Saffron.xcodeproj \
+    -scheme Saffron \
+    -configuration Release \
+    -destination 'generic/platform=iOS' \
+    -showBuildSettings)"
+
+resolved_version="$(awk '/ MARKETING_VERSION = / { print $3; exit }' <<<"$resolved_settings")"
+resolved_build="$(awk '/ CURRENT_PROJECT_VERSION = / { print $3; exit }' <<<"$resolved_settings")"
+resolved_cloud="$(awk '/ ICLOUD_CONTAINER_ENVIRONMENT = / { print $3; exit }' <<<"$resolved_settings")"
+resolved_bundle="$(awk '/ PRODUCT_BUNDLE_IDENTIFIER = / { print $3; exit }' <<<"$resolved_settings")"
+
+if [[ "$resolved_version" != "$version" || "$resolved_build" != "$next_build" ]]; then
+    echo "Refusing to archive: resolved version is ${resolved_version} (${resolved_build}), expected ${version} (${next_build})." >&2
+    exit 65
+fi
+if [[ "$resolved_cloud" != "Production" || "$resolved_bundle" != "de.akoller.saffron" ]]; then
+    echo "Refusing to archive: Release must use Production CloudKit and de.akoller.saffron." >&2
+    exit 65
+fi
+
+archive_directory="${archive_root}/$(date '+%Y-%m-%d')"
+archive_path="${archive_directory}/Saffron $(date '+%d.%m.%y, %H.%M.%S').xcarchive"
+mkdir -p "$archive_directory"
+
+run_xcodebuild \
+    -project Saffron.xcodeproj \
+    -scheme Saffron \
+    -configuration Release \
+    -destination 'generic/platform=iOS' \
+    -archivePath "$archive_path" \
+    -allowProvisioningUpdates \
+    archive \
+    -quiet
+
+archived_version="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' "$archive_path/Info.plist")"
+archived_build="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleVersion' "$archive_path/Info.plist")"
+if [[ "$archived_version" != "$version" || "$archived_build" != "$next_build" ]]; then
+    echo "Archive verification failed: got ${archived_version} (${archived_build})." >&2
+    exit 65
+fi
+
+echo "Verified archive: ${archived_version} (${archived_build})"
+echo "Archive path: $archive_path"
+
+if [[ "$upload" == true ]]; then
+    temporary_directory="$(mktemp -d)"
+    trap 'rm -rf "$temporary_directory"' EXIT
+    export_options="$temporary_directory/ExportOptions.plist"
+    plutil -create xml1 "$export_options"
+    plutil -insert method -string app-store-connect "$export_options"
+    plutil -insert destination -string upload "$export_options"
+    plutil -insert signingStyle -string automatic "$export_options"
+    plutil -insert teamID -string 9NXQ4CD8SJ "$export_options"
+    plutil -insert iCloudContainerEnvironment -string Production "$export_options"
+    plutil -insert manageAppVersionAndBuildNumber -bool false "$export_options"
+    plutil -insert uploadSymbols -bool true "$export_options"
+
+    run_xcodebuild \
+        -exportArchive \
+        -archivePath "$archive_path" \
+        -exportOptionsPlist "$export_options" \
+        -allowProvisioningUpdates
+    echo "Uploaded Saffron ${archived_version} (${archived_build}) to App Store Connect."
+fi

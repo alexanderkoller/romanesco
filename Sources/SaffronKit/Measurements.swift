@@ -728,6 +728,7 @@ public enum IngredientMeasurementParser {
         guard let first = parseNumber(atStartOf: normalizedFractions) else { return nil }
 
         var remainder = String(normalizedFractions[first.endIndex...]).trimmingCharacters(in: .whitespaces)
+        guard !remainder.hasPrefix("/") else { return nil }
         var quantity = MeasurementQuantity(first.value)
         if let range = parseRangeContinuation(remainder) {
             guard range.value >= first.value else { return nil }
