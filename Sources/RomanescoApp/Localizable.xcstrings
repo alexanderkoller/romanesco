@@ -1,182 +1,6 @@
 {
   "sourceLanguage" : "de",
   "strings" : {
-    "Aktiviere iCloud, um die Sammlung privat auf deinen Geräten zu synchronisieren." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktiviere iCloud, um die Sammlung privat auf deinen Geräten zu synchronisieren."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn on iCloud to sync the collection privately across your devices."
-          }
-        }
-      }
-    },
-    "Diese Sammlung wird nur auf diesem iPhone gespeichert." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese Sammlung wird nur auf diesem iPhone gespeichert."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This collection is stored only on this iPhone."
-          }
-        }
-      }
-    },
-    "Diese Sammlung wird privat über deine iCloud-Geräte synchronisiert." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese Sammlung wird privat über deine iCloud-Geräte synchronisiert."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This collection syncs privately across your iCloud devices."
-          }
-        }
-      }
-    },
-    "Geteilte Sammlung" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geteilte Sammlung"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shared Collection"
-          }
-        }
-      }
-    },
-    "iCloud konnte nicht aktiviert werden. Prüfe, ob du bei iCloud angemeldet bist, und versuche es erneut." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud konnte nicht aktiviert werden. Prüfe, ob du bei iCloud angemeldet bist, und versuche es erneut."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud couldn’t be turned on. Check that you’re signed in to iCloud, then try again."
-          }
-        }
-      }
-    },
-    "iCloud ist auf diesem Gerät nicht verfügbar." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud ist auf diesem Gerät nicht verfügbar."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud is not available on this device."
-          }
-        }
-      }
-    },
-    "iCloud-Synchronisierung aktivieren" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud-Synchronisierung aktivieren"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn On iCloud Sync"
-          }
-        }
-      }
-    },
-    "iCloud wird aktiviert …" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud wird aktiviert …"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turning On iCloud…"
-          }
-        }
-      }
-    },
-    "Mit Familie geteilt" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mit Familie geteilt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shared with Family"
-          }
-        }
-      }
-    },
-    "Privat mit iCloud synchronisiert" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Privat mit iCloud synchronisiert"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Synced Privately with iCloud"
-          }
-        }
-      }
-    },
-    "Rezepte, Einkaufsliste, Planung und Fotos werden privat über deine iCloud-Geräte synchronisiert." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rezepte, Einkaufsliste, Planung und Fotos werden privat über deine iCloud-Geräte synchronisiert."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recipes, shopping list, meal plan, and photos sync privately across your iCloud devices."
-          }
-        }
-      }
-    },
     "%@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -273,6 +97,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld items removed"
+          }
+        }
+      }
+    },
+    "%lld Mahlzeiten übernehmen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Mahlzeiten übernehmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accept %lld Meals"
+          }
+        }
+      }
+    },
+    "%lld Rezepte, Bewertungen und zuletzt eingeplante Mahlzeiten" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Rezepte, Bewertungen und zuletzt eingeplante Mahlzeiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld recipes, ratings, and recently planned meals"
           }
         }
       }
@@ -438,6 +294,22 @@
         }
       }
     },
+    "Aktiviere iCloud, um die Sammlung privat auf deinen Geräten zu synchronisieren." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiviere iCloud, um die Sammlung privat auf deinen Geräten zu synchronisieren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on iCloud to sync the collection privately across your devices."
+          }
+        }
+      }
+    },
     "Aktuelle Version" : {
       "localizations" : {
         "de" : {
@@ -567,6 +439,22 @@
         }
       }
     },
+    "Anbieter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anbieter"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Provider"
+          }
+        }
+      }
+    },
     "Ändere die Suche oder setze die Filter zurück." : {
       "localizations" : {
         "de" : {
@@ -677,6 +565,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apple Intelligence Is Turned Off"
+          }
+        }
+      }
+    },
+    "Apple Intelligence ist nur auf unterstützten Geräten verfügbar." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence ist nur auf unterstützten Geräten verfügbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence is available only on supported devices."
           }
         }
       }
@@ -940,6 +844,22 @@
         }
       }
     },
+    "Bestehende Mahlzeiten bleiben unverändert." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestehende Mahlzeiten bleiben unverändert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Existing meals remain unchanged."
+          }
+        }
+      }
+    },
     "Bezeichnung" : {
       "localizations" : {
         "de" : {
@@ -1032,6 +952,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Caption"
+          }
+        }
+      }
+    },
+    "ChatGPT" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ChatGPT"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ChatGPT"
+          }
+        }
+      }
+    },
+    "ChatGPT antwortet …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ChatGPT antwortet …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ChatGPT is responding…"
+          }
+        }
+      }
+    },
+    "ChatGPT hat keine gültige App-Registrierung zurückgegeben." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ChatGPT hat keine gültige App-Registrierung zurückgegeben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ChatGPT did not return a valid app registration."
+          }
+        }
+      }
+    },
+    "ChatGPT ist nicht verbunden." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ChatGPT ist nicht verbunden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ChatGPT is not connected."
+          }
+        }
+      }
+    },
+    "ChatGPT-Tarif wird verwendet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ChatGPT-Tarif wird verwendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Using ChatGPT plan"
+          }
+        }
+      }
+    },
+    "Continue with ChatGPT" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue with ChatGPT"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue with ChatGPT"
           }
         }
       }
@@ -1213,6 +1229,22 @@
         }
       }
     },
+    "Dauerhafte Vorgaben" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dauerhafte Vorgaben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standing Instructions"
+          }
+        }
+      }
+    },
     "Der Paprika-Import ist für die einmalige Übernahme gedacht. Romanesco-Sicherungen enthalten die vollständige Sammlung einschließlich Planung und Einkaufsliste." : {
       "localizations" : {
         "de" : {
@@ -1309,6 +1341,38 @@
         }
       }
     },
+    "Die Antwort der ChatGPT-Anmeldung war ungültig." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Antwort der ChatGPT-Anmeldung war ungültig."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The ChatGPT sign-in response was invalid."
+          }
+        }
+      }
+    },
+    "Die Auswahl und die Verbindung werden nur auf diesem Gerät gespeichert." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Auswahl und die Verbindung werden nur auf diesem Gerät gespeichert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selection and connection are stored only on this device."
+          }
+        }
+      }
+    },
     "Die Beiträge bleiben getrennt gespeichert, damit Änderungen und Synchronisierung nachvollziehbar bleiben." : {
       "localizations" : {
         "de" : {
@@ -1321,6 +1385,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Contributions remain stored separately so changes and synchronization stay traceable."
+          }
+        }
+      }
+    },
+    "Das ChatGPT-Konto ist verbunden, aber die verfügbaren Modelle konnten nicht geladen werden: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ChatGPT-Konto ist verbunden, aber die verfügbaren Modelle konnten nicht geladen werden: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The ChatGPT account is connected, but the available models could not be loaded: %@"
+          }
+        }
+      }
+    },
+    "Die ChatGPT-Anfrage ist fehlgeschlagen: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die ChatGPT-Anfrage ist fehlgeschlagen: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The ChatGPT request failed: %@"
+          }
+        }
+      }
+    },
+    "Die ChatGPT-Anmeldung ist fehlgeschlagen: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die ChatGPT-Anmeldung ist fehlgeschlagen: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ChatGPT sign-in failed: %@"
+          }
+        }
+      }
+    },
+    "Die ChatGPT-Anmeldung konnte nicht sicher zugeordnet werden." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die ChatGPT-Anmeldung konnte nicht sicher zugeordnet werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The ChatGPT sign-in response could not be verified."
+          }
+        }
+      }
+    },
+    "Die ChatGPT-Anmeldung wurde abgebrochen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Anmeldung wurde nicht abgeschlossen. Der Zugriff auf den ChatGPT-Tarif muss für das gewählte Konto und den Workspace verfügbar und erlaubt sein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign-in was not completed. ChatGPT plan access must be available and allowed for the selected account and workspace."
+          }
+        }
+      }
+    },
+    "Die ChatGPT-Antwort wurde nicht vollständig übertragen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die ChatGPT-Antwort wurde nicht vollständig übertragen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The ChatGPT response was not transferred completely."
+          }
+        }
+      }
+    },
+    "Die ChatGPT-Identität konnte nicht geprüft werden: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die ChatGPT-Identität konnte nicht geprüft werden: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The ChatGPT identity could not be verified: %@"
           }
         }
       }
@@ -1373,7 +1549,24 @@
         }
       }
     },
+    "Die Nutzung deines ChatGPT-Plans wurde nicht freigegeben." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Nutzung deines ChatGPT-Plans wurde nicht freigegeben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use of your ChatGPT plan was not authorized."
+          }
+        }
+      }
+    },
     "Die Sammlung ist noch nicht geteilt. Erstelle unter Personen eine Einladung, um die Synchronisierung einzurichten." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1433,6 +1626,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This decision applies only to “%@” and can be changed later under Settings › Cup Conversions."
+          }
+        }
+      }
+    },
+    "Diese Sammlung wird nur auf diesem iPhone gespeichert." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Sammlung wird nur auf diesem iPhone gespeichert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This collection is stored only on this iPhone."
+          }
+        }
+      }
+    },
+    "Diese Sammlung wird privat über deine iCloud-Geräte synchronisiert." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Sammlung wird privat über deine iCloud-Geräte synchronisiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This collection syncs privately across your iCloud devices."
           }
         }
       }
@@ -1955,6 +2180,22 @@
         }
       }
     },
+    "Entwurf" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entwurf"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draft"
+          }
+        }
+      }
+    },
     "Erledigt" : {
       "localizations" : {
         "de" : {
@@ -1999,6 +2240,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Replace & Join"
+          }
+        }
+      }
+    },
+    "Erst beim Übernehmen wird der gemeinsame Wochenplan geändert." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erst beim Übernehmen wird der gemeinsame Wochenplan geändert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The shared meal plan changes only when you accept the draft."
+          }
+        }
+      }
+    },
+    "Erst dann wird der gemeinsame Wochenplan geändert." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erst dann wird der gemeinsame Wochenplan geändert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only then will the shared meal plan change."
           }
         }
       }
@@ -2307,6 +2580,22 @@
         }
       }
     },
+    "Für dieses ChatGPT-Konto ist kein Modell verfügbar." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für dieses ChatGPT-Konto ist kein Modell verfügbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No model is available for this ChatGPT account."
+          }
+        }
+      }
+    },
     "Für dieses Rezept sind noch keine Zubereitungsschritte eingetragen." : {
       "localizations" : {
         "de" : {
@@ -2566,6 +2855,22 @@
         }
       }
     },
+    "Geteilte Sammlung" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geteilte Sammlung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared Collection"
+          }
+        }
+      }
+    },
     "Gewicht pro Cup" : {
       "localizations" : {
         "de" : {
@@ -2678,6 +2983,38 @@
         }
       }
     },
+    "Ich habe einen ersten Entwurf aus deinen Romanesco-Rezepten zusammengestellt." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich habe einen ersten Entwurf aus deinen Romanesco-Rezepten zusammengestellt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I created a first draft from your Romanesco recipes."
+          }
+        }
+      }
+    },
+    "Ich kann einen Wochenplan aus deinen Romanesco-Rezepten entwerfen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich kann einen Wochenplan aus deinen Romanesco-Rezepten entwerfen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I can draft a meal plan from your Romanesco recipes."
+          }
+        }
+      }
+    },
     "iCloud" : {
       "localizations" : {
         "de" : {
@@ -2694,7 +3031,72 @@
         }
       }
     },
+    "iCloud ist auf diesem Gerät nicht verfügbar." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud ist auf diesem Gerät nicht verfügbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud is not available on this device."
+          }
+        }
+      }
+    },
+    "iCloud konnte nicht aktiviert werden. Prüfe, ob du bei iCloud angemeldet bist, und versuche es erneut." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud konnte nicht aktiviert werden. Prüfe, ob du bei iCloud angemeldet bist, und versuche es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud couldn’t be turned on. Check that you’re signed in to iCloud, then try again."
+          }
+        }
+      }
+    },
+    "iCloud wird aktiviert …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud wird aktiviert …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turning On iCloud…"
+          }
+        }
+      }
+    },
+    "iCloud-Synchronisierung aktivieren" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud-Synchronisierung aktivieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On iCloud Sync"
+          }
+        }
+      }
+    },
     "iCloud-Synchronisierung ist noch nicht eingerichtet." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3031,6 +3433,22 @@
         }
       }
     },
+    "Keine KI" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine KI"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No AI"
+          }
+        }
+      }
+    },
     "Keine Konflikte" : {
       "localizations" : {
         "de" : {
@@ -3075,6 +3493,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No Versions"
+          }
+        }
+      }
+    },
+    "KI-Anbieter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KI-Anbieter"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI Provider"
+          }
+        }
+      }
+    },
+    "KI-gestützte Planung ist ausgeschaltet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KI-gestützte Planung ist ausgeschaltet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI-assisted planning is turned off."
           }
         }
       }
@@ -3463,7 +3913,24 @@
         }
       }
     },
+    "Mit Familie geteilt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit Familie geteilt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared with Family"
+          }
+        }
+      }
+    },
     "Mit iCloud verbunden" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3528,6 +3995,38 @@
         }
       }
     },
+    "Modell" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modell"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model"
+          }
+        }
+      }
+    },
+    "Modelle erneut laden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelle erneut laden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reload Models"
+          }
+        }
+      }
+    },
     "Modell noch nicht bereit" : {
       "localizations" : {
         "de" : {
@@ -3588,6 +4087,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Move Down"
+          }
+        }
+      }
+    },
+    "Nachricht an ChatGPT" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachricht an ChatGPT"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message to ChatGPT"
           }
         }
       }
@@ -3753,6 +4268,22 @@
         }
       }
     },
+    "Nicht verbunden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht verbunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Connected"
+          }
+        }
+      }
+    },
     "Nicht verfügbar" : {
       "localizations" : {
         "de" : {
@@ -3802,6 +4333,7 @@
       }
     },
     "Noch nicht über iCloud geteilt." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3861,6 +4393,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Only on This iPhone"
+          }
+        }
+      }
+    },
+    "Nutzung verwalten" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nutzung verwalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage Usage"
           }
         }
       }
@@ -3925,6 +4473,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opens the selection using this meal's multiplier. The meal plan never adds anything automatically."
+          }
+        }
+      }
+    },
+    "Öffnet die Einstellungen für KI-Funktionen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet die Einstellungen für KI-Funktionen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens settings for AI features"
           }
         }
       }
@@ -4122,6 +4686,22 @@
         }
       }
     },
+    "Passt zu deinen Vorgaben und bringt Abwechslung in die Woche." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passt zu deinen Vorgaben und bringt Abwechslung in die Woche."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matches your instructions and adds variety to the week."
+          }
+        }
+      }
+    },
     "Person" : {
       "localizations" : {
         "de" : {
@@ -4182,6 +4762,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Servings"
+          }
+        }
+      }
+    },
+    "Privat mit iCloud synchronisiert" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privat mit iCloud synchronisiert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synced Privately with iCloud"
           }
         }
       }
@@ -4426,6 +5022,22 @@
         }
       }
     },
+    "Rezepte, Einkaufsliste, Planung und Fotos werden privat über deine iCloud-Geräte synchronisiert." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rezepte, Einkaufsliste, Planung und Fotos werden privat über deine iCloud-Geräte synchronisiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recipes, shopping list, meal plan, and photos sync privately across your iCloud devices."
+          }
+        }
+      }
+    },
     "Rezepte, Einkaufsliste, Planung und Fotos werden über die gemeinsame iCloud-Sammlung synchronisiert." : {
       "localizations" : {
         "de" : {
@@ -4538,22 +5150,6 @@
         }
       }
     },
-    "Rückgängig" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rückgängig"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Undo"
-          }
-        }
-      }
-    },
     "Romanesco" : {
       "localizations" : {
         "de" : {
@@ -4652,6 +5248,22 @@
         }
       }
     },
+    "Rückgängig" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rückgängig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo"
+          }
+        }
+      }
+    },
     "Schließen" : {
       "localizations" : {
         "de" : {
@@ -4697,6 +5309,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Step %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Senden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
           }
         }
       }
@@ -5218,6 +5846,22 @@
         }
       }
     },
+    "Unter der Woche schnell, am Wochenende aufwendiger." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unter der Woche schnell, am Wochenende aufwendiger."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quick meals on weekdays, larger meals on weekends."
+          }
+        }
+      }
+    },
     "URL aus Zwischenablage" : {
       "localizations" : {
         "de" : {
@@ -5295,6 +5939,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "US Customary"
+          }
+        }
+      }
+    },
+    "Verbindung trennen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbindung trennen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnect"
+          }
+        }
+      }
+    },
+    "Verbundenes ChatGPT-Konto" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbundenes ChatGPT-Konto"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected ChatGPT account"
           }
         }
       }
@@ -5605,6 +6281,38 @@
         }
       }
     },
+    "Vorschau: Ich berücksichtige „%@“ und würde vorhandene Mahlzeiten unverändert lassen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorschau: Ich berücksichtige „%@“ und würde vorhandene Mahlzeiten unverändert lassen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview: I’ll consider “%@” and leave existing meals unchanged."
+          }
+        }
+      }
+    },
+    "Wähle ChatGPT als KI-Anbieter und verbinde dein Konto." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle ChatGPT als KI-Anbieter und verbinde dein Konto."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select ChatGPT as the AI provider and connect your account."
+          }
+        }
+      }
+    },
     "Wählt eine Sicherungsdatei; vor dem Import wird nachgefragt" : {
       "localizations" : {
         "de" : {
@@ -5634,6 +6342,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Why this value?"
+          }
+        }
+      }
+    },
+    "Was ist nächste Woche wichtig?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was ist nächste Woche wichtig?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What matters next week?"
           }
         }
       }
@@ -5747,6 +6471,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Checking…"
+          }
+        }
+      }
+    },
+    "Woche planen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Woche planen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plan Week"
           }
         }
       }
@@ -5895,6 +6635,22 @@
         }
       }
     },
+    "Zum Beispiel: Mittwoch sind wir unterwegs, Sonntag kommen vier Gäste." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Beispiel: Mittwoch sind wir unterwegs, Sonntag kommen vier Gäste."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For example: We are out Wednesday; four guests are coming Sunday."
+          }
+        }
+      }
+    },
     "Zum Wochenplan hinzufügen" : {
       "localizations" : {
         "de" : {
@@ -5907,6 +6663,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add to Meal Plan"
+          }
+        }
+      }
+    },
+    "Zur Anmeldung wird der Browser geöffnet. Romanesco sendet nur den für deine Anfrage ausgewählten Planungskontext. Die Nutzung des ChatGPT-Tarifs hängt von der Berechtigung des gewählten Kontos und Workspace ab." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zur Anmeldung wird der Browser geöffnet. Romanesco sendet nur den für deine Anfrage ausgewählten Planungskontext. Die Nutzung des ChatGPT-Tarifs hängt von der Berechtigung des gewählten Kontos und Workspace ab."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign-in opens in your browser. Romanesco sends only the planning context selected for your request. ChatGPT plan usage depends on eligibility for the selected account and workspace."
           }
         }
       }

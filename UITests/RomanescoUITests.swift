@@ -10,6 +10,7 @@ final class RomanescoUITests: XCTestCase {
     private nonisolated(unsafe) var appearance: String?
     private nonisolated(unsafe) var contentSizeCategory: String?
     private nonisolated(unsafe) var cloudMode: String?
+    private nonisolated(unsafe) var chatGPTMode: String?
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -18,6 +19,7 @@ final class RomanescoUITests: XCTestCase {
         appearance = "light"
         contentSizeCategory = nil
         cloudMode = nil
+        chatGPTMode = nil
     }
 
     func testRomanescoBrandingInGermanAndEnglish() throws {
@@ -64,6 +66,32 @@ final class RomanescoUITests: XCTestCase {
         relaunch()
         XCTAssertTrue(app.staticTexts["Test-Pasta"].waitForExistence(timeout: 5),
                       "Cancelling an invitation must remain side-effect-free after restart")
+        XCTAssertFalse(app.alerts["Lokale Sammlung ersetzen?"].exists)
+    }
+
+    func testConfirmingCollectionReplacementJoinsSharedCollection() throws {
+        launch(
+            reset: true,
+            seed: "demo",
+            shareReplacementWarning: true,
+            cloudMode: "available"
+        )
+
+        let alert = app.alerts["Lokale Sammlung ersetzen?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        alert.buttons["Ersetzen & beitreten"].tap()
+
+        XCTAssertTrue(
+            app.staticTexts["Geteiltes Testrezept"].waitForExistence(timeout: 5),
+            "Confirming after SwiftUI dismisses the alert must still consume the pending invitation"
+        )
+        XCTAssertFalse(app.staticTexts["Test-Pasta"].exists)
+
+        relaunch()
+        XCTAssertTrue(
+            app.staticTexts["Geteiltes Testrezept"].waitForExistence(timeout: 5),
+            "The joined shared collection must survive relaunch"
+        )
         XCTAssertFalse(app.alerts["Lokale Sammlung ersetzen?"].exists)
     }
 
@@ -254,6 +282,103 @@ final class RomanescoUITests: XCTestCase {
         app.buttons["settings.reviewedConversions"].tap()
         XCTAssertTrue(app.staticTexts["No Reviewed Conversions"].waitForExistence(timeout: 3),
                       "A diagnostic prediction must not become a saved ingredient decision")
+    }
+
+    func testChatGPTPlannerKeepsDraftLocalUntilAcceptance() throws {
+        launch(reset: true, seed: "demo", chatGPTMode: "connected-plan")
+
+        tab("Einstellungen", id: "tab.settings").tap()
+        app.buttons["settings.aiProvider"].tap()
+        XCTAssertTrue(app.navigationBars["KI-Anbieter"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["chatgpt.connectionStatus"].exists)
+        XCTAssertTrue(app.staticTexts["Simulator-Vorschau"].exists)
+
+        tab("Wochenplan", id: "tab.planning").tap()
+        let initialMealCount = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@", "planning.meal."
+        )).count
+        app.buttons["planning.aiPlan"].tap()
+
+        let composer = app.textFields["planner.composer"]
+        XCTAssertTrue(composer.waitForExistence(timeout: 3))
+        composer.tap()
+        composer.typeText("Mittwoch schnell, am Wochenende ein größeres Essen")
+        app.buttons["planner.send"].tap()
+
+        XCTAssertTrue(app.descendants(matching: .any)["planner.draft"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["planner.accept"].exists)
+        attachScreenshot(named: "chatgpt-meal-planning-draft")
+
+        app.buttons["Schließen"].tap()
+        XCTAssertEqual(
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "planning.meal.")).count,
+            initialMealCount,
+            "Closing a ChatGPT draft must not modify the shared meal plan"
+        )
+
+        app.buttons["planning.aiPlan"].tap()
+        let acceptanceComposer = app.textFields["planner.composer"]
+        XCTAssertTrue(acceptanceComposer.waitForExistence(timeout: 3))
+        acceptanceComposer.tap()
+        acceptanceComposer.typeText("Bitte erneut entwerfen")
+        app.buttons["planner.send"].tap()
+        XCTAssertTrue(app.buttons["planner.accept"].waitForExistence(timeout: 5))
+        app.buttons["planner.accept"].tap()
+        XCTAssertTrue(app.buttons["planning.aiPlan"].waitForExistence(timeout: 5))
+        XCTAssertEqual(
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "planning.meal.")).count,
+            initialMealCount + 1
+        )
+
+        relaunch()
+        tab("Wochenplan", id: "tab.planning").tap()
+        XCTAssertEqual(
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "planning.meal.")).count,
+            initialMealCount + 1,
+            "An accepted ChatGPT draft must survive relaunch"
+        )
+    }
+
+    func testChatGPTAuthorizationOpensBrowserWithoutListenerError() throws {
+        launch(reset: true, seed: "empty", language: "en")
+        createHouseholdIfNeeded()
+
+        tab("Settings", id: "tab.settings").tap()
+        app.buttons["settings.aiProvider"].tap()
+        let provider = app.buttons["aiProvider.selection"]
+        XCTAssertTrue(provider.waitForExistence(timeout: 3))
+        provider.tap()
+        app.buttons["ChatGPT"].tap()
+
+        let connect = app.buttons["chatgpt.connect"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 3))
+        connect.tap()
+
+        XCTAssertTrue(
+            waitUntil(timeout: 5) { !connect.isEnabled },
+            "Starting ChatGPT authorization must enter its connecting state after opening the loopback listener"
+        )
+        XCTAssertFalse(app.descendants(matching: .any)["chatgpt.error"].exists)
+    }
+
+    func testChatGPTModelFailureKeepsAccountConnectedAndCanRetry() throws {
+        launch(reset: true, seed: "empty", language: "en", chatGPTMode: "connected-model-error")
+        createHouseholdIfNeeded()
+
+        tab("Settings", id: "tab.settings").tap()
+        app.buttons["settings.aiProvider"].tap()
+
+        XCTAssertTrue(app.descendants(matching: .any)["chatgpt.connectionStatus"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["chatgpt.disconnect"].exists)
+        XCTAssertFalse(app.buttons["chatgpt.connect"].exists)
+        let warning = app.descendants(matching: .any)["chatgpt.warning"]
+        XCTAssertTrue(warning.waitForExistence(timeout: 3))
+        attachScreenshot(named: "chatgpt-connected-model-warning")
+
+        app.buttons["chatgpt.retryModels"].tap()
+        XCTAssertTrue(warning.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["chatgpt.model"].exists)
+        XCTAssertTrue(app.buttons["chatgpt.disconnect"].exists)
     }
 
     func testCriticalLocalWorkflow() throws {
@@ -921,12 +1046,14 @@ final class RomanescoUITests: XCTestCase {
         privateNetworkErrorHost: String? = nil,
         participantFixtures: Bool = false,
         shareReplacementWarning: Bool = false,
-        cloudMode: String? = nil
+        cloudMode: String? = nil,
+        chatGPTMode: String? = nil
     ) {
         self.language = language
         self.appearance = appearance
         self.contentSizeCategory = contentSizeCategory
         self.cloudMode = cloudMode
+        self.chatGPTMode = chatGPTMode
         app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(\(language))"]
         app.launchArguments += ["-AppleLocale", locale ?? (language == "de" ? "de_DE" : "en_US")]
@@ -937,6 +1064,9 @@ final class RomanescoUITests: XCTestCase {
         app.launchEnvironment["ROMANESCO_UI_TEST_STORE_ID"] = storeID
         app.launchEnvironment["ROMANESCO_UI_TEST_RESET"] = reset ? "1" : "0"
         app.launchEnvironment["ROMANESCO_UI_TEST_SEED"] = seed
+        if let chatGPTMode {
+            app.launchEnvironment["ROMANESCO_UI_TEST_CHATGPT_MODE"] = chatGPTMode
+        }
         if let cloudMode {
             app.launchEnvironment["ROMANESCO_UI_TEST_CLOUD_MODE"] = cloudMode
         } else {
@@ -964,7 +1094,8 @@ final class RomanescoUITests: XCTestCase {
             language: language,
             appearance: appearance,
             contentSizeCategory: contentSizeCategory,
-            cloudMode: cloudMode
+            cloudMode: cloudMode,
+            chatGPTMode: chatGPTMode
         )
         let label = language == "de" ? "Rezepte" : "Recipes"
         XCTAssertTrue(tab(label, id: "tab.recipes").waitForExistence(timeout: 10))

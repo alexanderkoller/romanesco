@@ -81,6 +81,16 @@ struct HouseholdSettingsView: View {
                 Text("Der Paprika-Import ist für die einmalige Übernahme gedacht. Romanesco-Sicherungen enthalten die vollständige Sammlung einschließlich Planung und Einkaufsliste.")
             }
             Section("Auf diesem Gerät") {
+                NavigationLink(destination: IntelligenceProviderSettingsView()) {
+                    LabeledContent {
+                        Text(model.mealPlanningProvider.localizedDisplayName)
+                    } label: {
+                        Label("KI-Anbieter", systemImage: "sparkles")
+                    }
+                }
+                .accessibilityValue(model.mealPlanningProvider.localizedDisplayName)
+                .accessibilityHint("Öffnet die Einstellungen für KI-Funktionen")
+                .accessibilityIdentifier("settings.aiProvider")
                 NavigationLink(destination: AppleIntelligenceDiagnosticsView()) {
                     Label("Apple Intelligence-Diagnose", systemImage: "sparkles")
                 }

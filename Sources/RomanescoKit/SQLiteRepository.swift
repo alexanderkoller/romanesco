@@ -465,6 +465,26 @@ final class SQLiteRepositoryStorage {
         try database.transaction { try saveMealInTransaction(input, expectedRevision: expectedRevision) }
     }
 
+    func saveMealPlan(_ items: [MealPlanCommitItem]) throws -> [MealEntry] {
+        try database.transaction {
+            var proposedSlots = Set<String>()
+            for item in items {
+                guard let recipeID = item.meal.recipeID,
+                      let recipe = try recipe(id: recipeID),
+                      recipe.revisionID == item.expectedRecipeRevision else {
+                    throw DomainError.conflict
+                }
+                let slotKey = "\(item.meal.date.description)|\(item.meal.slot.rawValue)"
+                guard proposedSlots.insert(slotKey).inserted,
+                      try fetchMeals(from: item.meal.date, through: item.meal.date)
+                        .allSatisfy({ $0.slot != item.meal.slot }) else {
+                    throw DomainError.conflict
+                }
+            }
+            return try items.map { try saveMealInTransaction($0.meal, expectedRevision: nil) }
+        }
+    }
+
     func deleteMeal(id: EntityID) throws {
         try database.transaction {
             guard var value = try meal(id: id) else { throw DomainError.notFound }

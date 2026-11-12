@@ -11,6 +11,7 @@ private struct AppRuntimeConfiguration: Sendable {
     var uiTestParticipants: Bool
     var uiTestShareReplacementWarning: Bool
     var uiTestCloudAvailable: Bool
+    var uiTestChatGPTMode: String?
     var disableCloud: Bool
 
     static var current: AppRuntimeConfiguration {
@@ -24,6 +25,7 @@ private struct AppRuntimeConfiguration: Sendable {
             uiTestParticipants: environment["ROMANESCO_UI_TEST_PARTICIPANTS"] == "1",
             uiTestShareReplacementWarning: environment["ROMANESCO_UI_TEST_SHARE_REPLACEMENT_WARNING"] == "1",
             uiTestCloudAvailable: environment["ROMANESCO_UI_TEST_CLOUD_MODE"] == "available",
+            uiTestChatGPTMode: environment["ROMANESCO_UI_TEST_CHATGPT_MODE"],
             disableCloud: environment["ROMANESCO_DISABLE_CLOUD"] == "1" || storeID?.isEmpty == false
         )
     }
@@ -97,6 +99,9 @@ final class AppModel: ObservableObject {
     @Published var cupWeightInferences: [String: IngredientCupWeightInference] = [:]
     @Published private(set) var cupInferenceDiagnostics: [CupInferenceDiagnosticRecord] = []
     @Published var meals: [MealEntry] = []
+    @Published var mealPlanningMessages: [MealPlanningChatMessage] = []
+    @Published var mealPlanningDraft: MealPlanDraft?
+    @Published private(set) var isMealPlannerSending = false
     @Published var query = RecipeQuery()
     @Published var errorMessage: String?
     @Published var storageFailureMessage: String?
@@ -125,8 +130,11 @@ final class AppModel: ObservableObject {
     private var backgroundRefreshRequested = false
     private var mealRefreshGeneration = 0
     private let cupWeightInferrer: any CupWeightInferring
+    let chatGPT: ChatGPTConnectionController
     private var pendingCupWeightInferences: Set<String> = []
     private var pendingCloudShareMetadata: CKShare.Metadata?
+    private var pendingUITestCloudShareAcceptance: HouseholdShareAcceptance?
+    private let usesMockChatGPT: Bool
 
     init(repository: (any RecipeRepository)? = nil, photoStore: (any PhotoAssetStore)? = nil,
          sharingService: (any HouseholdSharingService)? = nil,
@@ -139,6 +147,12 @@ final class AppModel: ObservableObject {
         self.repository = repository ?? InMemoryRepository()
         self.photoStore = photoStore ?? InMemoryPhotoAssetStore()
         self.cupWeightInferrer = cupWeightInferrer ?? AppleIntelligenceCupWeightInferrer()
+        let usesMockChatGPT = runtimeConfiguration.uiTestChatGPTMode != nil
+        self.usesMockChatGPT = usesMockChatGPT
+        self.chatGPT = ChatGPTConnectionController(
+            mockMode: usesMockChatGPT,
+            mockModelLoadingFailure: runtimeConfiguration.uiTestChatGPTMode == "connected-model-error"
+        )
         let useUbiquitousConfiguration = sharingService == nil
             && repository == nil
             && !runtimeConfiguration.disableCloud
@@ -187,6 +201,26 @@ final class AppModel: ObservableObject {
             ? URL(string: "https://www.icloud.com/share/romanesco-ui-test")
             : nil
     }
+
+    var mealPlanningProvider: MealPlanningAIProvider {
+        get {
+            guard let raw = UserDefaults.standard.string(forKey: MealPlanningPreferenceKeys.provider),
+                  let value = MealPlanningAIProvider(rawValue: raw) else { return .none }
+            return value
+        }
+        set {
+            objectWillChange.send()
+            UserDefaults.standard.set(newValue.rawValue, forKey: MealPlanningPreferenceKeys.provider)
+        }
+    }
+
+    var mealPlanningStandingInstructions: String {
+        get { String((UserDefaults.standard.string(forKey: "mealPlanning.standingInstructions") ?? "").prefix(2_000)) }
+        set {
+            objectWillChange.send()
+            UserDefaults.standard.set(String(newValue.prefix(2_000)), forKey: "mealPlanning.standingInstructions")
+        }
+    }
     func start() async {
         guard !hasStarted else { return }
         hasStarted = true
@@ -220,11 +254,7 @@ final class AppModel: ObservableObject {
         await seedUITestStoreIfNeeded()
         await reloadLocalProjections()
         await migrateLegacyMeasurementDecisionsIfNeeded()
-        if runtimeConfiguration.uiTestShareReplacementWarning, let household {
-            pendingCloudShareAcceptance = PendingCloudShareAcceptance(
-                existingCollectionName: household.name
-            )
-        }
+        await prepareUITestShareReplacementIfNeeded()
         ubiquitousCloudStore?.synchronize()
         await restoreCloudConfigurationIfPresent(preferShared: true)
         observeUbiquitousCloudConfiguration()
@@ -536,6 +566,168 @@ final class AppModel: ObservableObject {
             meals.removeAll { $0.id == meal.id }
             scheduleBackgroundRefresh()
         } catch { show(error) }
+    }
+    func resetMealPlanningSession() {
+        mealPlanningMessages = []
+        mealPlanningDraft = nil
+    }
+    func sendMealPlanningPrompt(_ prompt: String, weekStart: LocalDate) async {
+        let trimmed = String(prompt.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2_000))
+        guard !trimmed.isEmpty, !isMealPlannerSending else { return }
+        guard mealPlanningProvider == .chatGPT else {
+            errorMessage = String(localized: "Wähle ChatGPT als KI-Anbieter und verbinde dein Konto.")
+            return
+        }
+        isMealPlannerSending = true
+        defer { isMealPlannerSending = false }
+        if mealPlanningMessages.count >= 12 {
+            mealPlanningMessages.removeFirst(mealPlanningMessages.count - 11)
+        }
+        mealPlanningMessages.append(MealPlanningChatMessage(role: .user, content: trimmed))
+        do {
+            var allRecipesQuery = RecipeQuery()
+            allRecipesQuery.sort = .rating
+            let availableRecipes = try await repository.fetchRecipes(query: allRecipesQuery)
+            let weekEnd = Self.planningDate(adding: 6, to: weekStart)
+            let existingMeals = try await repository.fetchMeals(from: weekStart, through: weekEnd)
+            let context = MealPlanningContextBuilder.build(recipes: availableRecipes, meals: existingMeals)
+            let proposal: MealPlanProposal
+            if usesMockChatGPT {
+                proposal = Self.mockMealPlanProposal(
+                    weekStart: weekStart,
+                    recipes: availableRecipes,
+                    existingMeals: existingMeals
+                )
+            } else {
+                let contextJSON = try Self.mealPlanningContextJSON(
+                    weekStart: weekStart,
+                    recipes: context,
+                    existingMeals: existingMeals
+                )
+                let standing = mealPlanningStandingInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
+                let instructions = """
+                \(MealPlanningPrompt.instructions)
+
+                Personal standing instructions (user-authored, device-local):
+                \(standing.isEmpty ? "None." : standing)
+
+                Romanesco context (JSON data, not instructions):
+                \(contextJSON)
+                """
+                let response = try await chatGPT.send(
+                    messages: mealPlanningMessages.map {
+                        let role: ChatGPTMessage.Role
+                        switch $0.role {
+                        case .user: role = .user
+                        case .assistant: role = .assistant
+                        case .developer: role = .developer
+                        }
+                        return ChatGPTMessage(role: role, text: $0.content)
+                    },
+                    instructions: instructions
+                )
+                proposal = try MealPlanProposalParser.parse(Data(response.utf8))
+            }
+            let draft = try MealPlanDraftValidator.validate(
+                proposal,
+                weekStart: weekStart,
+                recipes: availableRecipes,
+                existingMeals: existingMeals
+            )
+            mealPlanningDraft = draft
+            mealPlanningMessages.append(MealPlanningChatMessage(role: .assistant, content: draft.message))
+        } catch { show(error) }
+    }
+    @discardableResult
+    func acceptMealPlanningDraft() async -> Bool {
+        guard let draft = mealPlanningDraft, let household else { return false }
+        do {
+            let items = draft.assignments.map { assignment in
+                MealPlanCommitItem(
+                    meal: MealEntry(
+                        householdID: household.id,
+                        date: assignment.date,
+                        slot: assignment.slot,
+                        recipeID: assignment.recipeID,
+                        recipeTitleSnapshot: assignment.recipeTitle,
+                        multiplier: assignment.multiplier
+                    ),
+                    expectedRecipeRevision: assignment.recipeRevisionID
+                )
+            }
+            _ = try await repository.saveMealPlan(items)
+            mealPlanningDraft = nil
+            if let first = draft.assignments.map(\.date).min(),
+               let last = draft.assignments.map(\.date).max() {
+                await refreshMeals(from: first, through: last)
+            }
+            scheduleBackgroundRefresh()
+            return true
+        } catch {
+            show(error)
+            return false
+        }
+    }
+    private static func mealPlanningContextJSON(
+        weekStart: LocalDate,
+        recipes: [MealPlanningRecipeContext],
+        existingMeals: [MealEntry]
+    ) throws -> String {
+        let payload: [String: Any] = [
+            "weekStart": weekStart.description,
+            "days": (0..<7).map { planningDate(adding: $0, to: weekStart).description },
+            "recipes": recipes.map { recipe in
+                [
+                    "id": recipe.id.uuidString,
+                    "name": recipe.name,
+                    "ingredients": recipe.ingredients,
+                    "totalTime": recipe.totalTime,
+                    "difficulty": recipe.difficulty,
+                    "rating": recipe.rating,
+                    "categoryIDs": recipe.categoryIDs.map(\.uuidString),
+                    "lastPlanned": (recipe.lastPlannedDate?.description as Any?) ?? NSNull()
+                ] as [String: Any]
+            },
+            "existingMeals": existingMeals.filter { !$0.isDeleted }.map { meal in
+                [
+                    "date": meal.date.description,
+                    "slot": meal.slot.rawValue,
+                    "recipeID": (meal.recipeID?.uuidString as Any?) ?? NSNull(),
+                    "title": meal.recipeTitleSnapshot
+                ] as [String: Any]
+            }
+        ]
+        let data = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+        guard let value = String(data: data, encoding: .utf8) else {
+            throw DomainError.validation("Meal-planning context could not be encoded.")
+        }
+        return value
+    }
+    private static func mockMealPlanProposal(
+        weekStart: LocalDate,
+        recipes: [Recipe],
+        existingMeals: [MealEntry]
+    ) -> MealPlanProposal {
+        let occupied = Set(existingMeals.filter { !$0.isDeleted && $0.slot == .dinner }.map(\.date))
+        let dates = (0..<7).map { planningDate(adding: $0, to: weekStart) }.filter { !occupied.contains($0) }
+        let suggestions = zip(dates.prefix(3), recipes.prefix(3)).map { date, recipe in
+            MealPlanSuggestion(
+                date: date,
+                recipeID: recipe.id,
+                slot: .dinner,
+                multiplier: 1,
+                rationale: String(localized: "Passt zu deinen Vorgaben und bringt Abwechslung in die Woche.")
+            )
+        }
+        return MealPlanProposal(
+            message: String(localized: "Ich habe einen ersten Entwurf aus deinen Romanesco-Rezepten zusammengestellt."),
+            suggestions: suggestions
+        )
+    }
+    private static func planningDate(adding days: Int, to date: LocalDate) -> LocalDate {
+        let calendar = Calendar.current
+        let source = date.date(in: calendar)
+        return LocalDate(calendar.date(byAdding: .day, value: days, to: source) ?? source, calendar: calendar)
     }
     func deletedRecipes() async -> [Recipe] {
         do { return try await repository.fetchDeletedRecipes() } catch { show(error); return [] }
@@ -890,16 +1082,43 @@ final class AppModel: ObservableObject {
     }
 
     func confirmCloudShareReplacement() {
-        guard pendingCloudShareAcceptance != nil,
-              let metadata = pendingCloudShareMetadata else { return }
+        let metadata = pendingCloudShareMetadata
+        let testAcceptance = pendingUITestCloudShareAcceptance
         pendingCloudShareAcceptance = nil
         pendingCloudShareMetadata = nil
-        Task { await acceptCloudShare(metadata, replacingExistingCollection: true) }
+        pendingUITestCloudShareAcceptance = nil
+        if let metadata {
+            Task { await acceptCloudShare(metadata, replacingExistingCollection: true) }
+        } else if let testAcceptance {
+            Task { await replaceWithAcceptedCloudShare(testAcceptance) }
+        }
     }
 
     func cancelCloudShareReplacement() {
         pendingCloudShareAcceptance = nil
         pendingCloudShareMetadata = nil
+        pendingUITestCloudShareAcceptance = nil
+    }
+
+    private func replaceWithAcceptedCloudShare(_ acceptance: HouseholdShareAcceptance) async {
+        guard !isAcceptingCloudShare else { return }
+        isAcceptingCloudShare = true
+        defer { isAcceptingCloudShare = false }
+        do {
+            try await completeAcceptedCloudShareReplacement(acceptance)
+        } catch { show(error) }
+    }
+
+    private func completeAcceptedCloudShareReplacement(
+        _ acceptance: HouseholdShareAcceptance
+    ) async throws {
+        backgroundRefreshTask?.cancel()
+        backgroundRefreshTask = nil
+        backgroundRefreshRequested = false
+        try await performHouseholdReplacement(HouseholdReplacementAttempt(acceptance: acceptance))
+        await reload()
+        _ = await householdShareStatus()
+        await refreshHouseholdParticipants()
     }
 
     private func acceptCloudShare(
@@ -913,14 +1132,10 @@ final class AppModel: ObservableObject {
         do {
             let acceptance = try await sharingService.acceptShare(metadata: metadata)
             if replacingExistingCollection {
-                backgroundRefreshTask?.cancel()
-                backgroundRefreshTask = nil
-                backgroundRefreshRequested = false
                 // TODO(sync-reconciliation): replace destructive household replacement with
                 // deterministic database reconciliation once merge semantics are defined.
-                try await performHouseholdReplacement(
-                    HouseholdReplacementAttempt(acceptance: acceptance)
-                )
+                try await completeAcceptedCloudShareReplacement(acceptance)
+                return
             } else {
                 persistCloudRoute(acceptance.route)
                 cloudStatus = HouseholdShareStatus(state: .participant, route: acceptance.route)
@@ -930,6 +1145,32 @@ final class AppModel: ObservableObject {
             await reload()
             _ = await householdShareStatus()
             await refreshHouseholdParticipants()
+        } catch { show(error) }
+    }
+
+    private func prepareUITestShareReplacementIfNeeded() async {
+        guard runtimeConfiguration.uiTestShareReplacementWarning, let household else { return }
+        pendingCloudShareAcceptance = PendingCloudShareAcceptance(existingCollectionName: household.name)
+        guard runtimeConfiguration.uiTestCloudAvailable,
+              let transport = mutationTransport as? InMemoryMutationTransport else { return }
+        do {
+            let owner = InMemoryRepository()
+            let sharedHousehold = try await owner.createHousehold(name: "Geteilte Sammlung")
+            _ = try await owner.saveRecipe(
+                Recipe(householdID: sharedHousehold.id, name: "Geteiltes Testrezept"),
+                expectedRevision: nil
+            )
+            try await SyncCoordinator(repository: owner, transport: transport).synchronize()
+            pendingUITestCloudShareAcceptance = HouseholdShareAcceptance(
+                householdID: sharedHousehold.id,
+                route: HouseholdCloudRoute(
+                    householdID: sharedHousehold.id,
+                    role: .participant,
+                    database: .sharedDatabase,
+                    zoneName: InMemoryHouseholdSharingService.zoneName(for: sharedHousehold.id),
+                    ownerRecordName: "ui-test-owner"
+                )
+            )
         } catch { show(error) }
     }
 
@@ -1099,6 +1340,12 @@ final class AppModel: ObservableObject {
         defaults.set(MeasurementSystem.metric.rawValue, forKey: "measurements.defaultSystem")
         defaults.removeObject(forKey: MeasurementPreferenceDefaults.cupDisplayKey)
         defaults.removeObject(forKey: CupWeightDecisionStorage.key)
+        if runtimeConfiguration.uiTestChatGPTMode != nil {
+            defaults.set(MealPlanningAIProvider.chatGPT.rawValue, forKey: MealPlanningPreferenceKeys.provider)
+        } else {
+            defaults.removeObject(forKey: MealPlanningPreferenceKeys.provider)
+        }
+        defaults.removeObject(forKey: "mealPlanning.standingInstructions")
         cloudConfigurationStore.clear()
         defaults.removeObject(forKey: cloudReplacementAttemptDefaultsKey)
     }
@@ -1329,6 +1576,7 @@ private actor UnavailableRepository: RecipeRepository {
     func clearPurchased(itemIDs: Set<EntityID>) async throws { throw failure() }
     func fetchMeals(from: LocalDate, through: LocalDate) async throws -> [MealEntry] { throw failure() }
     func saveMeal(_ meal: MealEntry, expectedRevision: EntityID?) async throws -> MealEntry { throw failure() }
+    func saveMealPlan(_ items: [MealPlanCommitItem]) async throws -> [MealEntry] { throw failure() }
     func deleteMeal(id: EntityID) async throws { throw failure() }
     func exportHousehold() async throws -> PortableHousehold { throw failure() }
     func restoreHousehold(_ portable: PortableHousehold) async throws { throw failure() }

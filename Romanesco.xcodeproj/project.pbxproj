@@ -14,6 +14,7 @@
 		1AD22249CA859620F4891AF4 /* CloudConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D5C91B8AF6D190BC88F7E9E /* CloudConfigurationTests.swift */; };
 		218B8716982608B9F73C8E74 /* RecoveryExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B19BD25DFCE9E3D18777615 /* RecoveryExportTests.swift */; };
 		2456CB1DE250E148817BAE88 /* Sharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A7B5791E0B58414BB310160 /* Sharing.swift */; };
+		304E7E7A82DDEBDEA5359D06 /* MealPlanningAI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A1ED012BAE01B19EE087E90 /* MealPlanningAI.swift */; };
 		30A642CBCB22D8CCB3471D77 /* SQLiteRepositoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D63048DCBB54EC8950AB176 /* SQLiteRepositoryTests.swift */; };
 		30DBCCF425E9D1529C272166 /* SQLiteDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90BBBDA5EE7C048F119D8840 /* SQLiteDatabase.swift */; };
 		31F2BDF738A206EC849918E3 /* MeasurementDecisionPersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F97FC0D133B17B511332622 /* MeasurementDecisionPersistenceTests.swift */; };
@@ -25,6 +26,7 @@
 		452703915F73F502A70C7AA5 /* ApplicationStorageDirectoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FB3CE1180741F1B40A2057B /* ApplicationStorageDirectoryTests.swift */; };
 		46F6168D2078A87C3CE3760A /* MeasurementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC8982767B4A4DA5A7CD0D3B /* MeasurementTests.swift */; };
 		486C3B7C68AB3B2DE5CA5F82 /* RomanescoUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D53340796EF8FC6FA4BB08CC /* RomanescoUITests.swift */; };
+		497EFC96460C2654A9F8C292 /* MealPlanningAITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF0E7BBB90BB6F349DF31BFA /* MealPlanningAITests.swift */; };
 		4B4D25175858D74E0284F215 /* Generated.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 65930E723D9C42DEF26C2D95 /* Generated.xcstrings */; };
 		4CAEB805DD4FC457193F6F20 /* AppLocalization.swift in Sources */ = {isa = PBXBuildFile; fileRef = F49B6E8202C1DC10AAF4B27B /* AppLocalization.swift */; };
 		50F43A37C840A407865B2DE4 /* ImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C179E8F23B3999066863E5BC /* ImportTests.swift */; };
@@ -50,6 +52,7 @@
 		8F812DB3DC4A686271EB8096 /* planning-dark-axxxl.png in Resources */ = {isa = PBXBuildFile; fileRef = 4C4590AFCD7A4047102ADC27 /* planning-dark-axxxl.png */; };
 		900EF7021DF692604544EE64 /* HouseholdReplacementCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35CD19396662BCD3BF32303F /* HouseholdReplacementCoordinatorTests.swift */; };
 		90E3DC8A44867F59DB1D2508 /* RepositoryPerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DFB4D20742BF7483F00D516 /* RepositoryPerformanceTests.swift */; };
+		940AB5C218A866C64F309F59 /* ChatGPTIntegration.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE2EF03F6652436F1DB02992 /* ChatGPTIntegration.swift */; };
 		9A3B24F50A96560E2CE3D98B /* CookingLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9B07E43620F13595E2FBFE8 /* CookingLifecycleTests.swift */; };
 		A086BD44ECBA648B64C467B0 /* LocalizationCatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5145F2AB47913283516D823 /* LocalizationCatalogTests.swift */; };
 		A14347DAE1BC024E9871DE35 /* RomanescoKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B1C4A07035E49FC3EB758C8D /* RomanescoKit.framework */; };
@@ -71,6 +74,7 @@
 		DCD4FB44D9D2AAE744B9B68A /* TestImages.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB76D82BCA8A78C0F29DEDE1 /* TestImages.swift */; };
 		DF2EBFE97978F92E7881FCEA /* PaprikaArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A0F11CC9789DF7B15922BFA /* PaprikaArchive.swift */; };
 		E1B0FC264B95D66CAEA1C58F /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 2425240EB9F9B7B97F9DDB5F /* PrivacyInfo.xcprivacy */; };
+		E695389B8E2644E7CA9D0F58 /* MealPlanningViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6979E35A811A47F3C5AC787 /* MealPlanningViews.swift */; };
 		E833B128C426FE06625325C4 /* Import.swift in Sources */ = {isa = PBXBuildFile; fileRef = 792E3234F02D7EC1E9B700FB /* Import.swift */; };
 		EA372E279DB21A912EA16E60 /* Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 799EAE2348BC2A0DB08EF2ED /* Sync.swift */; };
 		EE960F12130432B7E4044B57 /* MeasurementReviewViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11BC755CCE52D3813607AB2A /* MeasurementReviewViews.swift */; };
@@ -167,6 +171,7 @@
 		65627F6ED814DC4B9AD76076 /* IncrementalSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncrementalSyncTests.swift; sourceTree = "<group>"; };
 		65930E723D9C42DEF26C2D95 /* Generated.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Generated.xcstrings; sourceTree = "<group>"; };
 		69A440567929E5DC1188BD56 /* CupWeightInference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CupWeightInference.swift; sourceTree = "<group>"; };
+		6A1ED012BAE01B19EE087E90 /* MealPlanningAI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealPlanningAI.swift; sourceTree = "<group>"; };
 		6A7B5791E0B58414BB310160 /* Sharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sharing.swift; sourceTree = "<group>"; };
 		6C91D1099687CA55AAD5EEE4 /* ConvergenceRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConvergenceRegressionTests.swift; sourceTree = "<group>"; };
 		7241F9548BAE11DB2942E710 /* Assets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Assets.swift; sourceTree = "<group>"; };
@@ -180,7 +185,9 @@
 		9D5C91B8AF6D190BC88F7E9E /* CloudConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudConfigurationTests.swift; sourceTree = "<group>"; };
 		A86272DB9C347B213D7E5CD6 /* PhotoCookingViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoCookingViews.swift; sourceTree = "<group>"; };
 		ABF70742F94D51BF326BE831 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		AE2EF03F6652436F1DB02992 /* ChatGPTIntegration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTIntegration.swift; sourceTree = "<group>"; };
 		B1C4A07035E49FC3EB758C8D /* RomanescoKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = RomanescoKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		B6979E35A811A47F3C5AC787 /* MealPlanningViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealPlanningViews.swift; sourceTree = "<group>"; };
 		B7CC8E13F0E1B537270158D0 /* RomanescoTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RomanescoTheme.swift; sourceTree = "<group>"; };
 		B9B07E43620F13595E2FBFE8 /* CookingLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CookingLifecycleTests.swift; sourceTree = "<group>"; };
 		BC8982767B4A4DA5A7CD0D3B /* MeasurementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeasurementTests.swift; sourceTree = "<group>"; };
@@ -200,6 +207,7 @@
 		F420F3474755A6921FF10105 /* PublicHTTPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublicHTTPClient.swift; sourceTree = "<group>"; };
 		F49B6E8202C1DC10AAF4B27B /* AppLocalization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLocalization.swift; sourceTree = "<group>"; };
 		F9B739E122F3421EFD099F31 /* DomainRepositoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DomainRepositoryTests.swift; sourceTree = "<group>"; };
+		FF0E7BBB90BB6F349DF31BFA /* MealPlanningAITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealPlanningAITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -243,12 +251,14 @@
 			children = (
 				F49B6E8202C1DC10AAF4B27B /* AppLocalization.swift */,
 				38316C747FE32ECBE28935BC /* Assets.xcassets */,
+				AE2EF03F6652436F1DB02992 /* ChatGPTIntegration.swift */,
 				69A440567929E5DC1188BD56 /* CupWeightInference.swift */,
 				65930E723D9C42DEF26C2D95 /* Generated.xcstrings */,
 				187B29C9F4517D5D38B95DC8 /* HouseholdViews.swift */,
 				47E4BB8CF24511A4F4C91380 /* ImportCategoryViews.swift */,
 				CDDCA7D8227C0B7E383F07C8 /* Info.plist */,
 				59ECA9B39904CC19BE2994E2 /* Localizable.xcstrings */,
+				B6979E35A811A47F3C5AC787 /* MealPlanningViews.swift */,
 				11BC755CCE52D3813607AB2A /* MeasurementReviewViews.swift */,
 				A86272DB9C347B213D7E5CD6 /* PhotoCookingViews.swift */,
 				5D7F4E17840449B76E98CFE4 /* PlanningViews.swift */,
@@ -304,6 +314,7 @@
 				11E31C3265174823E286906A /* IntegrityRegressionTests.swift */,
 				C5145F2AB47913283516D823 /* LocalizationCatalogTests.swift */,
 				E94A5ABD5CC0ABC51E3759C7 /* M4IntegrationTests.swift */,
+				FF0E7BBB90BB6F349DF31BFA /* MealPlanningAITests.swift */,
 				0F97FC0D133B17B511332622 /* MeasurementDecisionPersistenceTests.swift */,
 				BC8982767B4A4DA5A7CD0D3B /* MeasurementTests.swift */,
 				2F6EC725631FF759FC15DF91 /* PersistenceSyncAdversarialTests.swift */,
@@ -331,6 +342,7 @@
 				28161C1408C43BDA55ABE8AF /* Domain.swift */,
 				EC907126C821C23916EF7F6B /* HouseholdReplacement.swift */,
 				792E3234F02D7EC1E9B700FB /* Import.swift */,
+				6A1ED012BAE01B19EE087E90 /* MealPlanningAI.swift */,
 				1A710FE89351DBB88D863FAC /* Measurements.swift */,
 				4A0F11CC9789DF7B15922BFA /* PaprikaArchive.swift */,
 				11D65E02C14684DD48C6DFB8 /* PortableExport.swift */,
@@ -546,6 +558,7 @@
 				BAC79DBCDEC6D55626BFAB9D /* IntegrityRegressionTests.swift in Sources */,
 				A086BD44ECBA648B64C467B0 /* LocalizationCatalogTests.swift in Sources */,
 				CA8533F1815AC9E1CD582A2B /* M4IntegrationTests.swift in Sources */,
+				497EFC96460C2654A9F8C292 /* MealPlanningAITests.swift in Sources */,
 				31F2BDF738A206EC849918E3 /* MeasurementDecisionPersistenceTests.swift in Sources */,
 				46F6168D2078A87C3CE3760A /* MeasurementTests.swift in Sources */,
 				694C9C09C11D17D68D288D2F /* PersistenceSyncAdversarialTests.swift in Sources */,
@@ -566,9 +579,11 @@
 			buildActionMask = 2147483647;
 			files = (
 				4CAEB805DD4FC457193F6F20 /* AppLocalization.swift in Sources */,
+				940AB5C218A866C64F309F59 /* ChatGPTIntegration.swift in Sources */,
 				8EBBA9A379C277EA57EA845F /* CupWeightInference.swift in Sources */,
 				780F07FA7ADE571047D5CCFF /* HouseholdViews.swift in Sources */,
 				8A51CFB20B9E30E70A0A5A4C /* ImportCategoryViews.swift in Sources */,
+				E695389B8E2644E7CA9D0F58 /* MealPlanningViews.swift in Sources */,
 				EE960F12130432B7E4044B57 /* MeasurementReviewViews.swift in Sources */,
 				705B2E603014DF1F63E5DF9E /* PhotoCookingViews.swift in Sources */,
 				B85A99E4784C35BD6577E012 /* PlanningViews.swift in Sources */,
@@ -591,6 +606,7 @@
 				0FCCCE71E90843AD04DFAF04 /* Domain.swift in Sources */,
 				C6A2E2D2A0BFD067262B160D /* HouseholdReplacement.swift in Sources */,
 				E833B128C426FE06625325C4 /* Import.swift in Sources */,
+				304E7E7A82DDEBDEA5359D06 /* MealPlanningAI.swift in Sources */,
 				C8C6FA83C8FAF165F95927BB /* Measurements.swift in Sources */,
 				DF2EBFE97978F92E7881FCEA /* PaprikaArchive.swift in Sources */,
 				15D03E114BBF4A4782EEF328 /* PortableExport.swift in Sources */,
@@ -712,7 +728,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 10;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 9NXQ4CD8SJ;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -813,7 +829,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 10;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 9NXQ4CD8SJ;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -895,7 +911,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 10;
 				DEFINES_MODULE = YES;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
@@ -937,7 +953,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 10;
 				DEFINES_MODULE = YES;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
@@ -979,7 +995,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 10;
 				DEFINES_MODULE = YES;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
@@ -1034,7 +1050,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 10;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 9NXQ4CD8SJ;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;

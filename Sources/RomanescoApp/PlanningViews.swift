@@ -5,6 +5,7 @@ struct PlanningView: View {
     @EnvironmentObject private var model: AppModel
     @State private var weekStart = PlanningCalendar.startOfWeek(containing: LocalDate(Date()))
     @State private var editor: MealEditorRequest?
+    @State private var showsMealPlanner = false
 
     private var days: [LocalDate] { PlanningCalendar.week(starting: weekStart) }
     private var today: LocalDate { LocalDate(Date()) }
@@ -61,13 +62,21 @@ struct PlanningView: View {
         .navigationTitle("Wochenplan")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { showsMealPlanner = true } label: {
+                    Image(systemName: "sparkles")
+                }
+                .accessibilityLabel("Woche planen")
+                .accessibilityIdentifier("planning.aiPlan")
                 Button("Heute") { weekStart = PlanningCalendar.startOfWeek(containing: LocalDate(Date())); refresh() }
                     .accessibilityIdentifier("planning.today")
             }
         }
         .sheet(item: $editor, onDismiss: { refresh() }) { request in
             MealEditorView(day: request.day, meal: request.meal)
+        }
+        .sheet(isPresented: $showsMealPlanner, onDismiss: { refresh() }) {
+            MealPlanningAssistantView(weekStart: weekStart)
         }
         .task { refresh() }
     }

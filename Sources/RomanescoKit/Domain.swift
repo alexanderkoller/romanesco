@@ -266,6 +266,16 @@ public struct MealEntry: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+public struct MealPlanCommitItem: Sendable, Hashable {
+    public var meal: MealEntry
+    public var expectedRecipeRevision: EntityID
+
+    public init(meal: MealEntry, expectedRecipeRevision: EntityID) {
+        self.meal = meal
+        self.expectedRecipeRevision = expectedRecipeRevision
+    }
+}
+
 public struct RecipeRevision: Codable, Hashable, Sendable, Identifiable {
     public var id: EntityID { recipe.revisionID }
     public var recipe: Recipe

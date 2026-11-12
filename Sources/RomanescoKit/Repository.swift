@@ -53,6 +53,7 @@ public protocol RecipeRepository: Sendable {
     func clearPurchased(itemIDs: Set<EntityID>) async throws
     func fetchMeals(from: LocalDate, through: LocalDate) async throws -> [MealEntry]
     func saveMeal(_ meal: MealEntry, expectedRevision: EntityID?) async throws -> MealEntry
+    func saveMealPlan(_ items: [MealPlanCommitItem]) async throws -> [MealEntry]
     func deleteMeal(id: EntityID) async throws
     func exportHousehold() async throws -> PortableHousehold
     func restoreHousehold(_ portable: PortableHousehold) async throws
@@ -131,6 +132,12 @@ public actor InMemoryRepository: RecipeRepository {
     }
     public func fetchMeals(from: LocalDate, through: LocalDate) async throws -> [MealEntry] { store.filteredMeals(from: from, through: through) }
     public func saveMeal(_ meal: MealEntry, expectedRevision: EntityID?) async throws -> MealEntry { try store.saveMeal(meal, expectedRevision: expectedRevision) }
+    public func saveMealPlan(_ items: [MealPlanCommitItem]) async throws -> [MealEntry] {
+        var candidate = store
+        let saved = try candidate.saveMealPlan(items)
+        store = candidate
+        return saved
+    }
     public func deleteMeal(id: EntityID) async throws { try store.deleteMeal(id: id) }
     public func exportHousehold() async throws -> PortableHousehold { try store.portableExport() }
     public func restoreHousehold(_ portable: PortableHousehold) async throws {
@@ -306,6 +313,9 @@ public actor LocalRepository: RecipeRepository {
     }
     public func saveMeal(_ meal: MealEntry, expectedRevision: EntityID?) async throws -> MealEntry {
         try storage.saveMeal(meal, expectedRevision: expectedRevision)
+    }
+    public func saveMealPlan(_ items: [MealPlanCommitItem]) async throws -> [MealEntry] {
+        try storage.saveMealPlan(items)
     }
     public func deleteMeal(id: EntityID) async throws { try storage.deleteMeal(id: id) }
     public func exportHousehold() async throws -> PortableHousehold { try storage.exportHousehold() }
@@ -628,6 +638,24 @@ public struct StoreState: Codable, Sendable {
         guard input.multiplier > 0, input.multiplier <= 100 else { throw DomainError.validation("Meal multiplier must be greater than 0 and at most 100.") }
         var value = input; value.recipeTitleSnapshot = title; value.revisionID = UUID(); value.updatedAt = .now
         meals[value.id] = value; try enqueue(value, kind: .meal, id: value.id, field: "content"); return value
+    }
+    mutating func saveMealPlan(_ items: [MealPlanCommitItem]) throws -> [MealEntry] {
+        var proposedSlots = Set<String>()
+        for item in items {
+            guard let recipeID = item.meal.recipeID,
+                  let recipe = recipes[recipeID], !recipe.isDeleted,
+                  recipe.revisionID == item.expectedRecipeRevision else {
+                throw DomainError.conflict
+            }
+            let slotKey = "\(item.meal.date.description)|\(item.meal.slot.rawValue)"
+            guard proposedSlots.insert(slotKey).inserted,
+                  !meals.values.contains(where: {
+                      !$0.isDeleted && $0.date == item.meal.date && $0.slot == item.meal.slot
+                  }) else {
+                throw DomainError.conflict
+            }
+        }
+        return try items.map { try saveMeal($0.meal, expectedRevision: nil) }
     }
 
     mutating func deleteMeal(id: EntityID) throws {
