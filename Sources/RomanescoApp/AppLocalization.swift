@@ -1,0 +1,86 @@
+import Foundation
+import RomanescoKit
+
+enum RomanescoLocalization {
+    static var locale: Locale {
+        Locale(identifier: Bundle.main.preferredLocalizations.first ?? "de")
+    }
+
+    static var measurementUnitSymbols: IngredientMeasurementUnitSymbols {
+        IngredientMeasurementUnitSymbols(
+            teaspoon: text("measurement.unit.teaspoon", table: "Generated"),
+            tablespoon: text("measurement.unit.tablespoon", table: "Generated")
+        )
+    }
+
+    static func text(_ key: String, table: String? = nil) -> String {
+        Bundle.main.localizedString(forKey: key, value: key, table: table)
+    }
+
+    static func format(_ key: String, table: String? = nil, _ arguments: CVarArg...) -> String {
+        String(
+            format: text(key, table: table),
+            locale: .autoupdatingCurrent,
+            arguments: arguments
+        )
+    }
+
+    static func errorMessage(_ error: Error) -> String {
+        guard let domainError = error as? DomainError else { return error.localizedDescription }
+        if case .privateNetworkURL(let host) = domainError {
+            return format("error.privateNetworkURL", table: "Generated", host)
+        }
+        let key = switch domainError {
+        case .validation: "error.validation"
+        case .notFound: "error.notFound"
+        case .conflict: "error.conflict"
+        case .accessDenied: "error.accessDenied"
+        case .unsupported: "error.unsupported"
+        case .storage: "error.storage"
+        case .privateNetworkURL: "error.privateNetworkURL"
+        }
+        return text(key, table: "Generated")
+    }
+}
+
+extension Aisle {
+    var localizedDisplayName: String {
+        let key = switch self {
+        case .produce: "aisle.produce"
+        case .bakery: "aisle.bakery"
+        case .dairy: "aisle.dairy"
+        case .meatFish: "aisle.meatFish"
+        case .chilled: "aisle.chilled"
+        case .frozen: "aisle.frozen"
+        case .pantry: "aisle.pantry"
+        case .beverages: "aisle.beverages"
+        case .drugstore: "aisle.drugstore"
+        case .household: "aisle.household"
+        case .other: "aisle.other"
+        }
+        return RomanescoLocalization.text(key, table: "Generated")
+    }
+}
+
+extension MealSlot {
+    var localizedDisplayName: String {
+        let key = switch self {
+        case .breakfast: "mealSlot.breakfast"
+        case .lunch: "mealSlot.lunch"
+        case .dinner: "mealSlot.dinner"
+        case .snack: "mealSlot.snack"
+        }
+        return RomanescoLocalization.text(key, table: "Generated")
+    }
+}
+
+extension RecipeSort {
+    var localizedDisplayName: String {
+        let key = switch self {
+        case .name: "recipeSort.name"
+        case .newest: "recipeSort.newest"
+        case .rating: "recipeSort.rating"
+        }
+        return RomanescoLocalization.text(key, table: "Generated")
+    }
+}

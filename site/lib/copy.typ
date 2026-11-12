@@ -4,8 +4,8 @@
 #let en = (
   lang: "en",
   locale: "en_US",
-  title: "Saffron: a free recipe app for iPhone",
-  description: "Saffron keeps your recipes, weekly plan and shopping list in one place and shares them with everyone you cook with. Free, with no ads and no subscription.",
+  title: "Romanesco: a free recipe app for iPhone",
+  description: "Romanesco keeps your recipes, weekly plan and shopping list in one place and shares them with everyone you cook with. Free, with no ads and no subscription.",
   nav: (features: "Features", download: "Download", privacy: "Privacy"),
   switch-label: "Deutsch",
   illustration: "Illustration, not a screenshot",
@@ -14,16 +14,16 @@
   hero: (
     kicker: "Recipe app for iPhone",
     title: [The recipe app for the kitchen you #html.span(class: "hl")[share].],
-    lead: [Saffron keeps your recipes, your weekly plan and your shopping list in one place, and shares all of it with the people you cook with.],
+    lead: [Romanesco keeps your recipes, your weekly plan and your shopping list in one place, and shares all of it with the people you cook with.],
     note: [*Free.* No ads, no subscription, no account to create.],
-    shot-alt: "A recipe in Saffron, with ingredients and directions",
+    shot-alt: "A recipe in Romanesco, with ingredients and directions",
   ),
   features: (
     title: "Made for people who cook together",
     shared: (
       title: "One library, the whole household",
-      body: [Invite the people you cook with, and everyone sees the same recipes, categories, weekly plan and shopping list. Each person keeps their own iCloud account. Saffron doesn't run a server of its own and never asks you to sign up for anything.],
-      shot-alt: "The shared recipe library in Saffron",
+      body: [Invite the people you cook with, and everyone sees the same recipes, categories, weekly plan and shopping list. Each person keeps their own iCloud account. Romanesco doesn't run a server of its own and never asks you to sign up for anything.],
+      shot-alt: "The shared recipe library in Romanesco",
     ),
     shopping: (
       title: "A shopping list that adds things up",
@@ -55,9 +55,9 @@
     ),
     units: (
       title: "Units that match your kitchen",
-      body: [Switch any recipe between metric and US units, or scale it up for guests. Saffron turns cups into grams with a built-in chart of ingredient weights. For ingredients it doesn't know, Apple Intelligence on your iPhone suggests a weight. Nothing uncertain is hidden: you can confirm it, correct it, or keep the original measure.],
+      body: [Switch any recipe between metric and US units, or scale it up for guests. Romanesco turns cups into grams with a built-in chart of ingredient weights. For ingredients it doesn't know, Apple Intelligence on your iPhone suggests a weight. Nothing uncertain is hidden: you can confirm it, correct it, or keep the original measure.],
       label: "Recipe says",
-      result-label: "Saffron shows",
+      result-label: "Romanesco shows",
       rows: (
         ([1½ cups flour], [180 g flour], [From the weight chart: 120 g per cup. Confirm, correct or keep cups.]),
         ([1 cup milk], [240 ml milk], [Liquids convert by volume.]),
@@ -67,24 +67,24 @@
   ),
   migrate: (
     title: "Coming from another recipe app?",
-    lead: [Bring your collection with you. Export it from your old app, open the file in Saffron, and your recipes, categories and photos come across.],
+    lead: [Bring your collection with you. Export it from your old app, open the file in Romanesco, and your recipes, categories and photos come across.],
     sources-label: "Import from",
     sources: ([Paprika (.paprikarecipes)],),
     points: (
       [Importing the same file twice doesn't create duplicates, and you get a summary of what was added, updated and skipped.],
-      [Add single recipes from the web or from plain text. Saffron reads your clipboard only when you tap Paste, and you review the recipe before saving it.],
+      [Add single recipes from the web or from plain text. Romanesco reads your clipboard only when you tap Paste, and you review the recipe before saving it.],
     ),
   ),
   privacy: (
     title: "Yours, and only yours",
-    body: [Your recipes live on your iPhone and in your own iCloud. There is no Saffron account, no ads and no tracking, and the app works without a connection. You can export everything to a single backup file whenever you want.],
+    body: [Your recipes live on your iPhone and in your own iCloud. There is no Romanesco account, no ads and no tracking, and the app works without a connection. You can export everything to a single backup file whenever you want.],
   ),
   closing: (
     title: "Free. No ads. No subscription.",
-    body: [Saffron costs nothing to download and nothing to use.],
+    body: [Romanesco costs nothing to download and nothing to use.],
   ),
   footer: (
-    tagline: "Saffron, a free recipe app for iPhone.",
+    tagline: "Romanesco, a free recipe app for iPhone.",
     privacy: "Privacy",
     imprint: "Imprint",
   ),
@@ -93,8 +93,8 @@
 #let de = (
   lang: "de",
   locale: "de_DE",
-  title: "Saffron: die kostenlose Rezepte-App für das iPhone",
-  description: "Saffron vereint Rezepte, Wochenplan und Einkaufsliste an einem Ort und teilt sie mit allen, mit denen du kochst. Kostenlos, ohne Werbung und ohne Abo.",
+  title: "Romanesco: die kostenlose Rezepte-App für das iPhone",
+  description: "Romanesco vereint Rezepte, Wochenplan und Einkaufsliste an einem Ort und teilt sie mit allen, mit denen du kochst. Kostenlos, ohne Werbung und ohne Abo.",
   nav: (features: "Funktionen", download: "Download", privacy: "Datenschutz"),
   switch-label: "English",
   illustration: "Illustration, kein Screenshot",
@@ -103,16 +103,16 @@
   hero: (
     kicker: "Rezepte-App für das iPhone",
     title: [Die Rezepte-App für die Küche, die ihr #html.span(class: "hl")[teilt].],
-    lead: [Saffron vereint deine Rezepte, deinen Wochenplan und deine Einkaufsliste an einem Ort und teilt alles mit den Menschen, mit denen du kochst.],
+    lead: [Romanesco vereint deine Rezepte, deinen Wochenplan und deine Einkaufsliste an einem Ort und teilt alles mit den Menschen, mit denen du kochst.],
     note: [*Kostenlos.* Ohne Werbung, ohne Abo, ohne Konto.],
-    shot-alt: "Ein Rezept in Saffron mit Zutaten und Zubereitung",
+    shot-alt: "Ein Rezept in Romanesco mit Zutaten und Zubereitung",
   ),
   features: (
     title: "Gemacht für alle, die zusammen kochen",
     shared: (
       title: "Eine Sammlung für den ganzen Haushalt",
-      body: [Lade die Menschen ein, mit denen du kochst, und alle sehen dieselben Rezepte, Kategorien, denselben Wochenplan und dieselbe Einkaufsliste. Jeder behält sein eigenes iCloud-Konto. Saffron betreibt keinen eigenen Server und verlangt keine Anmeldung.],
-      shot-alt: "Die gemeinsame Rezeptsammlung in Saffron",
+      body: [Lade die Menschen ein, mit denen du kochst, und alle sehen dieselben Rezepte, Kategorien, denselben Wochenplan und dieselbe Einkaufsliste. Jeder behält sein eigenes iCloud-Konto. Romanesco betreibt keinen eigenen Server und verlangt keine Anmeldung.],
+      shot-alt: "Die gemeinsame Rezeptsammlung in Romanesco",
     ),
     shopping: (
       title: "Eine Einkaufsliste, die mitrechnet",
@@ -144,9 +144,9 @@
     ),
     units: (
       title: "Einheiten, wie du sie brauchst",
-      body: [Stelle jedes Rezept zwischen metrischen und US-Einheiten um oder rechne es für Gäste hoch. Saffron wandelt Cups mit einer eingebauten Tabelle von Zutatengewichten in Gramm um. Für Zutaten, die es nicht kennt, schlägt Apple Intelligence auf deinem iPhone ein Gewicht vor. Nichts Unsicheres wird versteckt: Du kannst es bestätigen, korrigieren oder das Originalmaß behalten.],
+      body: [Stelle jedes Rezept zwischen metrischen und US-Einheiten um oder rechne es für Gäste hoch. Romanesco wandelt Cups mit einer eingebauten Tabelle von Zutatengewichten in Gramm um. Für Zutaten, die es nicht kennt, schlägt Apple Intelligence auf deinem iPhone ein Gewicht vor. Nichts Unsicheres wird versteckt: Du kannst es bestätigen, korrigieren oder das Originalmaß behalten.],
       label: "Im Rezept steht",
-      result-label: "Saffron zeigt",
+      result-label: "Romanesco zeigt",
       rows: (
         ([1½ cups Mehl], [180 g Mehl], [Aus der Gewichtstabelle: 120 g pro Cup. Bestätigen, korrigieren oder Cups behalten.]),
         ([1 cup Milch], [240 ml Milch], [Flüssigkeiten werden als Volumen umgerechnet.]),
@@ -156,24 +156,24 @@
   ),
   migrate: (
     title: "Du kommst von einer anderen Rezepte-App?",
-    lead: [Nimm deine Sammlung mit. Exportiere sie aus deiner alten App, öffne die Datei in Saffron, und Rezepte, Kategorien und Fotos ziehen mit um.],
+    lead: [Nimm deine Sammlung mit. Exportiere sie aus deiner alten App, öffne die Datei in Romanesco, und Rezepte, Kategorien und Fotos ziehen mit um.],
     sources-label: "Import aus",
     sources: ([Paprika (.paprikarecipes)],),
     points: (
       [Dieselbe Datei zweimal zu importieren erzeugt keine Dubletten, und du erhältst eine Zusammenfassung, was importiert, aktualisiert und übersprungen wurde.],
-      [Einzelne Rezepte fügst du aus dem Web oder als reinen Text hinzu. Saffron liest die Zwischenablage erst, wenn du auf Einfügen tippst, und du prüfst das Rezept vor dem Sichern.],
+      [Einzelne Rezepte fügst du aus dem Web oder als reinen Text hinzu. Romanesco liest die Zwischenablage erst, wenn du auf Einfügen tippst, und du prüfst das Rezept vor dem Sichern.],
     ),
   ),
   privacy: (
     title: "Deine Daten gehören dir",
-    body: [Deine Rezepte liegen auf deinem iPhone und in deiner eigenen iCloud. Es gibt kein Saffron-Konto, keine Werbung und kein Tracking, und die App funktioniert ohne Verbindung. Du kannst jederzeit alles in eine einzige Sicherungsdatei exportieren.],
+    body: [Deine Rezepte liegen auf deinem iPhone und in deiner eigenen iCloud. Es gibt kein Romanesco-Konto, keine Werbung und kein Tracking, und die App funktioniert ohne Verbindung. Du kannst jederzeit alles in eine einzige Sicherungsdatei exportieren.],
   ),
   closing: (
     title: "Kostenlos. Ohne Werbung. Ohne Abo.",
-    body: [Saffron kostet nichts, weder zum Laden noch zum Benutzen.],
+    body: [Romanesco kostet nichts, weder zum Laden noch zum Benutzen.],
   ),
   footer: (
-    tagline: "Saffron, die kostenlose Rezepte-App für das iPhone.",
+    tagline: "Romanesco, die kostenlose Rezepte-App für das iPhone.",
     privacy: "Datenschutz",
     imprint: "Impressum",
   ),

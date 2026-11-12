@@ -4,6 +4,12 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo_root"
 
+app_name="Romanesco"
+project="Romanesco.xcodeproj"
+scheme="Romanesco"
+framework_name="RomanescoKit"
+bundle_id="de.akoller.romanesco"
+
 # Xcode starts a second rsync process via PATH during distribution. Prefer the
 # matching macOS rsync over incompatible Homebrew installations.
 export PATH="/usr/bin:/bin:/usr/sbin:/sbin:${PATH}"
@@ -73,12 +79,12 @@ if [[ "$next_build" != "$configured_build" ]]; then
     /usr/bin/sed -i '' -E "s/(CURRENT_PROJECT_VERSION: )[0-9]+/\\1${next_build}/" project.yml
 fi
 
-echo "Preparing Saffron ${version} (${next_build})"
+echo "Preparing ${app_name} ${version} (${next_build})"
 xcodegen generate
 
 resolved_settings="$(xcodebuild \
-    -project Saffron.xcodeproj \
-    -scheme Saffron \
+    -project "$project" \
+    -scheme "$scheme" \
     -configuration Release \
     -destination 'generic/platform=iOS' \
     -showBuildSettings)"
@@ -92,18 +98,18 @@ if [[ "$resolved_version" != "$version" || "$resolved_build" != "$next_build" ]]
     echo "Refusing to archive: resolved version is ${resolved_version} (${resolved_build}), expected ${version} (${next_build})." >&2
     exit 65
 fi
-if [[ "$resolved_cloud" != "Production" || "$resolved_bundle" != "de.akoller.saffron" ]]; then
-    echo "Refusing to archive: Release must use Production CloudKit and de.akoller.saffron." >&2
+if [[ "$resolved_cloud" != "Production" || "$resolved_bundle" != "$bundle_id" ]]; then
+    echo "Refusing to archive: Release must use Production CloudKit and ${bundle_id}." >&2
     exit 65
 fi
 
 archive_directory="${archive_root}/$(date '+%Y-%m-%d')"
-archive_path="${archive_directory}/Saffron $(date '+%d.%m.%y, %H.%M.%S').xcarchive"
+archive_path="${archive_directory}/${app_name} $(date '+%d.%m.%y, %H.%M.%S').xcarchive"
 mkdir -p "$archive_directory"
 
 run_xcodebuild \
-    -project Saffron.xcodeproj \
-    -scheme Saffron \
+    -project "$project" \
+    -scheme "$scheme" \
     -configuration Release \
     -destination 'generic/platform=iOS' \
     -archivePath "$archive_path" \
@@ -118,12 +124,12 @@ if [[ "$archived_version" != "$version" || "$archived_build" != "$next_build" ]]
     exit 65
 fi
 
-app_info="$archive_path/Products/Applications/Saffron.app/Info.plist"
-framework_info="$archive_path/Products/Applications/Saffron.app/Frameworks/SaffronKit.framework/Info.plist"
+app_info="$archive_path/Products/Applications/${app_name}.app/Info.plist"
+framework_info="$archive_path/Products/Applications/${app_name}.app/Frameworks/${framework_name}.framework/Info.plist"
 framework_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$framework_info" 2>/dev/null || true)"
 framework_build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$framework_info" 2>/dev/null || true)"
 if [[ "$framework_version" != "$version" || "$framework_build" != "$next_build" ]]; then
-    echo "Archive verification failed: SaffronKit.framework is ${framework_version:-missing} (${framework_build:-missing}), expected ${version} (${next_build})." >&2
+    echo "Archive verification failed: ${framework_name}.framework is ${framework_version:-missing} (${framework_build:-missing}), expected ${version} (${next_build})." >&2
     exit 65
 fi
 if ! /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$app_info" >/dev/null 2>&1 ||
@@ -155,5 +161,5 @@ if [[ "$upload" == true ]]; then
         -archivePath "$archive_path" \
         -exportOptionsPlist "$export_options" \
         -allowProvisioningUpdates
-    echo "Uploaded Saffron ${archived_version} (${archived_build}) to App Store Connect."
+    echo "Uploaded ${app_name} ${archived_version} (${archived_build}) to App Store Connect."
 fi

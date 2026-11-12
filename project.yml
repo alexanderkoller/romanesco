@@ -1,10 +1,10 @@
-name: Saffron
+name: Romanesco
 configs:
   Debug: debug
   Local: debug
   Release: release
 options:
-  bundleIdPrefix: local.saffron
+  bundleIdPrefix: local.romanesco
   developmentLanguage: de
   deploymentTarget:
     iOS: "18.0"
@@ -15,39 +15,39 @@ settings:
     DEVELOPMENT_TEAM: 9NXQ4CD8SJ
     ICLOUD_CONTAINER_ENVIRONMENT: Development
     MARKETING_VERSION: 1.0
-    CURRENT_PROJECT_VERSION: 6
+    CURRENT_PROJECT_VERSION: 7
   configs:
     Local:
       DEVELOPMENT_TEAM: 9NXQ4CD8SJ
     Release:
       ICLOUD_CONTAINER_ENVIRONMENT: Production
 targets:
-  SaffronKit:
+  RomanescoKit:
     type: framework
     platform: iOS
-    sources: [Sources/SaffronKit]
+    sources: [Sources/RomanescoKit]
     dependencies:
       - sdk: libsqlite3.tbd
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: local.saffron.kit
+        PRODUCT_BUNDLE_IDENTIFIER: local.romanesco.kit
         GENERATE_INFOPLIST_FILE: YES
         # XcodeGen gives framework targets their own build number of 1 unless
         # it is explicitly overridden. Keep this numeric so testflight.sh can
         # advance it alongside the app and project build number.
-        CURRENT_PROJECT_VERSION: 6
+        CURRENT_PROJECT_VERSION: 7
         INFOPLIST_KEY_CFBundleShortVersionString: $(MARKETING_VERSION)
         INFOPLIST_KEY_CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-  Saffron:
+  Romanesco:
     type: application
     platform: iOS
-    sources: [Sources/SaffronApp]
+    sources: [Sources/RomanescoApp]
     dependencies:
-      - target: SaffronKit
+      - target: RomanescoKit
     info:
-      path: Sources/SaffronApp/Info.plist
+      path: Sources/RomanescoApp/Info.plist
       properties:
-        CFBundleDisplayName: Saffron
+        CFBundleDisplayName: Romanesco
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UISupportedInterfaceOrientations:
@@ -66,15 +66,15 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSPhotoLibraryUsageDescription: Choose photos for your recipes.
         UTExportedTypeDeclarations:
-          - UTTypeIdentifier: de.saffron.household
-            UTTypeDescription: Saffron-Haushaltssicherung
+          - UTTypeIdentifier: de.akoller.romanesco.household
+            UTTypeDescription: Romanesco-Haushaltssicherung
             UTTypeConformsTo:
               - public.json
             UTTypeTagSpecification:
               public.filename-extension:
-                - saffronhousehold
+                - romanescohousehold
         UTImportedTypeDeclarations:
-          - UTTypeIdentifier: de.saffron.paprika-recipes
+          - UTTypeIdentifier: de.akoller.romanesco.paprika-recipes
             UTTypeDescription: Paprika-Rezeptarchiv
             UTTypeConformsTo:
               - public.zip-archive
@@ -83,55 +83,55 @@ targets:
                 - paprikarecipes
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: de.akoller.saffron
-        CODE_SIGN_ENTITLEMENTS: Sources/SaffronApp/Saffron.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: de.akoller.romanesco
+        CODE_SIGN_ENTITLEMENTS: Sources/RomanescoApp/Romanesco.entitlements
       configs:
         Local:
-          PRODUCT_BUNDLE_IDENTIFIER: de.koller.saffron.local
+          PRODUCT_BUNDLE_IDENTIFIER: de.koller.romanesco.local
           CODE_SIGN_ENTITLEMENTS: ""
-          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SAFFRON_LOCAL_ONLY"
-  SaffronKitTests:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ROMANESCO_LOCAL_ONLY"
+  RomanescoKitTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [Tests/SaffronKitTests]
+    sources: [Tests/RomanescoKitTests]
     dependencies:
-      - target: SaffronKit
+      - target: RomanescoKit
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-  SaffronUITests:
+  RomanescoUITests:
     type: bundle.ui-testing
     platform: iOS
     sources: [UITests]
     dependencies:
-      - target: Saffron
+      - target: Romanesco
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: local.saffron.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: local.romanesco.uitests
         GENERATE_INFOPLIST_FILE: YES
 
 schemes:
-  Saffron:
+  Romanesco:
     build:
       targets:
-        Saffron: all
-        SaffronKitTests: [test]
-        SaffronUITests: [test]
+        Romanesco: all
+        RomanescoKitTests: [test]
+        RomanescoUITests: [test]
     run:
       config: Debug
     test:
       config: Debug
       targets:
-        - SaffronKitTests
-        - SaffronUITests
+        - RomanescoKitTests
+        - RomanescoUITests
     analyze:
       config: Debug
     archive:
       config: Release
-  Saffron Local:
+  Romanesco Local:
     build:
       targets:
-        Saffron: all
+        Romanesco: all
     run:
       config: Local
     analyze:

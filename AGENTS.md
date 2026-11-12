@@ -40,46 +40,48 @@ After big code changes, refresh the graph with `trail build` (deterministic,
 no API key, $0).
 <!-- trail:end -->
 
-## Saffron & Ink color system
+## Romanesco & Ink color system
 
-The app uses the **Saffron & Ink** visual system. Treat the palette as a
+The app uses the **Romanesco & Ink** visual system. Treat the palette as a
 project-wide implementation rule, not as a suggestion for individual screens.
 Light mode is the primary design target; every color must also have a deliberate
 dark-mode value.
 
 | Semantic token | Light | Dark | Intended use |
 | --- | --- | --- | --- |
-| Canvas | `#FAF8F4` | `#15120F` | App and scrollable-screen backgrounds |
-| Surface | `#FFFFFF` | `#211C17` | Cards, rows, fields, and raised content |
-| Primary ink | `#241C14` | `#F7F1E8` | Primary text and high-emphasis symbols |
-| Secondary ink | `#6B6259` | `#BEB4A8` | Supporting text and metadata |
-| Divider | `#E8E1D7` | `#3A3128` | Borders, separators, and subtle structure |
-| Accent | `#9A5700` | `#FFBE4A` | Primary actions, selection, and active navigation |
-| Highlight | `#F2B134` | `#D99522` | Stars and small moments of emphasis |
-| Wash | `#FFF2D6` | `#352714` | Quiet branded backgrounds and empty-state icons |
+| Canvas | `#FAFAF7` | `#11130F` | App and scrollable-screen backgrounds |
+| Surface | `#FFFFFF` | `#1C1F18` | Cards, rows, fields, and raised content |
+| Primary ink | `#000000` | `#FFFFFF` | Primary text and high-emphasis symbols |
+| Secondary ink | `#60605B` | `#B9BCB4` | Supporting text and metadata |
+| Divider | `#DFE1D8` | `#353A30` | Borders, separators, and subtle structure |
+| Accent | `#4F6B32` | `#B8D46A` | Primary actions, selection, and active navigation |
+| Highlight | `#A9C45A` | `#D1E58B` | Small moments of emphasis |
+| Wash | `#EFF3DD` | `#29311F` | Quiet branded backgrounds and empty-state icons |
+| Brand tile | `#DCE6A1` | `#11130F` | Romanesco icon and launch-brand background only |
+| Brand mark | `#30451F` | `#B8D46A` | Romanesco spiral only |
 | Success | `#207A50` | `#55B98A` | Successful or completed state only |
 | Destructive | `#B42318` | `#FF746A` | Destructive actions and errors only |
 | Information | `#2F67B2` | `#72A7EC` | Informational actions and state only |
 
 Implementation rules:
 
-- In SwiftUI, use the semantic values in `SaffronTheme`; do not introduce raw
+- In SwiftUI, use the semantic values in `RomanescoTheme`; do not introduce raw
   hex values or ad-hoc named colors in feature views.
-- Use saffron sparingly, normally on roughly 5–10% of a screen. Food photography
+- Use green sparingly, normally on roughly 5–10% of a screen. Food photography
   and content remain visually dominant.
 - Use `accent` for the principal action or current selection. Do not use it as a
   general-purpose text or background color.
 - Keep success, destructive, and information colors independent of branding;
-  never substitute saffron for a status color.
+  never substitute brand green for a status color.
 - Shopping aisle colors are categorical markers only. Obtain them from
-  `SaffronTheme.category(_:)`; do not reuse them for unrelated decoration.
+  `RomanescoTheme.category(_:)`; do not reuse them for unrelated decoration.
 - Prefer canvas, surface, ink, and divider tokens for hierarchy before adding
   color. New palette tokens require a project-wide semantic purpose, accessible
-  contrast in both appearances, and an update to this rule and `SaffronTheme`.
+  contrast in both appearances, and an update to this rule and `RomanescoTheme`.
 - Preserve native iOS control behavior and accessibility states. Color must not
   be the only indication of selection, status, or meaning.
 
-## Saffron project operating guide
+## Romanesco project operating guide
 
 This section records durable product and engineering decisions. Treat it as the
 default brief for future sessions. Do not make the user restate these choices,
@@ -87,13 +89,21 @@ and do not quietly replace them with generic recipe-app conventions.
 
 ### Product direction and scope
 
-- Saffron is a native SwiftUI replacement for Paprika. iPhone is the primary
+- Romanesco is a native SwiftUI replacement for Paprika. iPhone is the primary
   platform today. Keep domain and layout choices compatible with later iPad and
   Mac versions rather than introducing iPhone-only assumptions into the model.
 - The two primary users are spouses on separate iPhones and separate iCloud
   accounts. Shared recipes, meal planning, shopping data, categories,
   preferences that affect shared behavior, and photo availability must
   converge correctly between devices. Local use must remain useful offline.
+- Private iCloud synchronization and family sharing are separate capabilities.
+  A collection owner must be able to enable iCloud sync across their own
+  devices before, and without, creating a family invitation. Sharing may later
+  promote that already-synchronized private collection to a shared collection;
+  never use invitation creation as the setup step for ordinary iCloud sync.
+  Sync status must reflect the persisted CloudKit route and the latest actual
+  sync result; it must not continue to report "not configured" after a share
+  was created and synchronization succeeded.
 - The four root tabs are `Rezepte`, `Wochenplan`, `Einkauf`, and
   `Einstellungen`. Do not reintroduce `Haushalt` as a top-level product
   abstraction. Household membership, sharing, sync, import/export, and other
@@ -110,8 +120,8 @@ and do not quietly replace them with generic recipe-app conventions.
 ### UI and interaction rules
 
 - Light mode is the primary review target. Dark mode must still remain legible
-  and deliberate. Follow the Saffron & Ink contract above.
-- Saffron-owned UI copy ships in German and English. Whenever app chrome,
+  and deliberate. Follow the Romanesco & Ink contract above.
+- Romanesco-owned UI copy ships in German and English. Whenever app chrome,
   generated status text, alerts, accessibility copy, or other user-facing UI
   wording changes, update and review both languages together. Never translate
   recipe text, imported content, household or category names, shopping-item
@@ -190,8 +200,8 @@ and do not quietly replace them with generic recipe-app conventions.
 ### Architecture and persistence
 
 - Keep domain logic, parsers, conversion, persistence, sync semantics, and
-  portable codecs in `SaffronKit`; keep SwiftUI presentation and Apple-platform
-  integration in `SaffronApp`. Business rules should be testable without
+  portable codecs in `RomanescoKit`; keep SwiftUI presentation and Apple-platform
+  integration in `RomanescoApp`. Business rules should be testable without
   launching the app.
 - Mutate durable state through the repository and `AppModel`, respecting
   revision IDs and expected-revision conflict checks. Do not create view-only
@@ -208,10 +218,15 @@ and do not quietly replace them with generic recipe-app conventions.
 
 - `project.yml` is the source for the generated Xcode project. Run
   `xcodegen generate` after project/configuration changes and review the
-  generated `Saffron.xcodeproj` diff.
-- Use the `Saffron Local` scheme/configuration for a physical phone signed by a
-  free Personal Team. Its bundle ID is `de.koller.saffron.local`; it deliberately
-  disables CloudKit/iCloud capabilities. Use the regular `Saffron` scheme for
+  generated `Romanesco.xcodeproj` diff.
+- Romanesco uses its own production App ID `de.akoller.romanesco` while sharing
+  the already-provisioned CloudKit container `iCloud.de.akoller.saffron` and the
+  matching Saffron key-value-store identity. Apple supports multiple apps using
+  one iCloud container; preserve this deliberate split unless an explicit data
+  migration replaces the existing CloudKit infrastructure.
+- Use the `Romanesco Local` scheme/configuration for a physical phone signed by a
+  free Personal Team. Its bundle ID is `de.koller.romanesco.local`; it deliberately
+  disables CloudKit/iCloud capabilities. Use the regular `Romanesco` scheme for
   simulator UI tests and the CloudKit-capable build. Do not promise iCloud
   sharing from the free-team local build.
 - Run `swift test` for domain changes. Add focused tests that could realistically
@@ -223,10 +238,10 @@ and do not quietly replace them with generic recipe-app conventions.
   in light mode; also cover Dynamic Type or dark mode when the change risks
   them. Geometry assertions are useful only when they encode a deliberate
   design bound rather than forcing the UI to be cramped.
-- UI tests use isolated stores via `SAFFRON_UI_TEST_STORE_ID`, reset with
-  `SAFFRON_UI_TEST_RESET`, seed deterministic demo data with
-  `SAFFRON_UI_TEST_SEED=demo`, and disable cloud through
-  `SAFFRON_DISABLE_CLOUD=1`. Keep UI test identifiers stable.
+- UI tests use isolated stores via `ROMANESCO_UI_TEST_STORE_ID`, reset with
+  `ROMANESCO_UI_TEST_RESET`, seed deterministic demo data with
+  `ROMANESCO_UI_TEST_SEED=demo`, and disable cloud through
+  `ROMANESCO_DISABLE_CLOUD=1`. Keep UI test identifiers stable.
 - Before handoff, run `git diff --check` and report exactly what was and was not
   exercised. A successful compile is not a substitute for relevant behavior
   tests.
@@ -284,7 +299,7 @@ and do not quietly replace them with generic recipe-app conventions.
   products, or private screenshots unless the user explicitly reverses this
   rule for a specific file. Do not add those directory names to `.gitignore` as
   a workaround.
-- App icons that ship in `Sources/SaffronApp/Assets.xcassets` are product assets
+- App icons that ship in `Sources/RomanescoApp/Assets.xcassets` are product assets
   and should be staged when changed, including light, dark, tinted variants and
   `Contents.json`. Design explorations outside the asset catalog are not product
   assets.

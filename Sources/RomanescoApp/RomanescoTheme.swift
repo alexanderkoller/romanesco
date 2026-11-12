@@ -1,0 +1,118 @@
+import SwiftUI
+import UIKit
+import RomanescoKit
+
+/// Semantic colors for Romanesco's clean, high-contrast visual system.
+/// Brand colors describe identity and primary action; status colors retain
+/// their independent meaning.
+enum RomanescoTheme {
+    static let canvas = adaptive(light: 0xFAFAF7, dark: 0x11130F)
+    static let surface = adaptive(light: 0xFFFFFF, dark: 0x1C1F18)
+    static let primaryInk = adaptive(light: 0x000000, dark: 0xFFFFFF)
+    static let secondaryInk = adaptive(light: 0x60605B, dark: 0xB9BCB4)
+    static let divider = adaptive(light: 0xDFE1D8, dark: 0x353A30)
+    static let accent = adaptive(light: 0x4F6B32, dark: 0xB8D46A)
+    static let highlight = adaptive(light: 0xA9C45A, dark: 0xD1E58B)
+    static let wash = adaptive(light: 0xEFF3DD, dark: 0x29311F)
+
+    static let brandTile = adaptive(light: 0xDCE6A1, dark: 0x11130F)
+    static let brandMark = adaptive(light: 0x30451F, dark: 0xB8D46A)
+
+    static let success = adaptive(light: 0x207A50, dark: 0x55B98A)
+    static let destructive = adaptive(light: 0xB42318, dark: 0xFF746A)
+    static let information = adaptive(light: 0x2F67B2, dark: 0x72A7EC)
+
+    static func category(_ aisle: Aisle) -> Color {
+        switch aisle {
+        case .produce: adaptive(light: 0x5F7851, dark: 0x91AD80)
+        case .bakery: adaptive(light: 0xA66A3F, dark: 0xD69A70)
+        case .dairy: adaptive(light: 0x54748B, dark: 0x8EB0C8)
+        case .meatFish: adaptive(light: 0xA35B54, dark: 0xD88C84)
+        case .frozen: adaptive(light: 0x587C9F, dark: 0x8CB1D5)
+        case .pantry: adaptive(light: 0x7C617D, dark: 0xB193B2)
+        case .chilled: adaptive(light: 0x4F7F83, dark: 0x86B5B8)
+        case .beverages: adaptive(light: 0x80653F, dark: 0xB99A6C)
+        case .drugstore: adaptive(light: 0x76658A, dark: 0xAA96C0)
+        case .household: adaptive(light: 0x657078, dark: 0x9AA5AC)
+        case .other: adaptive(light: 0x877A6D, dark: 0xB8AA9C)
+        }
+    }
+
+    private static func adaptive(light: UInt32, dark: UInt32) -> Color {
+        Color(uiColor: UIColor { traits in
+            UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
+        })
+    }
+}
+
+private extension UIColor {
+    convenience init(hex: UInt32) {
+        self.init(
+            red: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: 1
+        )
+    }
+}
+
+extension View {
+    func romanescoScrollableBackground() -> some View {
+        scrollContentBackground(.hidden)
+            .background(RomanescoTheme.canvas)
+    }
+}
+
+struct RomanescoBrandMark: View {
+    enum Backdrop {
+        case tile
+        case transparent
+    }
+
+    var size: CGFloat = 72
+    var backdrop: Backdrop = .tile
+
+    var body: some View {
+        ZStack {
+            if backdrop == .tile {
+                RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+                    .fill(RomanescoTheme.brandTile)
+            }
+            Image("RomanescoBrandMark")
+                .resizable()
+                .renderingMode(.template)
+                .foregroundStyle(RomanescoTheme.brandMark)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+struct RomanescoEmptyState<Actions: View>: View {
+    let title: String
+    let systemImage: String
+    let message: String
+    let actions: Actions
+
+    init(title: String, systemImage: String, message: String, @ViewBuilder actions: () -> Actions) {
+        self.title = title
+        self.systemImage = systemImage
+        self.message = message
+        self.actions = actions()
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: systemImage)
+                .font(.system(size: 28, weight: .medium))
+                .foregroundStyle(RomanescoTheme.accent)
+                .frame(width: 64, height: 64)
+                .background(RomanescoTheme.wash, in: Circle())
+            Text(title).font(.title3.weight(.semibold)).foregroundStyle(RomanescoTheme.primaryInk)
+            Text(message).font(.subheadline).foregroundStyle(RomanescoTheme.secondaryInk)
+                .multilineTextAlignment(.center).frame(maxWidth: 340)
+            actions
+        }
+        .padding(24)
+    }
+}

@@ -63,7 +63,7 @@
       #html.link(rel: "alternate", hreflang: "de", href: "/de/")
       #html.elem("meta", attrs: (property: "og:title", content: c.title))
       #html.elem("meta", attrs: (property: "og:description", content: c.description))
-      #html.elem("meta", attrs: (property: "og:image", content: "https://alexanderkoller.github.io/saffron/assets/icon-512.png"))
+      #html.elem("meta", attrs: (property: "og:image", content: "https://alexanderkoller.github.io/romanesco/assets/icon-512.png"))
     ],
   )
 
@@ -73,7 +73,7 @@
       #el("div", "brand-slot")[
         #html.a(class: "brand", href: if c.lang == "de" { "/de/" } else { "/" })[
           #html.span(class: "brand-icon")[#html.img(src: "/assets/icon-512.png", alt: "", width: 36, height: 36)]
-          #html.span[Saffron]
+          #html.span[Romanesco]
         ]
       ]
       #el("nav", "top-nav", aria-label: "Main")[
@@ -228,7 +228,7 @@
         #html.img(src: "/assets/icon-512.png", alt: "", width: 72, height: 72)
         #html.h2[#c.closing.title]
         #html.p[#c.closing.body]
-        #cta(c, cls: "on-saffron")
+        #cta(c, cls: "on-romanesco")
       ]
     ]
   ]

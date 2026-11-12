@@ -16,7 +16,7 @@
   #el("div", "wrap top-inner")[
     #html.a(class: "brand", href: c.home)[
       #html.span(class: "brand-icon")[#html.img(src: "/assets/icon-512.png", alt: "", width: 36, height: 36)]
-      #html.span[Saffron]
+      #html.span[Romanesco]
     ]
     #el("nav", "top-nav", aria-label: "Main")[
       #html.a(href: c.home + "#features")[#c.nav.features]
@@ -29,7 +29,7 @@
 
 #let footer(c) = el("footer", "foot")[
   #el("div", "wrap foot-inner")[
-    #html.p[Saffron]
+    #html.p[Romanesco]
     #el("div", "foot-links")[
       #html.a(href: if c.lang == "de" { "/de/datenschutz/" } else { "/privacy/" })[#c.footer.privacy]
       #html.a(href: if c.lang == "de" { "/de/impressum/" } else { "/imprint/" })[#c.footer.imprint]
@@ -40,9 +40,9 @@
 
 #let render-privacy(c, other-href) = {
   show: tola-page.with(
-    title: c.privacy.title + " · Saffron",
+    title: c.privacy.title + " · Romanesco",
     summary: c.privacy.description,
-    head: page-head(c.privacy.title + " · Saffron", c.privacy.description),
+    head: page-head(c.privacy.title + " · Romanesco", c.privacy.description),
   )
 
   header(c, other-href)
@@ -68,9 +68,9 @@
 
 #let render-imprint(c, other-href) = {
   show: tola-page.with(
-    title: c.imprint.title + " · Saffron",
+    title: c.imprint.title + " · Romanesco",
     summary: c.imprint.description,
-    head: page-head(c.imprint.title + " · Saffron", c.imprint.description),
+    head: page-head(c.imprint.title + " · Romanesco", c.imprint.description),
   )
 
   header(c, other-href)

@@ -1,6 +1,6 @@
-# Saffron
+# Romanesco
 
-**Saffron is the official app and product name.** The repository's enclosing workspace directory retains a historical name; use Saffron in all source code, identifiers, documentation, builds, and product references.
+**Romanesco is the official app and product name.** The repository's enclosing workspace directory retains a historical name; use Romanesco in all source code, identifiers, documentation, builds, and product references.
 
 Native SwiftUI replacement for Paprika, following [the app design](docs/app-design.md) and [implementation plan](docs/implementation-plan.md).
 
@@ -22,9 +22,9 @@ Generate and build the project:
 
 ```sh
 xcodegen generate
-xcodebuild -project Saffron.xcodeproj -scheme Saffron \
+xcodebuild -project Romanesco.xcodeproj -scheme Romanesco \
   -destination 'generic/platform=iOS Simulator' \
-  -derivedDataPath /private/tmp/SaffronDerived \
+  -derivedDataPath /private/tmp/RomanescoDerived \
   CODE_SIGNING_ALLOWED=NO build
 ```
 
@@ -34,5 +34,5 @@ Run core tests on macOS (useful when no iOS runtime is installed):
 swift test
 ```
 
-CloudKit device validation still requires replacing the placeholder identifiers, selecting an Apple developer team, creating the matching CloudKit container, and testing two physical devices signed into separate iCloud accounts. CloudKit composition is intentionally disabled in unsigned simulator builds because `CKContainer` requires signed entitlements.
+The production build uses the Romanesco App ID `de.akoller.romanesco` with the already-provisioned shared CloudKit container `iCloud.de.akoller.saffron` and its matching key-value-store identity. CloudKit device validation still requires that container to be associated with the Romanesco App ID in Apple Developer and requires two physical devices signed into separate iCloud accounts. CloudKit composition is intentionally disabled in unsigned simulator builds because `CKContainer` requires signed entitlements.
 

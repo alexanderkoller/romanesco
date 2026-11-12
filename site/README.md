@@ -1,4 +1,4 @@
-# Saffron website
+# Romanesco website
 
 One-page site (English at `/`, German at `/de/`), built with [Tola](https://github.com/tola-rs/tola-ssg) 0.7.1 and deployed to GitHub Pages by `.github/workflows/pages.yml`.
 

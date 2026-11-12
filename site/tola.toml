@@ -5,11 +5,11 @@
 # Access in Typst via `#import "@tola/site:0.0.0": info`
 # For custom fields, use `[site.info.extra]` and access via `info.extra.xxx`
 [site.info]
-title = "Saffron"  # Site title
+title = "Romanesco"  # Site title
 author = ""  # Author name
 email = ""  # Author email
-description = "Saffron is a free recipe app for iPhone."
-url = "https://alexanderkoller.github.io/saffron"  # Site URL, path used as prefix (e.g., "https://example.com/blog/docs")
+description = "Romanesco is a free recipe app for iPhone."
+url = "https://alexanderkoller.github.io/romanesco"  # Site URL, path used as prefix (e.g., "https://example.com/blog/docs")
 language = "en"  # Language code (e.g., "en", "zh-Hans")
 copyright = ""  # Copyright notice
 

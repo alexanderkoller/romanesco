@@ -7,9 +7,9 @@
   footer: (privacy: "Privacy", imprint: "Imprint"),
   privacy: (
     title: "Privacy",
-    description: "How the Saffron website handles personal data.",
+    description: "How the Romanesco website handles personal data.",
     eyebrow: "Privacy notice",
-    intro: [Saffron does not collect visitor data of its own. This static website has no analytics, advertising, tracking, accounts, contact forms, newsletters or externally hosted media. We do not set our own cookies.],
+    intro: [Romanesco does not collect visitor data of its own. This static website has no analytics, advertising, tracking, accounts, contact forms, newsletters or externally hosted media. We do not set our own cookies.],
     sections: (
       (
         title: "Hosting on GitHub Pages",
@@ -24,8 +24,8 @@
         link: "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement",
       ),
       (
-        title: "The Saffron app",
-        body: [This website does not receive your recipes, meal plans, shopping lists or other app data. Saffron stores app data on your device and, when you use sharing or synchronization, in your own iCloud. Apple's terms and privacy information apply to iCloud processing.],
+        title: "The Romanesco app",
+        body: [This website does not receive your recipes, meal plans, shopping lists or other app data. Romanesco stores app data on your device and, when you use sharing or synchronization, in your own iCloud. Apple's terms and privacy information apply to iCloud processing.],
       ),
       (
         title: "Contact and your rights",
@@ -36,7 +36,7 @@
   ),
   imprint: (
     title: "Imprint",
-    description: "Operator and contact details for the Saffron website.",
+    description: "Operator and contact details for the Romanesco website.",
     eyebrow: "Legal notice",
     operator-title: "Website operator",
     operator: [Alexander Koller],
@@ -57,9 +57,9 @@
   footer: (privacy: "Datenschutz", imprint: "Impressum"),
   privacy: (
     title: "Datenschutz",
-    description: "Wie die Saffron-Website mit personenbezogenen Daten umgeht.",
+    description: "Wie die Romanesco-Website mit personenbezogenen Daten umgeht.",
     eyebrow: "Datenschutzerklärung",
-    intro: [Saffron erhebt selbst keine Besucherdaten. Diese statische Website nutzt keine Analyse-, Werbe- oder Trackingdienste, keine Konten, Kontaktformulare, Newsletter oder extern eingebetteten Medien. Wir setzen keine eigenen Cookies.],
+    intro: [Romanesco erhebt selbst keine Besucherdaten. Diese statische Website nutzt keine Analyse-, Werbe- oder Trackingdienste, keine Konten, Kontaktformulare, Newsletter oder extern eingebetteten Medien. Wir setzen keine eigenen Cookies.],
     sections: (
       (
         title: "Hosting über GitHub Pages",
@@ -74,8 +74,8 @@
         link: "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement",
       ),
       (
-        title: "Die Saffron-App",
-        body: [Diese Website erhält keine Rezepte, Wochenpläne, Einkaufslisten oder sonstigen App-Daten. Saffron speichert App-Daten auf deinem Gerät und bei Nutzung von Freigabe oder Synchronisierung in deiner eigenen iCloud. Für die Verarbeitung durch iCloud gelten die Bedingungen und Datenschutzhinweise von Apple.],
+        title: "Die Romanesco-App",
+        body: [Diese Website erhält keine Rezepte, Wochenpläne, Einkaufslisten oder sonstigen App-Daten. Romanesco speichert App-Daten auf deinem Gerät und bei Nutzung von Freigabe oder Synchronisierung in deiner eigenen iCloud. Für die Verarbeitung durch iCloud gelten die Bedingungen und Datenschutzhinweise von Apple.],
       ),
       (
         title: "Kontakt und deine Rechte",
@@ -86,7 +86,7 @@
   ),
   imprint: (
     title: "Impressum",
-    description: "Anbieter- und Kontaktdaten der Saffron-Website.",
+    description: "Anbieter- und Kontaktdaten der Romanesco-Website.",
     eyebrow: "Anbieterkennzeichnung",
     operator-title: "Websitebetreiber",
     operator: [Alexander Koller],

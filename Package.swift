@@ -2,16 +2,16 @@
 import PackageDescription
 
 let package = Package(
-    name: "SaffronCore",
+    name: "RomanescoCore",
     platforms: [.macOS(.v15), .iOS(.v18)],
-    products: [.library(name: "SaffronKit", targets: ["SaffronKit"])],
+    products: [.library(name: "RomanescoKit", targets: ["RomanescoKit"])],
     targets: [
         .target(
-            name: "SaffronKit",
-            path: "Sources/SaffronKit",
+            name: "RomanescoKit",
+            path: "Sources/RomanescoKit",
             linkerSettings: [.linkedLibrary("sqlite3")]
         ),
-        .testTarget(name: "SaffronKitTests", dependencies: ["SaffronKit"], path: "Tests/SaffronKitTests")
+        .testTarget(name: "RomanescoKitTests", dependencies: ["RomanescoKit"], path: "Tests/RomanescoKitTests")
     ]
 )
 
