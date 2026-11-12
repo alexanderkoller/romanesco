@@ -1,6 +1,182 @@
 {
   "sourceLanguage" : "de",
   "strings" : {
+    "Aktiviere iCloud, um die Sammlung privat auf deinen Geräten zu synchronisieren." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiviere iCloud, um die Sammlung privat auf deinen Geräten zu synchronisieren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on iCloud to sync the collection privately across your devices."
+          }
+        }
+      }
+    },
+    "Diese Sammlung wird nur auf diesem iPhone gespeichert." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Sammlung wird nur auf diesem iPhone gespeichert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This collection is stored only on this iPhone."
+          }
+        }
+      }
+    },
+    "Diese Sammlung wird privat über deine iCloud-Geräte synchronisiert." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Sammlung wird privat über deine iCloud-Geräte synchronisiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This collection syncs privately across your iCloud devices."
+          }
+        }
+      }
+    },
+    "Geteilte Sammlung" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geteilte Sammlung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared Collection"
+          }
+        }
+      }
+    },
+    "iCloud konnte nicht aktiviert werden. Prüfe, ob du bei iCloud angemeldet bist, und versuche es erneut." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud konnte nicht aktiviert werden. Prüfe, ob du bei iCloud angemeldet bist, und versuche es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud couldn’t be turned on. Check that you’re signed in to iCloud, then try again."
+          }
+        }
+      }
+    },
+    "iCloud ist auf diesem Gerät nicht verfügbar." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud ist auf diesem Gerät nicht verfügbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud is not available on this device."
+          }
+        }
+      }
+    },
+    "iCloud-Synchronisierung aktivieren" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud-Synchronisierung aktivieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On iCloud Sync"
+          }
+        }
+      }
+    },
+    "iCloud wird aktiviert …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud wird aktiviert …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turning On iCloud…"
+          }
+        }
+      }
+    },
+    "Mit Familie geteilt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit Familie geteilt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared with Family"
+          }
+        }
+      }
+    },
+    "Privat mit iCloud synchronisiert" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privat mit iCloud synchronisiert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synced Privately with iCloud"
+          }
+        }
+      }
+    },
+    "Rezepte, Einkaufsliste, Planung und Fotos werden privat über deine iCloud-Geräte synchronisiert." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rezepte, Einkaufsliste, Planung und Fotos werden privat über deine iCloud-Geräte synchronisiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recipes, shopping list, meal plan, and photos sync privately across your iCloud devices."
+          }
+        }
+      }
+    },
     "%@" : {
       "extractionState" : "stale",
       "localizations" : {

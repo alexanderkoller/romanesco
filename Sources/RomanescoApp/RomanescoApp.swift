@@ -10,6 +10,7 @@ private struct AppRuntimeConfiguration: Sendable {
     var uiTestPrivateNetworkErrorHost: String?
     var uiTestParticipants: Bool
     var uiTestShareReplacementWarning: Bool
+    var uiTestCloudAvailable: Bool
     var disableCloud: Bool
 
     static var current: AppRuntimeConfiguration {
@@ -22,6 +23,7 @@ private struct AppRuntimeConfiguration: Sendable {
             uiTestPrivateNetworkErrorHost: environment["ROMANESCO_UI_TEST_PRIVATE_NETWORK_ERROR_HOST"],
             uiTestParticipants: environment["ROMANESCO_UI_TEST_PARTICIPANTS"] == "1",
             uiTestShareReplacementWarning: environment["ROMANESCO_UI_TEST_SHARE_REPLACEMENT_WARNING"] == "1",
+            uiTestCloudAvailable: environment["ROMANESCO_UI_TEST_CLOUD_MODE"] == "available",
             disableCloud: environment["ROMANESCO_DISABLE_CLOUD"] == "1" || storeID?.isEmpty == false
         )
     }
@@ -101,6 +103,7 @@ final class AppModel: ObservableObject {
     @Published var isBusy = false
     @Published private(set) var isStarting = true
     @Published private(set) var lastSuccessfulCloudSyncAt: Date? = nil
+    @Published private(set) var cloudStatus = HouseholdShareStatus(state: .localOnly)
     @Published var pendingCloudShareAcceptance: PendingCloudShareAcceptance?
     @Published private(set) var isAcceptingCloudShare = false
     private(set) var repository: any RecipeRepository
@@ -110,10 +113,10 @@ final class AppModel: ObservableObject {
     private var syncCoordinator: SyncCoordinator?
     private var mutationTransport: (any MutationTransport)?
     private var cloudAssets: (any CloudPhotoAssetTransport)?
-    private let cloudRouteDefaultsKey = "Romanesco.HouseholdCloudRoute"
+    private let cloudConfigurationStore: HouseholdCloudConfigurationStore
+    private let ubiquitousCloudStore: NSUbiquitousKeyValueStore?
+    private var ubiquitousConfigurationObserver: NSObjectProtocol?
     private let cloudReplacementAttemptDefaultsKey = "Romanesco.HouseholdReplacementAttempt"
-    private let lastCloudSyncHouseholdDefaultsKey = "Romanesco.LastCloudSync.HouseholdID"
-    private let lastCloudSyncDateDefaultsKey = "Romanesco.LastCloudSync.Date"
     private let cloudContainerIdentifier = "iCloud.de.akoller.saffron"
     private let opensApplicationStore: Bool
     private let runtimeConfiguration: AppRuntimeConfiguration
@@ -136,11 +139,31 @@ final class AppModel: ObservableObject {
         self.repository = repository ?? InMemoryRepository()
         self.photoStore = photoStore ?? InMemoryPhotoAssetStore()
         self.cupWeightInferrer = cupWeightInferrer ?? AppleIntelligenceCupWeightInferrer()
+        let useUbiquitousConfiguration = sharingService == nil
+            && repository == nil
+            && !runtimeConfiguration.disableCloud
+#if ROMANESCO_LOCAL_ONLY
+        let ubiquitousStore: NSUbiquitousKeyValueStore? = nil
+#else
+        let ubiquitousStore = useUbiquitousConfiguration ? NSUbiquitousKeyValueStore.default : nil
+#endif
+        self.ubiquitousCloudStore = ubiquitousStore
+        self.cloudConfigurationStore = HouseholdCloudConfigurationStore(
+            local: UserDefaults.standard,
+            shared: ubiquitousStore
+        )
         if let sharingService {
             self.sharingService = sharingService
             self.mutationTransport = mutationTransport
             self.syncCoordinator = mutationTransport.map { SyncCoordinator(repository: self.repository, transport: $0) }
             self.cloudAssets = cloudAssets
+        } else if runtimeConfiguration.uiTestCloudAvailable {
+            let service = InMemoryHouseholdSharingService()
+            let transport = InMemoryMutationTransport()
+            self.sharingService = service
+            self.mutationTransport = transport
+            self.syncCoordinator = SyncCoordinator(repository: self.repository, transport: transport)
+            self.cloudAssets = InMemoryCloudPhotoAssetTransport()
         }
 #if !targetEnvironment(simulator) && !ROMANESCO_LOCAL_ONLY
         if sharingService == nil, repository == nil, !runtimeConfiguration.disableCloud {
@@ -202,9 +225,11 @@ final class AppModel: ObservableObject {
                 existingCollectionName: household.name
             )
         }
-        isStarting = false
-        await restoreCloudRouteIfPresent()
+        ubiquitousCloudStore?.synchronize()
+        await restoreCloudConfigurationIfPresent(preferShared: true)
+        observeUbiquitousCloudConfiguration()
         await resumePendingHouseholdReplacementIfNeeded()
+        isStarting = false
         if persistedHouseholdReplacementAttempt() == nil {
             scheduleBackgroundRefresh()
         }
@@ -701,6 +726,29 @@ final class AppModel: ObservableObject {
         guard let household else { return [] }
         return try await clipboardImporter.prepare(text, householdID: household.id)
     }
+
+    func enablePrivateCloudSync() async -> Bool {
+        guard let household, let sharingService, let syncCoordinator else {
+            errorMessage = String(localized: "iCloud ist auf diesem Gerät nicht verfügbar.")
+            return false
+        }
+        let route = await sharingService.registerOwner(householdID: household.id)
+        persistCloudRoute(route, ownerHasShare: false)
+        do {
+            try await syncCoordinator.synchronize()
+            recordSuccessfulCloudSync(for: household.id)
+            _ = await householdShareStatus()
+            return true
+        } catch {
+            errorMessage = RomanescoLocalization.format(
+                "error.cloudSync",
+                table: "Generated",
+                RomanescoLocalization.errorMessage(error)
+            )
+            return false
+        }
+    }
+
     func createHouseholdShare() async -> URL? {
         if runtimeConfiguration.uiTestParticipants {
             return URL(string: "https://www.icloud.com/share/romanesco-ui-test")
@@ -712,11 +760,13 @@ final class AppModel: ObservableObject {
                 householdID: household.id,
                 title: invitationTitle
             )
-            persistCloudRoute(invitation.route)
+            persistCloudRoute(invitation.route, ownerHasShare: true)
+            cloudStatus = HouseholdShareStatus(state: .ownerShared, route: invitation.route)
             if let syncCoordinator {
                 try await syncCoordinator.synchronize()
                 recordSuccessfulCloudSync(for: household.id)
             }
+            _ = await householdShareStatus()
             return invitation.url
         } catch { show(error); return nil }
     }
@@ -731,11 +781,40 @@ final class AppModel: ObservableObject {
 
     func householdShareStatus() async -> HouseholdShareStatus {
         if runtimeConfiguration.uiTestParticipants {
-            return HouseholdShareStatus(state: .ownerShared, participantCount: 3)
+            let value = HouseholdShareStatus(state: .ownerShared, participantCount: 3)
+            cloudStatus = value
+            return value
         }
-        guard let household, let sharingService else { return HouseholdShareStatus(state: .localOnly) }
-        do { return try await sharingService.status(for: household.id) }
-        catch { show(error); return HouseholdShareStatus(state: .localOnly) }
+        guard let household, let sharingService else {
+            let value = HouseholdShareStatus(state: .localOnly)
+            cloudStatus = value
+            return value
+        }
+        do {
+            var value = try await sharingService.status(for: household.id)
+            if let route = value.route, route.role == .owner {
+                persistCloudRoute(route, ownerHasShare: value.state == .ownerShared)
+            }
+            if value.state == .ownerPrivate,
+               cloudConfigurationStore.lastSuccessfulSync(for: household.id) == nil {
+                value = HouseholdShareStatus(state: .localOnly)
+            }
+            cloudStatus = value
+            return value
+        } catch {
+            let fallback: HouseholdShareStatus
+            if let configuration = cloudConfigurationStore.load(for: household.id) {
+                let state = configuration.statusState == .ownerPrivate
+                    && cloudConfigurationStore.lastSuccessfulSync(for: household.id) == nil
+                    ? HouseholdShareStatus.State.localOnly
+                    : configuration.statusState
+                fallback = HouseholdShareStatus(state: state, route: configuration.route)
+            } else {
+                fallback = HouseholdShareStatus(state: .localOnly)
+            }
+            cloudStatus = fallback
+            return fallback
+        }
     }
 
     func refreshHouseholdParticipants() async {
@@ -844,10 +923,12 @@ final class AppModel: ObservableObject {
                 )
             } else {
                 persistCloudRoute(acceptance.route)
+                cloudStatus = HouseholdShareStatus(state: .participant, route: acceptance.route)
                 try await syncCoordinator.synchronize(householdID: acceptance.householdID)
                 recordSuccessfulCloudSync(for: acceptance.householdID)
             }
             await reload()
+            _ = await householdShareStatus()
             await refreshHouseholdParticipants()
         } catch { show(error) }
     }
@@ -893,6 +974,7 @@ final class AppModel: ObservableObject {
         do {
             try await performHouseholdReplacement(attempt)
             await reload()
+            _ = await householdShareStatus()
             await refreshHouseholdParticipants()
         } catch { show(error) }
     }
@@ -915,39 +997,79 @@ final class AppModel: ObservableObject {
         defaults.set(try JSONEncoder().encode(attempt), forKey: cloudReplacementAttemptDefaultsKey)
     }
 
-    private func restoreCloudRouteIfPresent() async {
-        guard let sharingService, let route = restoredCloudRoute() else { return }
+    private func restoreCloudConfigurationIfPresent(preferShared: Bool = false) async {
+        guard let sharingService,
+              let configuration = cloudConfigurationStore.load(
+                for: household?.id,
+                preferShared: preferShared
+              ) else {
+            cloudStatus = HouseholdShareStatus(state: .localOnly)
+            return
+        }
+        let route = configuration.route
         await sharingService.restore(route: route)
+        let restoredState = configuration.statusState == .ownerPrivate
+            && cloudConfigurationStore.lastSuccessfulSync(for: route.householdID) == nil
+            ? HouseholdShareStatus.State.localOnly
+            : configuration.statusState
+        cloudStatus = HouseholdShareStatus(state: restoredState, route: route)
+        if household == nil, let syncCoordinator {
+            do {
+                try await syncCoordinator.synchronize(householdID: route.householdID)
+                await reloadLocalProjections()
+                recordSuccessfulCloudSync(for: route.householdID)
+            } catch {
+                cloudStatus = HouseholdShareStatus(state: .localOnly)
+                errorMessage = RomanescoLocalization.format(
+                    "error.cloudSync",
+                    table: "Generated",
+                    RomanescoLocalization.errorMessage(error)
+                )
+                return
+            }
+        }
+        _ = await householdShareStatus()
     }
 
     private func restoredCloudRoute() -> HouseholdCloudRoute? {
-        guard let data = UserDefaults.standard.data(forKey: cloudRouteDefaultsKey) else { return nil }
-        return try? JSONDecoder().decode(HouseholdCloudRoute.self, from: data)
+        cloudConfigurationStore.load(for: household?.id)?.route
     }
 
-    private func persistCloudRoute(_ route: HouseholdCloudRoute) {
-        if let data = try? JSONEncoder().encode(route) {
-            UserDefaults.standard.set(data, forKey: cloudRouteDefaultsKey)
+    private func persistCloudRoute(_ route: HouseholdCloudRoute, ownerHasShare: Bool? = nil) {
+        let existing = cloudConfigurationStore.load(for: route.householdID)
+        let configuration = HouseholdCloudConfiguration(
+            route: route,
+            ownerHasShare: ownerHasShare ?? existing?.ownerHasShare ?? false
+        )
+        do {
+            try cloudConfigurationStore.save(configuration)
+            ubiquitousCloudStore?.synchronize()
+        } catch {
+            show(error)
         }
     }
 
     private func restoreLastSuccessfulCloudSync(for householdID: EntityID?) {
-        let defaults = UserDefaults.standard
-        guard let householdID,
-              defaults.string(forKey: lastCloudSyncHouseholdDefaultsKey) == householdID.uuidString,
-              let date = defaults.object(forKey: lastCloudSyncDateDefaultsKey) as? Date else {
-            lastSuccessfulCloudSyncAt = nil
-            return
-        }
-        lastSuccessfulCloudSyncAt = date
+        lastSuccessfulCloudSyncAt = householdID.flatMap(cloudConfigurationStore.lastSuccessfulSync(for:))
     }
 
     private func recordSuccessfulCloudSync(for householdID: EntityID) {
         let date = Date()
-        let defaults = UserDefaults.standard
-        defaults.set(householdID.uuidString, forKey: lastCloudSyncHouseholdDefaultsKey)
-        defaults.set(date, forKey: lastCloudSyncDateDefaultsKey)
+        cloudConfigurationStore.recordSuccessfulSync(for: householdID, at: date)
         lastSuccessfulCloudSyncAt = date
+    }
+
+    private func observeUbiquitousCloudConfiguration() {
+        guard let ubiquitousCloudStore, ubiquitousConfigurationObserver == nil else { return }
+        ubiquitousConfigurationObserver = NotificationCenter.default.addObserver(
+            forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
+            object: ubiquitousCloudStore,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.restoreCloudConfigurationIfPresent(preferShared: true)
+            }
+        }
     }
 
     private func rebuildSyncCoordinator() {
@@ -977,8 +1099,7 @@ final class AppModel: ObservableObject {
         defaults.set(MeasurementSystem.metric.rawValue, forKey: "measurements.defaultSystem")
         defaults.removeObject(forKey: MeasurementPreferenceDefaults.cupDisplayKey)
         defaults.removeObject(forKey: CupWeightDecisionStorage.key)
-        defaults.removeObject(forKey: lastCloudSyncHouseholdDefaultsKey)
-        defaults.removeObject(forKey: lastCloudSyncDateDefaultsKey)
+        cloudConfigurationStore.clear()
         defaults.removeObject(forKey: cloudReplacementAttemptDefaultsKey)
     }
 
@@ -995,6 +1116,7 @@ final class AppModel: ObservableObject {
             await reloadLocalProjections()
             await downloadMissingPhotos()
             recordSuccessfulCloudSync(for: localHousehold.id)
+            _ = await householdShareStatus()
             return true
         } catch {
             errorMessage = RomanescoLocalization.format(

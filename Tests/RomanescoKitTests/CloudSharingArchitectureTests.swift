@@ -13,6 +13,10 @@ final class CloudSharingArchitectureTests: XCTestCase {
         XCTAssertEqual(first.database, .privateDatabase)
         XCTAssertEqual(first.zoneName, "household-\(household.uuidString.lowercased())")
         XCTAssertEqual(first.ownerRecordName, CKCurrentUserDefaultName)
+        let status = await service.status(for: household)
+        XCTAssertEqual(status.state, .ownerPrivate)
+        XCTAssertEqual(status.route, first)
+        XCTAssertEqual(status.participantCount, 0)
     }
 
     func testParticipantRouteUsesSharedDatabaseAndOwnersZoneIdentity() async throws {
@@ -37,14 +41,34 @@ final class CloudSharingArchitectureTests: XCTestCase {
     func testOwnerShareProducesInvitationAndStatusWithoutPublicPermissionModel() async throws {
         let service = InMemoryHouseholdSharingService()
         let household = UUID()
-        _ = await service.registerOwner(householdID: household)
+        let privateRoute = await service.registerOwner(householdID: household)
         let invitation = try await service.createShare(householdID: household, title: "Unsere Küche")
         XCTAssertEqual(invitation.householdID, household)
         XCTAssertEqual(invitation.title, "Unsere Küche")
         XCTAssertEqual(invitation.route.database, .privateDatabase)
         let status = await service.status(for: household)
         XCTAssertEqual(status.state, .ownerShared)
+        XCTAssertEqual(status.route, privateRoute)
+        XCTAssertEqual(invitation.route, privateRoute)
         XCTAssertEqual(status.participantCount, 1)
+    }
+
+    func testRestoredOwnerRouteRemainsPrivateUntilShareIsCreated() async throws {
+        let household = UUID()
+        let route = HouseholdCloudRoute(
+            householdID: household,
+            role: .owner,
+            database: .privateDatabase,
+            zoneName: InMemoryHouseholdSharingService.zoneName(for: household)
+        )
+        let service = InMemoryHouseholdSharingService()
+
+        await service.restore(route: route)
+
+        let status = await service.status(for: household)
+        XCTAssertEqual(status.state, .ownerPrivate)
+        XCTAssertEqual(status.route, route)
+        XCTAssertEqual(status.participantCount, 0)
     }
 
     func testCloudKitZoneShareLookupUsesCloudKitsStableRecordIdentity() {

@@ -9,6 +9,7 @@ final class RomanescoUITests: XCTestCase {
     private nonisolated(unsafe) var language: String!
     private nonisolated(unsafe) var appearance: String?
     private nonisolated(unsafe) var contentSizeCategory: String?
+    private nonisolated(unsafe) var cloudMode: String?
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -16,6 +17,7 @@ final class RomanescoUITests: XCTestCase {
         language = "de"
         appearance = "light"
         contentSizeCategory = nil
+        cloudMode = nil
     }
 
     func testRomanescoBrandingInGermanAndEnglish() throws {
@@ -398,32 +400,58 @@ final class RomanescoUITests: XCTestCase {
         attachScreenshot(named: "critical-local-workflow")
     }
 
-    func testCloudActionsAlwaysShowVisualFeedback() throws {
+    func testPrivateCloudSyncActivatesBeforeSharingAndSurvivesRelaunch() throws {
+        launch(reset: true, seed: "empty", cloudMode: "available")
+        createHouseholdIfNeeded()
+
+        tab("Einstellungen", id: "tab.settings").tap()
+        app.buttons["household.sharingAndSync"].tap()
+
+        let connectionStatus = app.descendants(matching: .any)["sync.connectionStatus"]
+        XCTAssertTrue(connectionStatus.waitForExistence(timeout: 3))
+        XCTAssertTrue(connectionStatus.label.contains("Nur auf diesem iPhone"))
+
+        let sync = app.buttons["sync.refresh"]
+        XCTAssertTrue(sync.waitForExistence(timeout: 3))
+        XCTAssertTrue(sync.label.contains("iCloud-Synchronisierung aktivieren"))
+        sync.tap()
+        XCTAssertTrue(waitUntil(timeout: 5) {
+            connectionStatus.label.contains("Privat mit iCloud synchronisiert")
+        })
+        XCTAssertTrue((sync.value as? String)?.contains("Synchronisierung abgeschlossen") == true)
+
+        let invite = app.buttons["household.invite"]
+        XCTAssertTrue(invite.exists, "Private synchronization must not replace the separate family-sharing action")
+        attachScreenshot(named: "private-icloud-sync")
+
+        relaunch()
+        tab("Einstellungen", id: "tab.settings").tap()
+        app.buttons["household.sharingAndSync"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["sync.connectionStatus"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["sync.connectionStatus"].label.contains("Privat mit iCloud synchronisiert"))
+    }
+
+    func testPrivateCloudSyncUnavailableShowsRecoveryFeedback() throws {
         launch(reset: true, seed: "empty")
         createHouseholdIfNeeded()
 
         tab("Einstellungen", id: "tab.settings").tap()
         app.buttons["household.sharingAndSync"].tap()
 
-        let invite = app.buttons["household.invite"]
-        XCTAssertTrue(invite.waitForExistence(timeout: 3))
-        invite.tap()
-        let invitationFeedback = app.descendants(matching: .any)["household.invitationFeedback"]
-        XCTAssertTrue(invitationFeedback.waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["Einladung konnte nicht erstellt werden."].exists)
-        attachScreenshot(named: "invitation-feedback")
-
-        let lastSync = app.descendants(matching: .any)["sync.lastSuccessful"]
-        XCTAssertTrue(lastSync.waitForExistence(timeout: 3))
-        let lastSyncValue = lastSync.value as? String
-        XCTAssertTrue(lastSync.label.contains("Noch nie") || lastSyncValue?.contains("Noch nie") == true)
         let sync = app.buttons["sync.refresh"]
         XCTAssertTrue(sync.waitForExistence(timeout: 3))
         sync.tap()
+        let alert = app.alerts["Fehler"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        XCTAssertTrue(alert.staticTexts["iCloud ist auf diesem Gerät nicht verfügbar."].exists)
+        alert.buttons["OK"].tap()
         let syncFeedback = app.descendants(matching: .any)["sync.feedback"]
         XCTAssertTrue(syncFeedback.waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["iCloud-Synchronisierung ist noch nicht eingerichtet."].exists)
-        attachScreenshot(named: "cloud-action-feedback")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@", "Prüfe, ob du bei iCloud angemeldet bist"
+        )).firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any)["sync.connectionStatus"].label.contains("Nur auf diesem iPhone"))
+        attachScreenshot(named: "private-icloud-sync-unavailable")
     }
 
     func testSharingShowsMultipleParticipantsAndPersistsAssignedName() throws {
@@ -892,11 +920,13 @@ final class RomanescoUITests: XCTestCase {
         contentSizeCategory: String? = nil,
         privateNetworkErrorHost: String? = nil,
         participantFixtures: Bool = false,
-        shareReplacementWarning: Bool = false
+        shareReplacementWarning: Bool = false,
+        cloudMode: String? = nil
     ) {
         self.language = language
         self.appearance = appearance
         self.contentSizeCategory = contentSizeCategory
+        self.cloudMode = cloudMode
         app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(\(language))"]
         app.launchArguments += ["-AppleLocale", locale ?? (language == "de" ? "de_DE" : "en_US")]
@@ -907,7 +937,11 @@ final class RomanescoUITests: XCTestCase {
         app.launchEnvironment["ROMANESCO_UI_TEST_STORE_ID"] = storeID
         app.launchEnvironment["ROMANESCO_UI_TEST_RESET"] = reset ? "1" : "0"
         app.launchEnvironment["ROMANESCO_UI_TEST_SEED"] = seed
-        app.launchEnvironment["ROMANESCO_DISABLE_CLOUD"] = "1"
+        if let cloudMode {
+            app.launchEnvironment["ROMANESCO_UI_TEST_CLOUD_MODE"] = cloudMode
+        } else {
+            app.launchEnvironment["ROMANESCO_DISABLE_CLOUD"] = "1"
+        }
         if participantFixtures { app.launchEnvironment["ROMANESCO_UI_TEST_PARTICIPANTS"] = "1" }
         if shareReplacementWarning {
             app.launchEnvironment["ROMANESCO_UI_TEST_SHARE_REPLACEMENT_WARNING"] = "1"
@@ -929,7 +963,8 @@ final class RomanescoUITests: XCTestCase {
             seed: "empty",
             language: language,
             appearance: appearance,
-            contentSizeCategory: contentSizeCategory
+            contentSizeCategory: contentSizeCategory,
+            cloudMode: cloudMode
         )
         let label = language == "de" ? "Rezepte" : "Recipes"
         XCTAssertTrue(tab(label, id: "tab.recipes").waitForExistence(timeout: 10))

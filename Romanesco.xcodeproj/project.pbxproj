@@ -11,6 +11,7 @@
 		0FCCCE71E90843AD04DFAF04 /* Domain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28161C1408C43BDA55ABE8AF /* Domain.swift */; };
 		1181206E31F48CBE0AE8765E /* PublicHTTPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F420F3474755A6921FF10105 /* PublicHTTPClient.swift */; };
 		15D03E114BBF4A4782EEF328 /* PortableExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11D65E02C14684DD48C6DFB8 /* PortableExport.swift */; };
+		1AD22249CA859620F4891AF4 /* CloudConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D5C91B8AF6D190BC88F7E9E /* CloudConfigurationTests.swift */; };
 		218B8716982608B9F73C8E74 /* RecoveryExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B19BD25DFCE9E3D18777615 /* RecoveryExportTests.swift */; };
 		2456CB1DE250E148817BAE88 /* Sharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A7B5791E0B58414BB310160 /* Sharing.swift */; };
 		30A642CBCB22D8CCB3471D77 /* SQLiteRepositoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D63048DCBB54EC8950AB176 /* SQLiteRepositoryTests.swift */; };
@@ -43,6 +44,7 @@
 		79A2A8C06BF47F67300A85FA /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 59ECA9B39904CC19BE2994E2 /* Localizable.xcstrings */; };
 		7EBFB66A7F4491CAA1A3D4AD /* ConvergenceRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C91D1099687CA55AAD5EEE4 /* ConvergenceRegressionTests.swift */; };
 		87D9C3A7E47131A4ED6D8CB0 /* RomanescoKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = B1C4A07035E49FC3EB758C8D /* RomanescoKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		8901E911F528784E08B90E95 /* CloudConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9CF18660073EA89C434E897 /* CloudConfiguration.swift */; };
 		8A51CFB20B9E30E70A0A5A4C /* ImportCategoryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47E4BB8CF24511A4F4C91380 /* ImportCategoryViews.swift */; };
 		8EBBA9A379C277EA57EA845F /* CupWeightInference.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69A440567929E5DC1188BD56 /* CupWeightInference.swift */; };
 		8F812DB3DC4A686271EB8096 /* planning-dark-axxxl.png in Resources */ = {isa = PBXBuildFile; fileRef = 4C4590AFCD7A4047102ADC27 /* planning-dark-axxxl.png */; };
@@ -175,6 +177,7 @@
 		86DDA6389D8D7FBEE1112905 /* ApplicationStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationStorage.swift; sourceTree = "<group>"; };
 		90BBBDA5EE7C048F119D8840 /* SQLiteDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLiteDatabase.swift; sourceTree = "<group>"; };
 		9C4FF7EAC4CB516E01B40EC8 /* Romanesco.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Romanesco.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		9D5C91B8AF6D190BC88F7E9E /* CloudConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudConfigurationTests.swift; sourceTree = "<group>"; };
 		A86272DB9C347B213D7E5CD6 /* PhotoCookingViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoCookingViews.swift; sourceTree = "<group>"; };
 		ABF70742F94D51BF326BE831 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		B1C4A07035E49FC3EB758C8D /* RomanescoKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = RomanescoKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -191,6 +194,7 @@
 		E2A1EF4FF8C3592D948DBDD9 /* RomanescoUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = RomanescoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E94A5ABD5CC0ABC51E3759C7 /* M4IntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M4IntegrationTests.swift; sourceTree = "<group>"; };
 		E956CB1E6513A620E724BE2A /* ImportArchiveAdversarialTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportArchiveAdversarialTests.swift; sourceTree = "<group>"; };
+		E9CF18660073EA89C434E897 /* CloudConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudConfiguration.swift; sourceTree = "<group>"; };
 		EB76D82BCA8A78C0F29DEDE1 /* TestImages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestImages.swift; sourceTree = "<group>"; };
 		EC907126C821C23916EF7F6B /* HouseholdReplacement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseholdReplacement.swift; sourceTree = "<group>"; };
 		F420F3474755A6921FF10105 /* PublicHTTPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublicHTTPClient.swift; sourceTree = "<group>"; };
@@ -287,6 +291,7 @@
 			children = (
 				426C203B1F3B335647332948 /* AisleOrderTests.swift */,
 				0FB3CE1180741F1B40A2057B /* ApplicationStorageDirectoryTests.swift */,
+				9D5C91B8AF6D190BC88F7E9E /* CloudConfigurationTests.swift */,
 				4AB14C9B073F96ED03E91DE7 /* CloudSharingArchitectureTests.swift */,
 				6C91D1099687CA55AAD5EEE4 /* ConvergenceRegressionTests.swift */,
 				B9B07E43620F13595E2FBFE8 /* CookingLifecycleTests.swift */,
@@ -322,6 +327,7 @@
 				86DDA6389D8D7FBEE1112905 /* ApplicationStorage.swift */,
 				7241F9548BAE11DB2942E710 /* Assets.swift */,
 				2F34D5064E0FC7C46942ED8E /* CloudAssets.swift */,
+				E9CF18660073EA89C434E897 /* CloudConfiguration.swift */,
 				28161C1408C43BDA55ABE8AF /* Domain.swift */,
 				EC907126C821C23916EF7F6B /* HouseholdReplacement.swift */,
 				792E3234F02D7EC1E9B700FB /* Import.swift */,
@@ -527,6 +533,7 @@
 			files = (
 				31F3156968CD4B6E0DB4DC16 /* AisleOrderTests.swift in Sources */,
 				452703915F73F502A70C7AA5 /* ApplicationStorageDirectoryTests.swift in Sources */,
+				1AD22249CA859620F4891AF4 /* CloudConfigurationTests.swift in Sources */,
 				AA943BE7F56490C97D888103 /* CloudSharingArchitectureTests.swift in Sources */,
 				7EBFB66A7F4491CAA1A3D4AD /* ConvergenceRegressionTests.swift in Sources */,
 				9A3B24F50A96560E2CE3D98B /* CookingLifecycleTests.swift in Sources */,
@@ -580,6 +587,7 @@
 				7486C4A25253382B4EE73393 /* ApplicationStorage.swift in Sources */,
 				60547E786AC8D95947C25C2B /* Assets.swift in Sources */,
 				F6F8E21BD3958FE9A588B66A /* CloudAssets.swift in Sources */,
+				8901E911F528784E08B90E95 /* CloudConfiguration.swift in Sources */,
 				0FCCCE71E90843AD04DFAF04 /* Domain.swift in Sources */,
 				C6A2E2D2A0BFD067262B160D /* HouseholdReplacement.swift in Sources */,
 				E833B128C426FE06625325C4 /* Import.swift in Sources */,

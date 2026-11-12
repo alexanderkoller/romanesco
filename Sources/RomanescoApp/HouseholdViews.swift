@@ -175,13 +175,14 @@ struct HouseholdSettingsView: View {
 
 private struct SharingAndSyncView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var status = HouseholdShareStatus(state: .localOnly)
     @State private var pending = 0
     @State private var isCreatingInvitation = false
     @State private var invitationFeedback: InvitationFeedback?
     @State private var isSynchronizing = false
     @State private var syncFeedback: SyncFeedback?
     @State private var editingParticipant: HouseholdCloudParticipant?
+
+    private var status: HouseholdShareStatus { model.cloudStatus }
 
     var body: some View {
         List {
@@ -251,8 +252,9 @@ private struct SharingAndSyncView: View {
                 Text(statusText).font(.footnote).foregroundStyle(.secondary)
             }
             Section {
-                Label(status.state == .localOnly ? String(localized: "Nur auf diesem iPhone") : String(localized: "Mit iCloud verbunden"),
-                      systemImage: status.state == .localOnly ? "iphone" : "icloud.fill")
+                Label(connectionStatusText, systemImage: connectionStatusIcon)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("sync.connectionStatus")
                 LabeledContent("Zuletzt synchronisiert") {
                     Text(lastSuccessfulSyncText)
                 }
@@ -262,9 +264,7 @@ private struct SharingAndSyncView: View {
                     synchronize()
                 } label: {
                     HStack {
-                        Text(isSynchronizing
-                             ? String(localized: "Synchronisierung läuft …")
-                             : String(localized: "Jetzt synchronisieren"))
+                        Text(syncActionTitle)
                         Spacer()
                         if isSynchronizing {
                             ProgressView()
@@ -288,15 +288,23 @@ private struct SharingAndSyncView: View {
             } header: {
                 Text("iCloud")
             } footer: {
-                Text(status.state == .localOnly
-                     ? String(localized: "Die Sammlung ist noch nicht geteilt. Erstelle unter Personen eine Einladung, um die Synchronisierung einzurichten.")
-                     : String(localized: "Rezepte, Einkaufsliste, Planung und Fotos werden über die gemeinsame iCloud-Sammlung synchronisiert."))
+                Text(syncFooterText)
             }
         }
         .romanescoScrollableBackground()
         .refreshable { await refreshStatus(reloadLocal: false) }
         .navigationTitle("Teilen & Synchronisieren")
         .task { await refreshStatus(reloadLocal: true) }
+        .onChange(of: model.cloudStatus) { _, newStatus in
+            if newStatus.state != .localOnly, syncFeedback == .setupFailed {
+                syncFeedback = nil
+            }
+        }
+        .onChange(of: model.lastSuccessfulCloudSyncAt) { _, date in
+            guard date != nil else { return }
+            syncFeedback = nil
+            Task { await refreshStatus(reloadLocal: false) }
+        }
         .sheet(item: $editingParticipant) { participant in
             HouseholdMemberNameEditor(
                 participant: participant,
@@ -331,10 +339,11 @@ private struct SharingAndSyncView: View {
     private func createAndPresentInvitation() {
         guard !isCreatingInvitation else { return }
         invitationFeedback = nil
+        syncFeedback = nil
         isCreatingInvitation = true
         Task {
             let invitationURL = await model.createHouseholdShare()
-            status = await model.householdShareStatus()
+            _ = await model.householdShareStatus()
             isCreatingInvitation = false
             guard invitationURL != nil else {
                 invitationFeedback = .failed
@@ -349,10 +358,50 @@ private struct SharingAndSyncView: View {
 
     private var statusText: String {
         switch status.state {
-        case .localOnly: String(localized: "Noch nicht über iCloud geteilt.")
+        case .localOnly: String(localized: "Diese Sammlung wird nur auf diesem iPhone gespeichert.")
+        case .ownerPrivate: String(localized: "Diese Sammlung wird privat über deine iCloud-Geräte synchronisiert.")
         case .ownerShared: String(localized: "Diese Sammlung wird über iCloud geteilt.")
         case .participant: String(localized: "Du verwendest eine über iCloud geteilte Sammlung.")
         }
+    }
+
+    private var connectionStatusText: String {
+        switch status.state {
+        case .localOnly: String(localized: "Nur auf diesem iPhone")
+        case .ownerPrivate: String(localized: "Privat mit iCloud synchronisiert")
+        case .ownerShared: String(localized: "Mit Familie geteilt")
+        case .participant: String(localized: "Geteilte Sammlung")
+        }
+    }
+
+    private var connectionStatusIcon: String {
+        switch status.state {
+        case .localOnly: "iphone"
+        case .ownerPrivate: "icloud.fill"
+        case .ownerShared, .participant: "person.2.fill"
+        }
+    }
+
+    private var syncFooterText: String {
+        switch status.state {
+        case .localOnly:
+            String(localized: "Aktiviere iCloud, um die Sammlung privat auf deinen Geräten zu synchronisieren.")
+        case .ownerPrivate:
+            String(localized: "Rezepte, Einkaufsliste, Planung und Fotos werden privat über deine iCloud-Geräte synchronisiert.")
+        case .ownerShared, .participant:
+            String(localized: "Rezepte, Einkaufsliste, Planung und Fotos werden über die gemeinsame iCloud-Sammlung synchronisiert.")
+        }
+    }
+
+    private var syncActionTitle: String {
+        if isSynchronizing {
+            return status.state == .localOnly
+                ? String(localized: "iCloud wird aktiviert …")
+                : String(localized: "Synchronisierung läuft …")
+        }
+        return status.state == .localOnly
+            ? String(localized: "iCloud-Synchronisierung aktivieren")
+            : String(localized: "Jetzt synchronisieren")
     }
 
     private var lastSuccessfulSyncText: String {
@@ -365,16 +414,15 @@ private struct SharingAndSyncView: View {
     private func synchronize() {
         guard !isSynchronizing else { return }
         syncFeedback = nil
+        invitationFeedback = nil
         isSynchronizing = true
         Task {
-            if status.state == .localOnly {
-                await refreshStatus(reloadLocal: true)
-                syncFeedback = .notConfigured
-            } else {
-                let succeeded = await model.synchronizeNow()
-                await refreshStatus(reloadLocal: false)
-                syncFeedback = succeeded ? .completed : .failed
-            }
+            let wasLocalOnly = status.state == .localOnly
+            let succeeded = wasLocalOnly
+                ? await model.enablePrivateCloudSync()
+                : await model.synchronizeNow()
+            await refreshStatus(reloadLocal: false)
+            syncFeedback = succeeded ? .completed : (wasLocalOnly ? .setupFailed : .failed)
             isSynchronizing = false
             UIAccessibility.post(notification: .announcement, argument: syncFeedback?.message)
         }
@@ -383,7 +431,7 @@ private struct SharingAndSyncView: View {
     private func refreshStatus(reloadLocal: Bool) async {
         if reloadLocal { await model.reload() }
         pending = await model.pendingMutationCount()
-        status = await model.householdShareStatus()
+        _ = await model.householdShareStatus()
         await model.refreshHouseholdParticipants()
     }
 
@@ -417,13 +465,13 @@ private struct SharingAndSyncView: View {
 
     private enum SyncFeedback {
         case completed
-        case notConfigured
+        case setupFailed
         case failed
 
         var message: String {
             switch self {
             case .completed: String(localized: "Synchronisierung abgeschlossen.")
-            case .notConfigured: String(localized: "iCloud-Synchronisierung ist noch nicht eingerichtet.")
+            case .setupFailed: String(localized: "iCloud konnte nicht aktiviert werden. Prüfe, ob du bei iCloud angemeldet bist, und versuche es erneut.")
             case .failed: String(localized: "Synchronisierung fehlgeschlagen.")
             }
         }
@@ -431,7 +479,7 @@ private struct SharingAndSyncView: View {
         var systemImage: String {
             switch self {
             case .completed: "checkmark.circle.fill"
-            case .notConfigured: "info.circle.fill"
+            case .setupFailed: "exclamationmark.triangle.fill"
             case .failed: "exclamationmark.triangle.fill"
             }
         }
@@ -439,7 +487,7 @@ private struct SharingAndSyncView: View {
         var color: Color {
             switch self {
             case .completed: RomanescoTheme.success
-            case .notConfigured: RomanescoTheme.information
+            case .setupFailed: RomanescoTheme.destructive
             case .failed: RomanescoTheme.destructive
             }
         }

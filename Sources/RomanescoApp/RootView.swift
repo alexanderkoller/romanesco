@@ -37,7 +37,13 @@ struct RootView: View {
                 }
             }
         }
-        .alert("Fehler", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
+        .alert("Fehler", isPresented: Binding(
+            get: { model.errorMessage != nil },
+            set: { visible in
+                guard !visible else { return }
+                Task { @MainActor in model.errorMessage = nil }
+            }
+        )) {
             Button("OK") { model.errorMessage = nil }
         } message: { Text(model.errorMessage ?? "") }
         .alert(item: $model.pendingCloudShareAcceptance) { pending in

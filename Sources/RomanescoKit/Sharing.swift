@@ -80,7 +80,7 @@ public struct CloudKitShareControllerPreparation: @unchecked Sendable {
 }
 
 public struct HouseholdShareStatus: Sendable, Equatable {
-    public enum State: String, Sendable { case localOnly, ownerShared, participant }
+    public enum State: String, Sendable { case localOnly, ownerPrivate, ownerShared, participant }
     public var state: State
     public var route: HouseholdCloudRoute?
     public var participantCount: Int
@@ -179,7 +179,14 @@ public actor InMemoryHouseholdSharingService: HouseholdSharingService {
 
     public func status(for householdID: EntityID) -> HouseholdShareStatus {
         guard let route = routes[householdID] else { return HouseholdShareStatus(state: .localOnly) }
-        return HouseholdShareStatus(state: route.role == .owner ? .ownerShared : .participant, route: route,
+        let state: HouseholdShareStatus.State
+        switch route.role {
+        case .owner:
+            state = invitations[householdID] == nil ? .ownerPrivate : .ownerShared
+        case .participant:
+            state = .participant
+        }
+        return HouseholdShareStatus(state: state, route: route,
                                     participantCount: invitations[householdID] == nil ? 0 : 1)
     }
 
@@ -312,18 +319,38 @@ public actor CloudKitHouseholdSharingService: HouseholdSharingService {
         return householdID
     }
 
-    public func controllerPreparation(for householdID: EntityID) throws -> CloudKitShareControllerPreparation {
-        guard let share = shares[householdID] else {
+    public func controllerPreparation(for householdID: EntityID) async throws -> CloudKitShareControllerPreparation {
+        let route = try route(for: householdID)
+        let share: CKShare?
+        if let loaded = shares[householdID] {
+            share = loaded
+        } else {
+            share = try await existingShare(for: route)
+        }
+        guard let share else {
             throw DomainError.storage("No CloudKit share is loaded for this household.")
         }
+        shares[householdID] = share
         return CloudKitShareControllerPreparation(share: share, container: container)
     }
 
-    public func status(for householdID: EntityID) -> HouseholdShareStatus {
+    public func status(for householdID: EntityID) async throws -> HouseholdShareStatus {
         guard let route = routes[householdID] else { return HouseholdShareStatus(state: .localOnly) }
-        let participants = shares[householdID]?.participants.count ?? 0
-        return HouseholdShareStatus(state: route.role == .owner ? .ownerShared : .participant,
-                                    route: route, participantCount: participants)
+        guard route.role == .owner else {
+            return HouseholdShareStatus(state: .participant, route: route)
+        }
+        let share: CKShare?
+        if let loaded = shares[householdID] {
+            share = loaded
+        } else {
+            share = try await existingShare(for: route)
+        }
+        if let share { shares[householdID] = share }
+        return HouseholdShareStatus(
+            state: share == nil ? .ownerPrivate : .ownerShared,
+            route: route,
+            participantCount: share?.participants.count ?? 0
+        )
     }
 
 
