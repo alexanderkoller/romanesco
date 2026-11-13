@@ -6,6 +6,8 @@ import Foundation
 public struct HouseholdReplacementAttempt: Codable, Equatable, Sendable {
     public enum Phase: String, Codable, Sendable {
         case acceptedRemotely
+        case targetValidated
+        case recoveryArchived
         case localDataReset
         case routeActivated
         case synchronized
@@ -13,28 +15,37 @@ public struct HouseholdReplacementAttempt: Codable, Equatable, Sendable {
 
     public var acceptance: HouseholdShareAcceptance
     public var phase: Phase
+    public var recoveryArchiveID: EntityID?
 
     public init(
         acceptance: HouseholdShareAcceptance,
-        phase: Phase = .acceptedRemotely
+        phase: Phase = .acceptedRemotely,
+        recoveryArchiveID: EntityID? = nil
     ) {
         self.acceptance = acceptance
         self.phase = phase
+        self.recoveryArchiveID = recoveryArchiveID
     }
 }
 
 public struct HouseholdReplacementActions: Sendable {
+    public var validateTarget: @Sendable (HouseholdShareAcceptance) async throws -> Void
+    public var createRecoveryArchive: @Sendable () async throws -> EntityID
     public var resetLocalData: @Sendable () async throws -> Void
     public var activateRoute: @Sendable (HouseholdCloudRoute) async throws -> Void
     public var synchronize: @Sendable (EntityID) async throws -> Void
     public var removeLocalPhotos: @Sendable () async throws -> Void
 
     public init(
+        validateTarget: @escaping @Sendable (HouseholdShareAcceptance) async throws -> Void,
+        createRecoveryArchive: @escaping @Sendable () async throws -> EntityID,
         resetLocalData: @escaping @Sendable () async throws -> Void,
         activateRoute: @escaping @Sendable (HouseholdCloudRoute) async throws -> Void,
         synchronize: @escaping @Sendable (EntityID) async throws -> Void,
         removeLocalPhotos: @escaping @Sendable () async throws -> Void
     ) {
+        self.validateTarget = validateTarget
+        self.createRecoveryArchive = createRecoveryArchive
         self.resetLocalData = resetLocalData
         self.activateRoute = activateRoute
         self.synchronize = synchronize
@@ -57,6 +68,19 @@ public enum HouseholdReplacementCoordinator {
         try await checkpoint(attempt)
 
         if attempt.phase == .acceptedRemotely {
+            try await actions.validateTarget(attempt.acceptance)
+            attempt.phase = .targetValidated
+            try await checkpoint(attempt)
+        }
+        if attempt.phase == .targetValidated {
+            attempt.recoveryArchiveID = try await actions.createRecoveryArchive()
+            attempt.phase = .recoveryArchived
+            try await checkpoint(attempt)
+        }
+        if attempt.phase == .recoveryArchived {
+            guard attempt.recoveryArchiveID != nil else {
+                throw DomainError.storage("Household replacement has no recovery archive.")
+            }
             try await actions.resetLocalData()
             attempt.phase = .localDataReset
             try await checkpoint(attempt)

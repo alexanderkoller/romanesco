@@ -62,7 +62,7 @@ actor AppleIntelligenceCupWeightInferrer: CupWeightInferring {
 
     func availability() async -> AppleIntelligenceAvailabilityStatus {
 #if canImport(FoundationModels)
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, macOS 26.0, *) {
             return Self.availabilityStatus(SystemLanguageModel.default.availability)
         }
 #endif
@@ -74,7 +74,7 @@ actor AppleIntelligenceCupWeightInferrer: CupWeightInferring {
         ingredientText: String
     ) async -> CupInferenceDiagnosticOutcome {
 #if canImport(FoundationModels)
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, macOS 26.0, *) {
             return await inferWithSystemModel(
                 ingredientIdentity: ingredientIdentity,
                 ingredientText: ingredientText
@@ -85,7 +85,7 @@ actor AppleIntelligenceCupWeightInferrer: CupWeightInferring {
     }
 
 #if canImport(FoundationModels)
-    @available(iOS 26.0, *)
+    @available(iOS 26.0, macOS 26.0, *)
     private func inferWithSystemModel(
         ingredientIdentity: String,
         ingredientText: String
@@ -162,7 +162,7 @@ actor AppleIntelligenceCupWeightInferrer: CupWeightInferring {
             || detail.contains("ModelManagerServices.ModelManagerError Code=1001")
     }
 
-    @available(iOS 26.0, *)
+    @available(iOS 26.0, macOS 26.0, *)
     private static func availabilityStatus(
         _ availability: SystemLanguageModel.Availability
     ) -> AppleIntelligenceAvailabilityStatus {
@@ -183,7 +183,7 @@ actor AppleIntelligenceCupWeightInferrer: CupWeightInferring {
 }
 
 #if canImport(FoundationModels)
-@available(iOS 26.0, *)
+@available(iOS 26.0, macOS 26.0, *)
 @Generable
 private struct GeneratedCupConversion {
     var referenceProfileID: String

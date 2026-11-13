@@ -47,15 +47,32 @@ final class RomanescoUITests: XCTestCase {
         attachScreenshot(named: "invitation-startup-help")
     }
 
+    func testWelcomeMakesICloudTheDefaultAndOmitsBackupRestore() throws {
+        launch(reset: true, seed: "empty", cloudMode: "available")
+
+        XCTAssertTrue(app.buttons["welcome.createHousehold"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["welcome.createLocalHousehold"].exists)
+        XCTAssertFalse(app.buttons["welcome.restoreBackup"].exists)
+    }
+
+    func testWelcomeOffersLocalCreationOnlyWhenCloudIsUnavailable() throws {
+        launch(reset: true, seed: "empty")
+
+        XCTAssertTrue(app.buttons["welcome.createLocalHousehold"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["welcome.createHousehold"].exists)
+        XCTAssertFalse(app.buttons["welcome.restoreBackup"].exists)
+    }
+
     func testExistingCollectionInvitationRequiresDestructiveConfirmation() throws {
         launch(reset: true, seed: "demo", shareReplacementWarning: true)
 
-        let alert = app.alerts["Lokale Sammlung ersetzen?"]
+        let alert = app.alerts["Zur geteilten Sammlung wechseln?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
         XCTAssertTrue(alert.staticTexts.matching(NSPredicate(
-            format: "label CONTAINS %@", "Rezepte, Planungen, Einkaufsartikel und Fotos"
+            format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Wiederherstellungssicherung", "keine Daten gelöscht"
         )).firstMatch.exists)
-        XCTAssertTrue(alert.buttons["Ersetzen & beitreten"].exists)
+        XCTAssertTrue(alert.buttons["Sichern & wechseln"].exists)
         attachScreenshot(named: "cloud-invitation-replacement-warning")
         alert.buttons["Abbrechen"].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
@@ -66,7 +83,7 @@ final class RomanescoUITests: XCTestCase {
         relaunch()
         XCTAssertTrue(app.staticTexts["Test-Pasta"].waitForExistence(timeout: 5),
                       "Cancelling an invitation must remain side-effect-free after restart")
-        XCTAssertFalse(app.alerts["Lokale Sammlung ersetzen?"].exists)
+        XCTAssertFalse(app.alerts["Zur geteilten Sammlung wechseln?"].exists)
     }
 
     func testConfirmingCollectionReplacementJoinsSharedCollection() throws {
@@ -77,9 +94,9 @@ final class RomanescoUITests: XCTestCase {
             cloudMode: "available"
         )
 
-        let alert = app.alerts["Lokale Sammlung ersetzen?"]
+        let alert = app.alerts["Zur geteilten Sammlung wechseln?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
-        alert.buttons["Ersetzen & beitreten"].tap()
+        alert.buttons["Sichern & wechseln"].tap()
 
         XCTAssertTrue(
             app.staticTexts["Geteiltes Testrezept"].waitForExistence(timeout: 5),
@@ -92,19 +109,19 @@ final class RomanescoUITests: XCTestCase {
             app.staticTexts["Geteiltes Testrezept"].waitForExistence(timeout: 5),
             "The joined shared collection must survive relaunch"
         )
-        XCTAssertFalse(app.alerts["Lokale Sammlung ersetzen?"].exists)
+        XCTAssertFalse(app.alerts["Zur geteilten Sammlung wechseln?"].exists)
     }
 
     func testEnglishCollectionReplacementWarningCancelsWithoutDataLoss() throws {
         launch(reset: true, seed: "demo", language: "en", shareReplacementWarning: true)
 
-        let alert = app.alerts["Replace Local Collection?"]
+        let alert = app.alerts["Switch to Shared Collection?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
         XCTAssertTrue(alert.staticTexts.matching(NSPredicate(
             format: "label CONTAINS %@ AND label CONTAINS %@",
-            "recipes, plans, shopping items, and photos", "can’t be undone"
+            "recovery backup", "No data is deleted"
         )).firstMatch.exists)
-        XCTAssertTrue(alert.buttons["Replace & Join"].exists)
+        XCTAssertTrue(alert.buttons["Back Up & Switch"].exists)
         let cancel = alert.buttons["Cancel"]
         XCTAssertTrue(cancel.exists)
         cancel.tap()
@@ -117,7 +134,7 @@ final class RomanescoUITests: XCTestCase {
         relaunch()
         XCTAssertTrue(app.staticTexts["Test-Pasta"].waitForExistence(timeout: 5),
                       "Cancellation must remain side-effect-free after restart")
-        XCTAssertFalse(app.alerts["Replace Local Collection?"].exists)
+        XCTAssertFalse(app.alerts["Switch to Shared Collection?"].exists)
     }
 
     func testGermanImportedServingLabelCapitalizesPortionen() throws {
@@ -284,101 +301,20 @@ final class RomanescoUITests: XCTestCase {
                       "A diagnostic prediction must not become a saved ingredient decision")
     }
 
-    func testChatGPTPlannerKeepsDraftLocalUntilAcceptance() throws {
+    func testAIMealPlannerIsNotExposedOnIOS() throws {
         launch(reset: true, seed: "demo", chatGPTMode: "connected-plan")
 
         tab("Einstellungen", id: "tab.settings").tap()
-        app.buttons["settings.aiProvider"].tap()
-        XCTAssertTrue(app.navigationBars["KI-Anbieter"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.descendants(matching: .any)["chatgpt.connectionStatus"].exists)
-        XCTAssertTrue(app.staticTexts["Simulator-Vorschau"].exists)
-
-        tab("Wochenplan", id: "tab.planning").tap()
-        let initialMealCount = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH %@", "planning.meal."
-        )).count
-        app.buttons["planning.aiPlan"].tap()
-
-        let composer = app.textFields["planner.composer"]
-        XCTAssertTrue(composer.waitForExistence(timeout: 3))
-        composer.tap()
-        composer.typeText("Mittwoch schnell, am Wochenende ein größeres Essen")
-        app.buttons["planner.send"].tap()
-
-        XCTAssertTrue(app.descendants(matching: .any)["planner.draft"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["planner.accept"].exists)
-        attachScreenshot(named: "chatgpt-meal-planning-draft")
-
-        app.buttons["Schließen"].tap()
-        XCTAssertEqual(
-            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "planning.meal.")).count,
-            initialMealCount,
-            "Closing a ChatGPT draft must not modify the shared meal plan"
-        )
-
-        app.buttons["planning.aiPlan"].tap()
-        let acceptanceComposer = app.textFields["planner.composer"]
-        XCTAssertTrue(acceptanceComposer.waitForExistence(timeout: 3))
-        acceptanceComposer.tap()
-        acceptanceComposer.typeText("Bitte erneut entwerfen")
-        app.buttons["planner.send"].tap()
-        XCTAssertTrue(app.buttons["planner.accept"].waitForExistence(timeout: 5))
-        app.buttons["planner.accept"].tap()
-        XCTAssertTrue(app.buttons["planning.aiPlan"].waitForExistence(timeout: 5))
-        XCTAssertEqual(
-            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "planning.meal.")).count,
-            initialMealCount + 1
-        )
-
-        relaunch()
-        tab("Wochenplan", id: "tab.planning").tap()
-        XCTAssertEqual(
-            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "planning.meal.")).count,
-            initialMealCount + 1,
-            "An accepted ChatGPT draft must survive relaunch"
-        )
-    }
-
-    func testChatGPTAuthorizationOpensBrowserWithoutListenerError() throws {
-        launch(reset: true, seed: "empty", language: "en")
-        createHouseholdIfNeeded()
-
-        tab("Settings", id: "tab.settings").tap()
-        app.buttons["settings.aiProvider"].tap()
-        let provider = app.buttons["aiProvider.selection"]
-        XCTAssertTrue(provider.waitForExistence(timeout: 3))
-        provider.tap()
-        app.buttons["ChatGPT"].tap()
-
-        let connect = app.buttons["chatgpt.connect"]
-        XCTAssertTrue(connect.waitForExistence(timeout: 3))
-        connect.tap()
-
+        XCTAssertFalse(app.buttons["settings.aiProvider"].exists)
         XCTAssertTrue(
-            waitUntil(timeout: 5) { !connect.isEnabled },
-            "Starting ChatGPT authorization must enter its connecting state after opening the loopback listener"
+            app.buttons["settings.appleIntelligenceDiagnostics"].exists,
+            "Removing AI meal planning must not remove Apple Intelligence cup-conversion diagnostics"
         )
-        XCTAssertFalse(app.descendants(matching: .any)["chatgpt.error"].exists)
-    }
 
-    func testChatGPTModelFailureKeepsAccountConnectedAndCanRetry() throws {
-        launch(reset: true, seed: "empty", language: "en", chatGPTMode: "connected-model-error")
-        createHouseholdIfNeeded()
-
-        tab("Settings", id: "tab.settings").tap()
-        app.buttons["settings.aiProvider"].tap()
-
-        XCTAssertTrue(app.descendants(matching: .any)["chatgpt.connectionStatus"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["chatgpt.disconnect"].exists)
-        XCTAssertFalse(app.buttons["chatgpt.connect"].exists)
-        let warning = app.descendants(matching: .any)["chatgpt.warning"]
-        XCTAssertTrue(warning.waitForExistence(timeout: 3))
-        attachScreenshot(named: "chatgpt-connected-model-warning")
-
-        app.buttons["chatgpt.retryModels"].tap()
-        XCTAssertTrue(warning.waitForNonExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["chatgpt.model"].exists)
-        XCTAssertTrue(app.buttons["chatgpt.disconnect"].exists)
+        tab("Wochenplan", id: "tab.planning").tap()
+        XCTAssertFalse(app.buttons["planning.aiPlan"].exists)
+        XCTAssertTrue(app.buttons["planning.today"].exists)
+        attachScreenshot(named: "ai-meal-planner-removed")
     }
 
     func testCriticalLocalWorkflow() throws {
@@ -1102,11 +1038,16 @@ final class RomanescoUITests: XCTestCase {
     }
 
     private func createHouseholdIfNeeded() {
-        let create = app.buttons["welcome.createHousehold"]
-        if create.waitForExistence(timeout: 2) {
+        let cloudCreate = app.buttons["welcome.createHousehold"]
+        let localCreate = app.buttons["welcome.createLocalHousehold"]
+        if cloudCreate.waitForExistence(timeout: 2) {
             XCTAssertTrue(app.buttons["welcome.joinHousehold"].exists)
-            XCTAssertTrue(app.buttons["welcome.restoreBackup"].exists)
-            create.tap()
+            XCTAssertFalse(app.buttons["welcome.restoreBackup"].exists)
+            cloudCreate.tap()
+        } else if localCreate.exists {
+            XCTAssertTrue(app.buttons["welcome.joinHousehold"].exists)
+            XCTAssertFalse(app.buttons["welcome.restoreBackup"].exists)
+            localCreate.tap()
         }
         let recipes = language == "de" ? "Rezepte" : "Recipes"
         XCTAssertTrue(tab(recipes, id: "tab.recipes").waitForExistence(timeout: 8))

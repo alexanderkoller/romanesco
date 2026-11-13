@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 import UniformTypeIdentifiers
 import RomanescoKit
 
@@ -33,13 +37,14 @@ struct HouseholdSettingsView: View {
     @State private var pendingImport: Data?
     @State private var confirmImport = false
     @State private var statusMessage: String?
+    @State private var pendingRecoveryArchive: HouseholdRecoveryArchiveSummary?
 
     var body: some View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(model.household?.name ?? String(localized: "Meine Sammlung")).font(.title2.bold())
-                    Label("Auf diesem iPhone sicher gespeichert", systemImage: "checkmark.circle.fill")
+                    Label("Auf diesem Gerät sicher gespeichert", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(RomanescoTheme.success)
                 }.padding(.vertical, 4)
                 NavigationLink(destination: SharingAndSyncView()) {
@@ -75,22 +80,30 @@ struct HouseholdSettingsView: View {
                 }
                 .accessibilityHint("Wählt eine Sicherungsdatei; vor dem Import wird nachgefragt")
                 .accessibilityIdentifier("household.import")
+
+                ForEach(model.recoveryArchives) { archive in
+                    Button {
+                        pendingRecoveryArchive = archive
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Vorherige Sammlung wiederherstellen")
+                                Text("\(archive.householdName) · \(archive.createdAt.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.caption)
+                                    .foregroundStyle(RomanescoTheme.secondaryInk)
+                            }
+                        } icon: {
+                            Image(systemName: "arrow.counterclockwise.circle")
+                        }
+                    }
+                    .accessibilityIdentifier("household.recovery.\(archive.id.uuidString)")
+                }
             } header: {
                 Text("Daten")
             } footer: {
                 Text("Der Paprika-Import ist für die einmalige Übernahme gedacht. Romanesco-Sicherungen enthalten die vollständige Sammlung einschließlich Planung und Einkaufsliste.")
             }
             Section("Auf diesem Gerät") {
-                NavigationLink(destination: IntelligenceProviderSettingsView()) {
-                    LabeledContent {
-                        Text(model.mealPlanningProvider.localizedDisplayName)
-                    } label: {
-                        Label("KI-Anbieter", systemImage: "sparkles")
-                    }
-                }
-                .accessibilityValue(model.mealPlanningProvider.localizedDisplayName)
-                .accessibilityHint("Öffnet die Einstellungen für KI-Funktionen")
-                .accessibilityIdentifier("settings.aiProvider")
                 NavigationLink(destination: AppleIntelligenceDiagnosticsView()) {
                     Label("Apple Intelligence-Diagnose", systemImage: "sparkles")
                 }
@@ -108,7 +121,20 @@ struct HouseholdSettingsView: View {
         }
         .romanescoScrollableBackground()
         .navigationTitle("Einstellungen")
-        .navigationBarTitleDisplayMode(.inline)
+        .romanescoInlineNavigationTitle()
+        .alert("Vorherige Sammlung wiederherstellen?", isPresented: Binding(
+            get: { pendingRecoveryArchive != nil },
+            set: { if !$0 { pendingRecoveryArchive = nil } }
+        )) {
+            Button("Abbrechen", role: .cancel) { pendingRecoveryArchive = nil }
+            Button("Sichern & wiederherstellen", role: .destructive) {
+                guard let archive = pendingRecoveryArchive else { return }
+                pendingRecoveryArchive = nil
+                Task { _ = await model.restoreRecoveryArchive(archive) }
+            }
+        } message: {
+            Text("Romanesco sichert zuerst die aktuelle Sammlung und stellt danach „\(pendingRecoveryArchive?.householdName ?? "")“ wieder her. iCloud-Daten werden nicht gelöscht.")
+        }
         .fileExporter(isPresented: $showExporter, document: exportDocument,
                       contentType: .romanescoHousehold, defaultFilename: exportFilename) { result in
             if case .failure(let error) = result { model.report(error) }
@@ -200,7 +226,7 @@ private struct SharingAndSyncView: View {
                 if model.cloudParticipants.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Label("Du", systemImage: "person.crop.circle.fill")
-                        Text("Dieses iPhone").font(.caption).foregroundStyle(.secondary)
+                        Text("Dieses Gerät").font(.caption).foregroundStyle(.secondary)
                     }
                 } else {
                     ForEach(model.cloudParticipants) { participant in
@@ -357,18 +383,18 @@ private struct SharingAndSyncView: View {
             isCreatingInvitation = false
             guard invitationURL != nil else {
                 invitationFeedback = .failed
-                UIAccessibility.post(notification: .announcement, argument: invitationFeedback?.message)
+                romanescoAccessibilityAnnouncement(invitationFeedback?.message)
                 return
             }
             await model.refreshHouseholdParticipants()
             await presentInvitation()
-            UIAccessibility.post(notification: .announcement, argument: invitationFeedback?.message)
+            romanescoAccessibilityAnnouncement(invitationFeedback?.message)
         }
     }
 
     private var statusText: String {
         switch status.state {
-        case .localOnly: String(localized: "Diese Sammlung wird nur auf diesem iPhone gespeichert.")
+        case .localOnly: String(localized: "Diese Sammlung wird nur auf diesem Gerät gespeichert.")
         case .ownerPrivate: String(localized: "Diese Sammlung wird privat über deine iCloud-Geräte synchronisiert.")
         case .ownerShared: String(localized: "Diese Sammlung wird über iCloud geteilt.")
         case .participant: String(localized: "Du verwendest eine über iCloud geteilte Sammlung.")
@@ -377,7 +403,7 @@ private struct SharingAndSyncView: View {
 
     private var connectionStatusText: String {
         switch status.state {
-        case .localOnly: String(localized: "Nur auf diesem iPhone")
+        case .localOnly: String(localized: "Nur auf diesem Gerät")
         case .ownerPrivate: String(localized: "Privat mit iCloud synchronisiert")
         case .ownerShared: String(localized: "Mit Familie geteilt")
         case .participant: String(localized: "Geteilte Sammlung")
@@ -428,13 +454,16 @@ private struct SharingAndSyncView: View {
         isSynchronizing = true
         Task {
             let wasLocalOnly = status.state == .localOnly
-            let succeeded = wasLocalOnly
-                ? await model.enablePrivateCloudSync()
-                : await model.synchronizeNow()
+            let activation = wasLocalOnly ? await model.enablePrivateCloudSync() : nil
+            let succeeded = wasLocalOnly ? activation == .enabled : await model.synchronizeNow()
             await refreshStatus(reloadLocal: false)
-            syncFeedback = succeeded ? .completed : (wasLocalOnly ? .setupFailed : .failed)
+            if activation == .confirmationRequired {
+                syncFeedback = nil
+            } else {
+                syncFeedback = succeeded ? .completed : (wasLocalOnly ? .setupFailed : .failed)
+            }
             isSynchronizing = false
-            UIAccessibility.post(notification: .announcement, argument: syncFeedback?.message)
+            romanescoAccessibilityAnnouncement(syncFeedback?.message)
         }
     }
 
@@ -481,7 +510,7 @@ private struct SharingAndSyncView: View {
         var message: String {
             switch self {
             case .completed: String(localized: "Synchronisierung abgeschlossen.")
-            case .setupFailed: String(localized: "iCloud konnte nicht aktiviert werden. Prüfe, ob du bei iCloud angemeldet bist, und versuche es erneut.")
+            case .setupFailed: String(localized: "iCloud-Synchronisierung konnte nicht abgeschlossen werden. Deine lokalen Daten wurden nicht gelöscht.")
             case .failed: String(localized: "Synchronisierung fehlgeschlagen.")
             }
         }
@@ -530,6 +559,7 @@ private enum CloudInvitationActivityPresenter {
             onFailure()
             return
         }
+#if canImport(UIKit)
         let configuration = UIActivityItemsConfiguration(itemProviders: [itemProvider])
         configuration.metadataProvider = { key in
             switch key {
@@ -572,8 +602,18 @@ private enum CloudInvitationActivityPresenter {
             )
         }
         presenter.present(controller, animated: true)
+#else
+        guard let view = NSApp.keyWindow?.contentView else {
+            onFailure()
+            return
+        }
+        let picker = NSSharingServicePicker(items: [itemProvider])
+        picker.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+        onChange()
+#endif
     }
 
+#if canImport(UIKit)
     private static func frontmostViewController() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let root = scenes
@@ -595,6 +635,7 @@ private enum CloudInvitationActivityPresenter {
         }
         return controller
     }
+#endif
 }
 
 private struct HouseholdMemberNameEditor: View {
@@ -626,7 +667,7 @@ private struct HouseholdMemberNameEditor: View {
                 }
             }
             .navigationTitle("Person benennen")
-            .navigationBarTitleDisplayMode(.inline)
+            .romanescoInlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Abbrechen") { dismiss() }
@@ -842,7 +883,7 @@ private struct RecipeRevisionHistoryView: View {
             }
         }
         .navigationTitle(recipe.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .romanescoInlineNavigationTitle()
         .task { revisions = await model.revisions(for: recipe) }
     }
 

@@ -145,6 +145,50 @@ final class CloudConfigurationTests: XCTestCase {
                      "A successful sync result from one device must not be advertised to another device")
     }
 
+    func testDevelopmentAndProductionConfigurationsAreIsolated() throws {
+        let local = makeDefaults()
+        let shared = makeDefaults()
+        defer {
+            clear(local)
+            clear(shared)
+        }
+        let productionRoute = ownerRoute(householdID: UUID())
+        let developmentRoute = ownerRoute(householdID: UUID())
+        let production = HouseholdCloudConfigurationStore(
+            local: local,
+            shared: shared,
+            namespace: "Production"
+        )
+        let development = HouseholdCloudConfigurationStore(
+            local: local,
+            shared: shared,
+            namespace: "Development"
+        )
+
+        try production.save(HouseholdCloudConfiguration(route: productionRoute))
+        XCTAssertNil(development.load())
+        try development.save(HouseholdCloudConfiguration(route: developmentRoute))
+
+        XCTAssertEqual(production.load()?.route, productionRoute)
+        XCTAssertEqual(development.load()?.route, developmentRoute)
+    }
+
+    func testNeitherEnvironmentGuessesThePreviouslyUnscopedConfiguration() throws {
+        let local = makeDefaults()
+        defer { clear(local) }
+        let route = ownerRoute(householdID: UUID())
+        try HouseholdCloudConfigurationStore(local: local).save(
+            HouseholdCloudConfiguration(route: route)
+        )
+
+        let development = HouseholdCloudConfigurationStore(local: local, namespace: "Development")
+        XCTAssertNil(development.load())
+
+        let production = HouseholdCloudConfigurationStore(local: local, namespace: "Production")
+        XCTAssertNil(production.load())
+        XCTAssertNil(local.data(forKey: "\(HouseholdCloudConfigurationStore.configurationKey).Production"))
+    }
+
     private func ownerRoute(householdID: EntityID) -> HouseholdCloudRoute {
         HouseholdCloudRoute(
             householdID: householdID,

@@ -74,6 +74,7 @@ public final class HouseholdCloudConfigurationStore {
 
     private let local: any HouseholdCloudConfigurationKeyValueStore
     private let shared: (any HouseholdCloudConfigurationKeyValueStore)?
+    private let namespace: String?
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
@@ -84,28 +85,31 @@ public final class HouseholdCloudConfigurationStore {
     ///     and share state discoverable on another device for the same account.
     public init(
         local: any HouseholdCloudConfigurationKeyValueStore = UserDefaults.standard,
-        shared: (any HouseholdCloudConfigurationKeyValueStore)? = nil
+        shared: (any HouseholdCloudConfigurationKeyValueStore)? = nil,
+        namespace: String? = nil
     ) {
         self.local = local
         self.shared = shared
+        self.namespace = namespace?.isEmpty == false ? namespace : nil
     }
 
     public func load(
         for householdID: EntityID? = nil,
         preferShared: Bool = false
     ) -> HouseholdCloudConfiguration? {
+        let configurationKey = key(Self.configurationKey)
         if preferShared,
-           let data = shared?.object(forKey: Self.configurationKey) as? Data,
+           let data = shared?.object(forKey: configurationKey) as? Data,
            let configuration = decodedConfiguration(from: data, for: householdID) {
-            local.set(data, forKey: Self.configurationKey)
+            local.set(data, forKey: configurationKey)
             return configuration
         }
-        if let data = local.object(forKey: Self.configurationKey) as? Data {
+        if let data = local.object(forKey: configurationKey) as? Data {
             return decodedConfiguration(from: data, for: householdID)
         }
-        if let data = shared?.object(forKey: Self.configurationKey) as? Data {
+        if let data = shared?.object(forKey: configurationKey) as? Data {
             guard let configuration = decodedConfiguration(from: data, for: householdID) else { return nil }
-            local.set(data, forKey: Self.configurationKey)
+            local.set(data, forKey: configurationKey)
             return configuration
         }
         return migrateLegacyRoute(for: householdID)
@@ -113,31 +117,35 @@ public final class HouseholdCloudConfigurationStore {
 
     public func save(_ configuration: HouseholdCloudConfiguration) throws {
         let data = try encoder.encode(configuration)
-        local.set(data, forKey: Self.configurationKey)
-        shared?.set(data, forKey: Self.configurationKey)
-        local.removeObject(forKey: Self.legacyRouteKey)
-        shared?.removeObject(forKey: Self.legacyRouteKey)
+        local.set(data, forKey: key(Self.configurationKey))
+        shared?.set(data, forKey: key(Self.configurationKey))
+        local.removeObject(forKey: key(Self.legacyRouteKey))
+        shared?.removeObject(forKey: key(Self.legacyRouteKey))
     }
 
     public func clear() {
-        local.removeObject(forKey: Self.configurationKey)
-        local.removeObject(forKey: Self.legacyRouteKey)
-        local.removeObject(forKey: Self.lastSyncHouseholdKey)
-        local.removeObject(forKey: Self.lastSyncDateKey)
-        shared?.removeObject(forKey: Self.configurationKey)
-        shared?.removeObject(forKey: Self.legacyRouteKey)
+        local.removeObject(forKey: key(Self.configurationKey))
+        local.removeObject(forKey: key(Self.legacyRouteKey))
+        local.removeObject(forKey: key(Self.lastSyncHouseholdKey))
+        local.removeObject(forKey: key(Self.lastSyncDateKey))
+        shared?.removeObject(forKey: key(Self.configurationKey))
+        shared?.removeObject(forKey: key(Self.legacyRouteKey))
     }
 
     public func recordSuccessfulSync(for householdID: EntityID, at date: Date = Date()) {
-        local.set(householdID.uuidString, forKey: Self.lastSyncHouseholdKey)
-        local.set(date, forKey: Self.lastSyncDateKey)
+        local.set(householdID.uuidString, forKey: key(Self.lastSyncHouseholdKey))
+        local.set(date, forKey: key(Self.lastSyncDateKey))
     }
 
     public func lastSuccessfulSync(for householdID: EntityID) -> Date? {
-        guard local.object(forKey: Self.lastSyncHouseholdKey) as? String == householdID.uuidString else {
+        guard local.object(forKey: key(Self.lastSyncHouseholdKey)) as? String == householdID.uuidString else {
             return nil
         }
-        return local.object(forKey: Self.lastSyncDateKey) as? Date
+        return local.object(forKey: key(Self.lastSyncDateKey)) as? Date
+    }
+
+    private func key(_ base: String) -> String {
+        namespace.map { "\(base).\($0)" } ?? base
     }
 
     private func decodedConfiguration(
@@ -152,16 +160,17 @@ public final class HouseholdCloudConfigurationStore {
     }
 
     private func migrateLegacyRoute(for householdID: EntityID?) -> HouseholdCloudConfiguration? {
+        let legacyRouteKey = key(Self.legacyRouteKey)
         let source: (any HouseholdCloudConfigurationKeyValueStore)?
-        if local.object(forKey: Self.legacyRouteKey) is Data {
+        if local.object(forKey: legacyRouteKey) is Data {
             source = local
-        } else if shared?.object(forKey: Self.legacyRouteKey) is Data {
+        } else if shared?.object(forKey: legacyRouteKey) is Data {
             source = shared
         } else {
             source = nil
         }
         guard let source,
-              let data = source.object(forKey: Self.legacyRouteKey) as? Data,
+              let data = source.object(forKey: legacyRouteKey) as? Data,
               let route = try? decoder.decode(HouseholdCloudRoute.self, from: data),
               householdID.map({ $0 == route.householdID }) ?? true else {
             return nil

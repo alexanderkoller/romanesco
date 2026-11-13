@@ -307,6 +307,23 @@
         }
       }
     },
+    "error.cloudBootstrapUnavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die gespeicherte iCloud-Sammlung konnte auf diesem Mac nicht eindeutig gefunden werden. Prüfe, ob dieser Mac denselben iCloud-Account verwendet, und versuche es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The saved iCloud collection could not be identified unambiguously on this Mac. Check that this Mac uses the same iCloud account, then try again."
+          }
+        }
+      }
+    },
     "error.conflict" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -354,6 +371,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Photo storage: %@"
+          }
+        }
+      }
+    },
+    "error.photoMissingCloud" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld referenzierte Rezeptfotos sind noch nicht in iCloud verfügbar. Synchronisiere ein Gerät, auf dem diese Fotos vorhanden sind, und versuche es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld referenced recipe photos are not available in iCloud yet. Synchronize a device that still has those photos, then try again."
           }
         }
       }

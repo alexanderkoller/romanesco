@@ -1,6 +1,10 @@
 import SwiftUI
 import PhotosUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 import ImageIO
 import RomanescoKit
 
@@ -10,9 +14,9 @@ enum LocalPhotoLoadingMode: Hashable, Sendable {
 }
 
 private final class CachedPhotoImage: NSObject, @unchecked Sendable {
-    let image: UIImage
+    let image: RomanescoPlatformImage
 
-    init(_ image: UIImage) {
+    init(_ image: RomanescoPlatformImage) {
         self.image = image
     }
 }
@@ -43,8 +47,8 @@ private enum RecipePhotoIngestion {
                 guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options) else {
                     throw DomainError.validation("The selected photo could not be decoded.")
                 }
-                let orientedImage = UIImage(cgImage: thumbnail)
-                guard let jpeg = orientedImage.jpegData(compressionQuality: jpegCompressionQuality) else {
+                let orientedImage = romanescoImage(cgImage: thumbnail)
+                guard let jpeg = romanescoJPEGData(from: orientedImage, quality: jpegCompressionQuality) else {
                     throw DomainError.storage("The selected photo could not be converted to JPEG.")
                 }
                 return jpeg
@@ -121,8 +125,7 @@ private actor LocalPhotoImagePipeline {
     }
 
     private func cache(_ value: CachedPhotoImage, forKey key: NSString) {
-        let image = value.image
-        let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
+        let cost = romanescoImageCost(value.image)
         thumbnails.setObject(value, forKey: key, cost: cost)
     }
 
@@ -131,8 +134,8 @@ private actor LocalPhotoImagePipeline {
         case .thumbnail(let maxPixelSize):
             return downsample(data, maxPixelSize: max(1, maxPixelSize))
         case .fullResolution:
-            guard let image = UIImage(data: data) else { return nil }
-            return CachedPhotoImage(image.preparingForDisplay() ?? image)
+            guard let image = romanescoImage(data: data) else { return nil }
+            return CachedPhotoImage(romanescoPreparedImage(image))
         }
     }
 
@@ -147,7 +150,7 @@ private actor LocalPhotoImagePipeline {
             kCGImageSourceShouldCacheImmediately: true
         ] as CFDictionary
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
-        return CachedPhotoImage(UIImage(cgImage: image))
+        return CachedPhotoImage(romanescoImage(cgImage: image))
     }
 }
 
@@ -161,14 +164,14 @@ struct LegacyRecipePhotoView: View {
     let cacheIdentity: String
     var contentMode: ContentMode = .fill
     var loadingMode: LocalPhotoLoadingMode = .fullResolution
-    @State private var image: UIImage?
+    @State private var image: RomanescoPlatformImage?
     @State private var finishedLoading = false
     @State private var activeRequestID: UUID?
 
     var body: some View {
         Group {
             if let image {
-                Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
+                Image(romanescoImage: image).resizable().aspectRatio(contentMode: contentMode)
             } else if !finishedLoading {
                 ZStack {
                     RomanescoTheme.wash
@@ -205,14 +208,14 @@ struct LocalPhotoView: View {
     let reference: PhotoReference
     var contentMode: ContentMode = .fill
     var loadingMode: LocalPhotoLoadingMode = .fullResolution
-    @State private var image: UIImage?
+    @State private var image: RomanescoPlatformImage?
     @State private var finishedLoading = false
     @State private var activeRequestID: UUID?
 
     var body: some View {
         Group {
             if let image {
-                Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
+                Image(romanescoImage: image).resizable().aspectRatio(contentMode: contentMode)
             } else if !finishedLoading {
                 ZStack {
                     RomanescoTheme.wash
@@ -328,18 +331,20 @@ struct RecipePhotoViewer: View {
                     .tag(reference.id)
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: photos.count > 1 ? .automatic : .never))
+            .romanescoPhotoPagerStyle(showsIndex: photos.count > 1)
             .background(Color.black)
             .navigationTitle(pageTitle)
-            .navigationBarTitleDisplayMode(.inline)
+            .romanescoInlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .primaryAction) {
                     Button("Schließen") { dismiss() }.accessibilityIdentifier("photos.viewer.close")
                 }
             }
+#if os(iOS)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbarBackground(.black, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
+#endif
         }
     }
 
@@ -406,7 +411,7 @@ struct RecipePhotoEditor: View {
             guard let item else { return }
             Task { await importPhoto(item) }
         }
-        .fullScreenCover(isPresented: viewerPresented) {
+        .romanescoFullScreenCover(isPresented: viewerPresented) {
             if let viewerPhotoID { RecipePhotoViewer(photos: recipe.photos, selectedID: viewerPhotoID) }
         }
     }
@@ -559,7 +564,7 @@ struct CookingModeView: View {
                             .accessibilityElement(children: .combine)
                         }
                     }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .romanescoPhotoPagerStyle(showsIndex: false)
 
                     HStack(spacing: 16) {
                         Button { stepIndex = max(0, stepIndex - 1) } label: {
@@ -582,9 +587,9 @@ struct CookingModeView: View {
                 }
             }
             .navigationTitle(recipe.name)
-            .navigationBarTitleDisplayMode(.inline)
+            .romanescoInlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .navigation) {
                     Menu {
                         Toggle("Bildschirm eingeschaltet lassen", isOn: $keepAwake)
                         Button("Fortschritt zurücksetzen", role: .destructive) {
@@ -592,7 +597,7 @@ struct CookingModeView: View {
                         }
                     } label: { Label("Kochoptionen", systemImage: "ellipsis.circle") }
                 }
-                ToolbarItem(placement: .topBarTrailing) { Button("Schließen") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) { Button("Schließen") { dismiss() } }
             }
         }
         .onAppear {
@@ -632,7 +637,9 @@ struct CookingModeView: View {
     }
     private func apply(_ lifecycle: CookingKeepAwakeLifecycle) {
         keepAwakeLifecycle = lifecycle
+#if canImport(UIKit)
         UIApplication.shared.isIdleTimerDisabled = lifecycle.idleTimerDisabled
+#endif
     }
 
     private func displayedIngredient(_ ingredient: IngredientLine) -> IngredientMeasurementDisplay {

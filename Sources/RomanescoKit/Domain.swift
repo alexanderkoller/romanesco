@@ -329,6 +329,7 @@ public struct Mutation: Codable, Hashable, Sendable, Identifiable {
 
 public enum DomainError: Error, LocalizedError, Equatable, Sendable {
     case validation(String), notFound, conflict, accessDenied, unsupported(String), storage(String)
+    case cloudBootstrapUnavailable
     case privateNetworkURL(String)
     public var errorDescription: String? {
         switch self {
@@ -338,6 +339,7 @@ public enum DomainError: Error, LocalizedError, Equatable, Sendable {
         case .notFound: "The requested item no longer exists."
         case .conflict: "This item changed on another device."
         case .accessDenied: "This household is no longer available."
+        case .cloudBootstrapUnavailable: "No synchronized collection is available in this CloudKit environment."
         }
     }
 }

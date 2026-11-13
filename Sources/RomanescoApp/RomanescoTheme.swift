@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 import RomanescoKit
 
 /// Semantic colors for Romanesco's clean, high-contrast visual system.
@@ -39,12 +43,20 @@ enum RomanescoTheme {
     }
 
     private static func adaptive(light: UInt32, dark: UInt32) -> Color {
+#if canImport(UIKit)
         Color(uiColor: UIColor { traits in
             UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
         })
+#else
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let match = appearance.bestMatch(from: [.darkAqua, .aqua])
+            return NSColor(hex: match == .darkAqua ? dark : light)
+        })
+#endif
     }
 }
 
+#if canImport(UIKit)
 private extension UIColor {
     convenience init(hex: UInt32) {
         self.init(
@@ -55,6 +67,18 @@ private extension UIColor {
         )
     }
 }
+#else
+private extension NSColor {
+    convenience init(hex: UInt32) {
+        self.init(
+            srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: 1
+        )
+    }
+}
+#endif
 
 extension View {
     func romanescoScrollableBackground() -> some View {

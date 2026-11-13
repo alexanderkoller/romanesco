@@ -35,6 +35,7 @@ enum RomanescoLocalization {
         case .notFound: "error.notFound"
         case .conflict: "error.conflict"
         case .accessDenied: "error.accessDenied"
+        case .cloudBootstrapUnavailable: "error.cloudBootstrapUnavailable"
         case .unsupported: "error.unsupported"
         case .storage: "error.storage"
         case .privateNetworkURL: "error.privateNetworkURL"

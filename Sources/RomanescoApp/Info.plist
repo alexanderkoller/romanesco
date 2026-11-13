@@ -26,6 +26,8 @@
 	<false/>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose photos for your recipes.</string>
+	<key>RomanescoCloudEnvironment</key>
+	<string>$(ICLOUD_CONTAINER_ENVIRONMENT)</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

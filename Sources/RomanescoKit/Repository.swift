@@ -679,6 +679,18 @@ public struct StoreState: Codable, Sendable {
 
     mutating func restorePortable(_ portable: PortableHousehold) throws {
         try PortableHouseholdCodec.validate(portable)
+        try restoreValidatedPortable(portable)
+    }
+
+    /// Builds a complete mutation snapshot from repository metadata. Photo
+    /// bytes are synchronized by `PhotoAssetSynchronizer`, so this path must
+    /// validate their content hashes without requiring backup-embedded blobs.
+    mutating func restorePortableForSyncSnapshot(_ portable: PortableHousehold) throws {
+        try PortableHouseholdCodec.validateState(portable)
+        try restoreValidatedPortable(portable)
+    }
+
+    private mutating func restoreValidatedPortable(_ portable: PortableHousehold) throws {
         if household == nil {
             try validateUniqueIDs(portable)
             household = portable.household

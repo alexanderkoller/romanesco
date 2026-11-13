@@ -5,7 +5,6 @@ struct PlanningView: View {
     @EnvironmentObject private var model: AppModel
     @State private var weekStart = PlanningCalendar.startOfWeek(containing: LocalDate(Date()))
     @State private var editor: MealEditorRequest?
-    @State private var showsMealPlanner = false
 
     private var days: [LocalDate] { PlanningCalendar.week(starting: weekStart) }
     private var today: LocalDate { LocalDate(Date()) }
@@ -60,23 +59,15 @@ struct PlanningView: View {
         }
         .romanescoScrollableBackground()
         .navigationTitle("Wochenplan")
-        .navigationBarTitleDisplayMode(.inline)
+        .romanescoInlineNavigationTitle()
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button { showsMealPlanner = true } label: {
-                    Image(systemName: "sparkles")
-                }
-                .accessibilityLabel("Woche planen")
-                .accessibilityIdentifier("planning.aiPlan")
+            ToolbarItemGroup(placement: .primaryAction) {
                 Button("Heute") { weekStart = PlanningCalendar.startOfWeek(containing: LocalDate(Date())); refresh() }
                     .accessibilityIdentifier("planning.today")
             }
         }
         .sheet(item: $editor, onDismiss: { refresh() }) { request in
             MealEditorView(day: request.day, meal: request.meal)
-        }
-        .sheet(isPresented: $showsMealPlanner, onDismiss: { refresh() }) {
-            MealPlanningAssistantView(weekStart: weekStart)
         }
         .task { refresh() }
     }
@@ -218,7 +209,7 @@ struct RecipeMealPlanQuickAddView: View {
             }
             .romanescoScrollableBackground()
             .navigationTitle("Mahlzeit hinzufügen")
-            .navigationBarTitleDisplayMode(.inline)
+            .romanescoInlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: {
@@ -238,7 +229,9 @@ struct RecipeMealPlanQuickAddView: View {
                     .accessibilityIdentifier("mealPlanQuickAdd.save")
                 }
             }
+#if os(iOS)
             .interactiveDismissDisabled(isSaving)
+#endif
             .task(id: visibleMonth) { await loadVisibleMonth() }
         }
     }
@@ -492,7 +485,7 @@ private struct MealEditorView: View {
             }
             .navigationTitle(original == nil ? String(localized: "Mahlzeit hinzufügen") : String(localized: "Mahlzeit bearbeiten"))
             .romanescoScrollableBackground()
-            .navigationBarTitleDisplayMode(.inline)
+            .romanescoInlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Sichern") { Task { await save() } }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).accessibilityIdentifier("mealEditor.save") }
@@ -562,7 +555,7 @@ private struct RecipePickerView: View {
         .romanescoScrollableBackground()
         .searchable(text: $query, prompt: "Rezepte suchen")
         .navigationTitle("Rezept auswählen")
-        .navigationBarTitleDisplayMode(.inline)
+        .romanescoInlineNavigationTitle()
     }
 }
 

@@ -8,7 +8,9 @@ final class HouseholdReplacementCoordinatorTests: XCTestCase {
 
         let events = await probe.events
         XCTAssertEqual(events, [
-            "checkpoint:acceptedRemotely", "reset",
+            "checkpoint:acceptedRemotely", "validate",
+            "checkpoint:targetValidated", "archive",
+            "checkpoint:recoveryArchived", "reset",
             "checkpoint:localDataReset", "route",
             "checkpoint:routeActivated", "sync",
             "checkpoint:synchronized", "photos", "checkpoint:complete"
@@ -16,7 +18,7 @@ final class HouseholdReplacementCoordinatorTests: XCTestCase {
     }
 
     func testFailureAtEveryActionLeavesAResumableCheckpointAndRetryCompletes() async throws {
-        for failingEvent in ["reset", "route", "sync", "photos"] {
+        for failingEvent in ["validate", "archive", "reset", "route", "sync", "photos"] {
             let probe = ReplacementProbe(failOnceAt: failingEvent)
 
             do {
@@ -35,10 +37,14 @@ final class HouseholdReplacementCoordinatorTests: XCTestCase {
             try await run(probe: probe, attempt: saved)
             let completedAfterRetry = await probe.completed
             let resetCount = await probe.successfulCount("reset")
+            let validationCount = await probe.successfulCount("validate")
+            let archiveCount = await probe.successfulCount("archive")
             let routeCount = await probe.successfulCount("route")
             let syncCount = await probe.successfulCount("sync")
             let photoCount = await probe.successfulCount("photos")
             XCTAssertTrue(completedAfterRetry)
+            XCTAssertEqual(validationCount, 1)
+            XCTAssertEqual(archiveCount, 1)
             XCTAssertEqual(resetCount, 1)
             XCTAssertEqual(routeCount, 1)
             XCTAssertEqual(syncCount, 1)
@@ -49,19 +55,25 @@ final class HouseholdReplacementCoordinatorTests: XCTestCase {
     func testRestartFromEveryPersistedPhaseSkipsCompletedWork() async throws {
         for phase in [
             HouseholdReplacementAttempt.Phase.acceptedRemotely,
-            .localDataReset, .routeActivated, .synchronized
+            .targetValidated, .recoveryArchived, .localDataReset, .routeActivated, .synchronized
         ] {
             let probe = ReplacementProbe()
             try await run(probe: probe, attempt: makeAttempt(phase: phase))
 
             let resetCount = await probe.successfulCount("reset")
+            let validationCount = await probe.successfulCount("validate")
+            let archiveCount = await probe.successfulCount("archive")
             let routeCount = await probe.successfulCount("route")
             let syncCount = await probe.successfulCount("sync")
             let photoCount = await probe.successfulCount("photos")
             let completed = await probe.completed
-            XCTAssertEqual(resetCount, phase == .acceptedRemotely ? 1 : 0)
+            XCTAssertEqual(validationCount, phase == .acceptedRemotely ? 1 : 0)
+            XCTAssertEqual(archiveCount,
+                           [.acceptedRemotely, .targetValidated].contains(phase) ? 1 : 0)
+            XCTAssertEqual(resetCount,
+                           [.acceptedRemotely, .targetValidated, .recoveryArchived].contains(phase) ? 1 : 0)
             XCTAssertEqual(routeCount,
-                           [.acceptedRemotely, .localDataReset].contains(phase) ? 1 : 0)
+                           [.acceptedRemotely, .targetValidated, .recoveryArchived, .localDataReset].contains(phase) ? 1 : 0)
             XCTAssertEqual(syncCount, phase == .synchronized ? 0 : 1)
             XCTAssertEqual(photoCount, 1)
             XCTAssertTrue(completed)
@@ -91,6 +103,30 @@ final class HouseholdReplacementCoordinatorTests: XCTestCase {
         XCTAssertEqual((try XCTUnwrap(savedAttempt)).phase, .routeActivated)
     }
 
+    func testMissingRecoveryArchiveStopsBeforeReset() async throws {
+        let probe = ReplacementProbe()
+        do {
+            try await run(probe: probe, attempt: makeAttempt(phase: .recoveryArchived, includeArchiveID: false))
+            XCTFail("Expected a missing recovery archive failure")
+        } catch let error as DomainError {
+            guard case .storage = error else { return XCTFail("Expected storage error, got \(error)") }
+        }
+        let resetCount = await probe.successfulCount("reset")
+        XCTAssertEqual(resetCount, 0)
+    }
+
+    func testLegacyAttemptWithoutRecoveryArchiveFieldStillDecodes() throws {
+        struct LegacyAttempt: Codable {
+            var acceptance: HouseholdShareAcceptance
+            var phase: HouseholdReplacementAttempt.Phase
+        }
+        let current = makeAttempt(phase: .localDataReset)
+        let data = try JSONEncoder().encode(LegacyAttempt(acceptance: current.acceptance, phase: current.phase))
+        let decoded = try JSONDecoder().decode(HouseholdReplacementAttempt.self, from: data)
+        XCTAssertEqual(decoded.phase, .localDataReset)
+        XCTAssertNil(decoded.recoveryArchiveID)
+    }
+
     private func run(
         probe: ReplacementProbe,
         attempt: HouseholdReplacementAttempt? = nil
@@ -103,7 +139,8 @@ final class HouseholdReplacementCoordinatorTests: XCTestCase {
     }
 
     private func makeAttempt(
-        phase: HouseholdReplacementAttempt.Phase = .acceptedRemotely
+        phase: HouseholdReplacementAttempt.Phase = .acceptedRemotely,
+        includeArchiveID: Bool = true
     ) -> HouseholdReplacementAttempt {
         let householdID = UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")!
         let route = HouseholdCloudRoute(
@@ -115,7 +152,10 @@ final class HouseholdReplacementCoordinatorTests: XCTestCase {
         )
         return HouseholdReplacementAttempt(
             acceptance: HouseholdShareAcceptance(householdID: householdID, route: route),
-            phase: phase
+            phase: phase,
+            recoveryArchiveID: includeArchiveID && [
+                .recoveryArchived, .localDataReset, .routeActivated, .synchronized
+            ].contains(phase) ? UUID(uuidString: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB")! : nil
         )
     }
 
@@ -123,7 +163,9 @@ final class HouseholdReplacementCoordinatorTests: XCTestCase {
         before event: String
     ) -> HouseholdReplacementAttempt.Phase {
         switch event {
-        case "reset": .acceptedRemotely
+        case "validate": .acceptedRemotely
+        case "archive": .targetValidated
+        case "reset": .recoveryArchived
         case "route": .localDataReset
         case "sync": .routeActivated
         default: .synchronized
@@ -153,6 +195,11 @@ private actor ReplacementProbe {
 
     func actions() -> HouseholdReplacementActions {
         HouseholdReplacementActions(
+            validateTarget: { _ in try await self.perform("validate") },
+            createRecoveryArchive: {
+                try await self.perform("archive")
+                return UUID(uuidString: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB")!
+            },
             resetLocalData: { try await self.perform("reset") },
             activateRoute: { _ in try await self.perform("route") },
             synchronize: { _ in try await self.perform("sync") },

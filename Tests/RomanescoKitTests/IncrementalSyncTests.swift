@@ -2,6 +2,78 @@ import XCTest
 @testable import RomanescoKit
 
 final class IncrementalSyncTests: XCTestCase {
+    func testNewCloudEnvironmentBootstrapsCompleteStateAfterAnotherEnvironmentAcknowledgedOutbox() async throws {
+        let source = InMemoryRepository()
+        let household = try await source.createHousehold(name: "Production source")
+        let photoHash = String(repeating: "a", count: 64)
+        let archivalJSON = Data(#"{"legacy":"must stay local"}"#.utf8)
+        _ = try await source.saveRecipe(
+            Recipe(
+                householdID: household.id,
+                name: "Already acknowledged recipe",
+                photos: [PhotoReference(assetHash: photoHash, caption: "Finished dish", role: .primary)],
+                originalJSON: archivalJSON
+            ),
+            expectedRevision: nil
+        )
+
+        let development = InMemoryMutationTransport()
+        try await SyncCoordinator(repository: source, transport: development).synchronize()
+        let pendingAfterDevelopment = try await source.pendingMutations()
+        XCTAssertTrue(pendingAfterDevelopment.isEmpty)
+
+        let production = InMemoryMutationTransport()
+        let productionCoordinator = SyncCoordinator(repository: source, transport: production)
+        try await productionCoordinator.ensureRemoteBootstrap()
+        let productionMutations = try await production.fetchAll(householdID: household.id)
+        let recipeMutation = try XCTUnwrap(
+            productionMutations.first { $0.entityKind == .recipe }
+        )
+        let synchronizedRecipe = try JSONDecoder.storage.decode(Recipe.self, from: recipeMutation.payload)
+        XCTAssertEqual(synchronizedRecipe.photos.first?.caption, "Finished dish")
+        XCTAssertNil(synchronizedRecipe.originalJSON)
+
+        let destination = InMemoryRepository()
+        try await SyncCoordinator(repository: destination, transport: production)
+            .synchronize(householdID: household.id)
+        let restoredHousehold = try await destination.currentHousehold()
+        let restoredRecipes = try await destination.fetchRecipes(query: RecipeQuery())
+        XCTAssertEqual(restoredHousehold?.id, household.id)
+        XCTAssertEqual(restoredRecipes.map(\.name), ["Already acknowledged recipe"])
+        XCTAssertEqual(restoredRecipes.first?.photos.map(\.assetHash), [photoHash])
+    }
+
+    func testCloudEnvironmentBootstrapRejectsMalformedPhotoReferenceWithoutNeedingPhotoBytes() async throws {
+        let source = InMemoryRepository()
+        let household = try await source.createHousehold(name: "Invalid source")
+        _ = try await source.saveRecipe(
+            Recipe(
+                householdID: household.id,
+                name: "Bad photo reference",
+                photos: [PhotoReference(assetHash: "not-a-sha256")]
+            ),
+            expectedRevision: nil
+        )
+        let coordinator = SyncCoordinator(repository: source, transport: InMemoryMutationTransport())
+        do {
+            try await coordinator.ensureRemoteBootstrap()
+            XCTFail("Malformed photo references must not be published")
+        } catch let error as DomainError {
+            guard case .validation = error else {
+                return XCTFail("Expected validation error, got \(error)")
+            }
+        }
+    }
+    func testCloudKitHouseholdZoneNameParsingRejectsUnrelatedAndMalformedZones() {
+        let householdID = EntityID()
+        XCTAssertEqual(
+            CloudKitMutationTransport.householdID(fromZoneName: "household-\(householdID.uuidString.lowercased())"),
+            householdID
+        )
+        XCTAssertNil(CloudKitMutationTransport.householdID(fromZoneName: "_defaultZone"))
+        XCTAssertNil(CloudKitMutationTransport.householdID(fromZoneName: "household-not-a-uuid"))
+    }
+
     func testCheckpointResumesAcrossRepositoryAndTransportRestart() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("RomanescoIncrementalSync-\(UUID().uuidString)", isDirectory: true)
@@ -49,9 +121,9 @@ final class IncrementalSyncTests: XCTestCase {
         await checkpoint.save(10_000, householdID: household.id)
         let transport = IncrementalTestTransport(server: server, checkpoint: checkpoint)
         let target = InMemoryRepository()
+        try await target.applyRemoteMutations(try await source.pendingMutations())
 
-        try await SyncCoordinator(repository: target, transport: transport)
-            .synchronize(householdID: household.id)
+        try await SyncCoordinator(repository: target, transport: transport).synchronize()
 
         let fallbackCount = await transport.fallbackCount()
         let recipeNames = try await target.fetchRecipes(query: RecipeQuery()).map(\.name)
@@ -59,6 +131,24 @@ final class IncrementalSyncTests: XCTestCase {
         XCTAssertEqual(fallbackCount, 1)
         XCTAssertEqual(recipeNames, ["Recovered"])
         XCTAssertEqual(savedCursor, 2)
+    }
+
+    func testBootstrapIgnoresAnIncrementalCheckpointFromAFormerLocalStore() async throws {
+        let source = InMemoryRepository()
+        let household = try await source.createHousehold(name: "Recovered from history")
+        let server = IncrementalTestServer(try await source.pendingMutations())
+        let checkpoint = IncrementalTestCheckpoint()
+        await checkpoint.save(1, householdID: household.id)
+        let target = InMemoryRepository()
+
+        try await SyncCoordinator(
+            repository: target,
+            transport: IncrementalTestTransport(server: server, checkpoint: checkpoint)
+        ).synchronize(householdID: household.id)
+
+        let recovered = try await target.currentHousehold()
+        XCTAssertEqual(recovered?.id, household.id)
+        XCTAssertEqual(recovered?.name, "Recovered from history")
     }
 
     func testFailedRepositoryApplyDoesNotAdvanceCheckpoint() async throws {
@@ -80,6 +170,26 @@ final class IncrementalSyncTests: XCTestCase {
             let savedCursor = await checkpoint.load(householdID: household.id)
             XCTAssertEqual(savedCursor, 0)
         }
+    }
+
+    func testEmptyBootstrapReportsUnavailableCloudCollectionWithoutAdvancingCheckpoint() async throws {
+        let householdID = EntityID()
+        let checkpoint = IncrementalTestCheckpoint()
+        let transport = IncrementalTestTransport(
+            server: IncrementalTestServer([]),
+            checkpoint: checkpoint
+        )
+
+        do {
+            try await SyncCoordinator(repository: InMemoryRepository(), transport: transport)
+                .synchronize(householdID: householdID)
+            XCTFail("An empty cloud zone must not be reported as a successful bootstrap")
+        } catch {
+            XCTAssertEqual(error as? DomainError, .cloudBootstrapUnavailable)
+        }
+
+        let savedCursor = await checkpoint.load(householdID: householdID)
+        XCTAssertEqual(savedCursor, 0, "A failed bootstrap must remain retryable")
     }
 }
 
@@ -135,6 +245,13 @@ private actor IncrementalTestTransport: MutationTransport {
         pendingCursors[householdID] = values.count
         observedFetchSizes.append(fetched.count)
         return fetched
+    }
+
+    func fetchAll(householdID: EntityID) async throws -> [Mutation] {
+        let values = await server.values(householdID: householdID)
+        pendingCursors[householdID] = values.count
+        observedFetchSizes.append(values.count)
+        return values
     }
 
     func acknowledgeFetchedChanges(householdID: EntityID) async throws {

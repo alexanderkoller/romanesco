@@ -16,6 +16,11 @@ struct RecipeLibraryView: View {
             NavigationLink(value: recipe.id) { RecipeRow(recipe: recipe) }
                 .listRowBackground(RomanescoTheme.surface)
                 .accessibilityIdentifier("recipes.row.\(recipe.id.uuidString)")
+                .contextMenu {
+                    Button("Löschen", systemImage: "trash", role: .destructive) {
+                        Task { await model.delete(recipe) }
+                    }
+                }
                 .swipeActions { Button(role: .destructive) { Task { await model.delete(recipe) } } label: { Label("Löschen", systemImage: "trash") } }
         }
         .romanescoScrollableBackground()
@@ -38,7 +43,7 @@ struct RecipeLibraryView: View {
             }
         }
         .navigationTitle("Rezepte")
-        .navigationBarTitleDisplayMode(.inline)
+        .romanescoInlineNavigationTitle()
         .searchable(text: Binding(get: { model.query.text }, set: { model.query.text = $0 }), prompt: "Rezeptname")
         .task(id: model.query.text) {
             do { try await Task.sleep(for: .milliseconds(200)) }
@@ -48,7 +53,7 @@ struct RecipeLibraryView: View {
         }
         .navigationDestination(for: UUID.self) { id in RecipeDetailView(recipeID: id) }
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .primaryAction) {
                 Menu {
                     Picker("Sortierung", selection: Binding(get: { model.query.sort }, set: { model.query.sort = $0; Task { await model.refreshRecipes() } })) {
                         ForEach(RecipeSort.allCases, id: \.self) { Text($0.localizedDisplayName).tag($0) }
@@ -169,7 +174,7 @@ struct RecipeDetailView: View {
             else { ContentUnavailableView("Rezept nicht verfügbar", systemImage: "trash", description: Text("Das Rezept wurde gelöscht oder ist nicht mehr Teil dieser Sammlung.")) }
         }
         .toolbar {
-            if recipe != nil { ToolbarItemGroup(placement: .topBarTrailing) {
+            if recipe != nil { ToolbarItemGroup(placement: .primaryAction) {
                 Button { presentedSheet = .editor } label: {
                     Label("Bearbeiten", systemImage: "pencil").labelStyle(.iconOnly)
                 }
@@ -199,7 +204,7 @@ struct RecipeDetailView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showPhotoViewer) {
+        .romanescoFullScreenCover(isPresented: $showPhotoViewer) {
             if let recipe, !recipe.photos.isEmpty { RecipePhotoViewer(photos: recipe.photos) }
         }
     }
@@ -462,7 +467,7 @@ struct RecipeEditorView: View {
                     .accessibilityIdentifier("recipeEditor.categories")
                 }
                 Section("Notizen") { TextEditor(text: $recipe.notes).frame(minHeight: 100) }
-                Section("Quelle") { TextField("Name", text: $recipe.sourceName); TextField("https://…", text: Binding(get: { recipe.sourceURL?.absoluteString ?? "" }, set: { recipe.sourceURL = URL(string: $0) })).textInputAutocapitalization(.never).keyboardType(.URL) }
+                Section("Quelle") { TextField("Name", text: $recipe.sourceName); TextField("https://…", text: Binding(get: { recipe.sourceURL?.absoluteString ?? "" }, set: { recipe.sourceURL = URL(string: $0) })).romanescoNoAutocapitalization().romanescoURLKeyboard() }
             }
             .navigationTitle(isNew ? String(localized: "Neues Rezept") : String(localized: "Rezept bearbeiten"))
             .romanescoScrollableBackground()

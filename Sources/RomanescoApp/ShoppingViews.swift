@@ -71,7 +71,7 @@ struct ShoppingView: View {
                 .background(RomanescoTheme.canvas)
         } }
         .navigationTitle("Einkauf")
-        .navigationBarTitleDisplayMode(.inline)
+        .romanescoInlineNavigationTitle()
         .environment(\.defaultMinListRowHeight, 34)
         .safeAreaInset(edge: .bottom) {
             if !recentlyCleared.isEmpty {
@@ -89,7 +89,7 @@ struct ShoppingView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .primaryAction) {
                 Button { showAisleOrder = true } label: {
                     Label("Kategorien ordnen", systemImage: "arrow.up.arrow.down")
                 }
@@ -253,7 +253,12 @@ struct ShoppingView: View {
         .listRowInsets(EdgeInsets(top: 3, leading: 16, bottom: 3, trailing: 12))
         .listRowBackground(RomanescoTheme.surface)
         .accessibilityElement(children: .contain)
-        .contextMenu { Button("Bearbeiten", systemImage: "pencil") { editing = item } }
+        .contextMenu {
+            Button("Bearbeiten", systemImage: "pencil") { editing = item }
+            Button("Löschen", systemImage: "trash", role: .destructive) {
+                Task { await model.delete(item) }
+            }
+        }
         .swipeActions(edge: .leading) { Button("Bearbeiten", systemImage: "pencil") { editing = item }.tint(RomanescoTheme.information) }
         .swipeActions { Button(role: .destructive) { Task { await model.delete(item) } } label: { Label("Löschen", systemImage: "trash") } }
     }
@@ -342,7 +347,7 @@ private struct ShoppingAggregateDetailView: View {
             }
             .romanescoScrollableBackground()
             .navigationTitle("Zusammengefasster Artikel")
-            .navigationBarTitleDisplayMode(.inline)
+            .romanescoInlineNavigationTitle()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
             .sheet(item: $editing) { ShoppingItemEditor(item: $0) }
         }
@@ -370,6 +375,17 @@ private struct ShoppingAisleOrderView: View {
                             Text("\(activeCount(for: aisle))")
                                 .foregroundStyle(RomanescoTheme.secondaryInk)
                                 .monospacedDigit()
+#if os(macOS)
+                            Menu {
+                                Button("Nach oben", systemImage: "arrow.up") { move(aisle, offset: -1) }
+                                    .disabled(order.first == aisle)
+                                Button("Nach unten", systemImage: "arrow.down") { move(aisle, offset: 1) }
+                                    .disabled(order.last == aisle)
+                            } label: {
+                                Image(systemName: "ellipsis.circle")
+                            }
+                            .menuStyle(.borderlessButton)
+#endif
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel(RomanescoLocalization.format(
@@ -392,9 +408,9 @@ private struct ShoppingAisleOrderView: View {
                 }
             }
             .romanescoScrollableBackground()
-            .environment(\.editMode, .constant(.active))
+            .romanescoAlwaysEditing()
             .navigationTitle("Reihenfolge im Supermarkt")
-            .navigationBarTitleDisplayMode(.inline)
+            .romanescoInlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -511,7 +527,7 @@ struct IngredientSelectionView: View {
             }
             .romanescoScrollableBackground()
             .navigationTitle("Zur Einkaufsliste hinzufügen")
-            .navigationBarTitleDisplayMode(.inline)
+            .romanescoInlineNavigationTitle()
             .safeAreaInset(edge: .bottom) {
                 Button { submit() } label: {
                     Group {

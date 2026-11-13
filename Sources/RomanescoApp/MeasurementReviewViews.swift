@@ -173,7 +173,7 @@ private struct MeasurementConversionReviewSheet: View {
                                     .font(.subheadline)
                                     .foregroundStyle(RomanescoTheme.secondaryInk)
                             }
-                            .keyboardType(.decimalPad)
+                            .romanescoDecimalKeyboard()
                             .textFieldStyle(.roundedBorder)
                         } else {
                             Text(RomanescoLocalization.format(
@@ -225,7 +225,7 @@ private struct MeasurementConversionReviewSheet: View {
             }
             .background(RomanescoTheme.canvas)
             .navigationTitle("Umrechnung prüfen")
-            .navigationBarTitleDisplayMode(.inline)
+            .romanescoInlineNavigationTitle()
             .toolbar { Button("Abbrechen") { dismiss() } }
             .sheet(isPresented: $isReferencePickerPresented) {
                 ReferenceIngredientPicker(
@@ -387,7 +387,7 @@ private struct ReferenceIngredientPicker: View {
             .romanescoScrollableBackground()
             .searchable(text: $searchText, prompt: "Suchen")
             .navigationTitle("Vergleichszutat wählen")
-            .navigationBarTitleDisplayMode(.inline)
+            .romanescoInlineNavigationTitle()
             .toolbar { Button("Abbrechen") { dismiss() } }
         }
     }
@@ -600,7 +600,7 @@ private struct MeasurementDecisionEditorSheet: View {
                             LabeledContent(RomanescoLocalization.text("measurement.decisionEditor.volumePerCup", table: "Generated")) {
                                 HStack(spacing: 5) {
                                     TextField("Milliliter", text: $milliliters)
-                                        .keyboardType(.decimalPad)
+                                        .romanescoDecimalKeyboard()
                                         .multilineTextAlignment(.trailing)
                                     Text("ml")
                                 }
@@ -609,7 +609,7 @@ private struct MeasurementDecisionEditorSheet: View {
                             LabeledContent("Gewicht pro Cup") {
                                 HStack(spacing: 5) {
                                     TextField("Gramm", text: $grams)
-                                        .keyboardType(.decimalPad)
+                                        .romanescoDecimalKeyboard()
                                         .multilineTextAlignment(.trailing)
                                     Text("g")
                                 }
@@ -626,7 +626,7 @@ private struct MeasurementDecisionEditorSheet: View {
             }
             .romanescoScrollableBackground()
             .navigationTitle("Cup-Umrechnung")
-            .navigationBarTitleDisplayMode(.inline)
+            .romanescoInlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -708,7 +708,7 @@ struct AppleIntelligenceDiagnosticsView: View {
 
             Section {
                 TextField("Zutat", text: $ingredientText)
-                    .textInputAutocapitalization(.never)
+                    .romanescoNoAutocapitalization()
                     .submitLabel(.go)
                     .onSubmit(runTest)
                     .accessibilityIdentifier("intelligence.ingredient")
@@ -746,7 +746,7 @@ struct AppleIntelligenceDiagnosticsView: View {
         }
         .romanescoScrollableBackground()
         .navigationTitle("Apple Intelligence")
-        .navigationBarTitleDisplayMode(.inline)
+        .romanescoInlineNavigationTitle()
         .task {
             availability = await model.appleIntelligenceAvailability()
         }
@@ -780,7 +780,7 @@ struct AppleIntelligenceDiagnosticsView: View {
         case .appleIntelligenceNotEnabled:
             String(localized: "Aktiviere Apple Intelligence in den iOS-Einstellungen, um Modellvorhersagen zu testen.")
         case .deviceNotEligible:
-            String(localized: "Das On-Device-Modell ist auf diesem iPhone nicht verfügbar.")
+            String(localized: "Das On-Device-Modell ist auf diesem Gerät nicht verfügbar.")
         case .modelNotReady:
             String(localized: "Das Modell wird möglicherweise noch geladen. Versuche es später erneut.")
         case .unsupportedOS:
@@ -893,7 +893,7 @@ private struct AppleIntelligenceDiagnosticResultView: View {
             return String(localized: "Die erzeugte Antwort enthielt keinen verwendbaren Cup-Wert.")
         case .modelAssetsUnavailable(_, let isSimulator):
             return isSimulator
-                ? String(localized: "Der Simulator meldet das Hauptmodell als verfügbar, aber eine erforderliche lokale Modellkomponente fehlt. Teste die Vorhersage auf einem unterstützten echten iPhone.")
+                ? String(localized: "Das System meldet das Hauptmodell als verfügbar, aber eine erforderliche lokale Modellkomponente fehlt. Teste die Vorhersage auf einem unterstützten Gerät.")
                 : String(localized: "Eine erforderliche lokale Modellkomponente fehlt. Prüfe, ob Apple Intelligence vollständig geladen ist, und versuche es erneut.")
         case .generationFailed:
             return String(localized: "Das On-Device-Modell konnte diese Vorhersage nicht abschließen.")

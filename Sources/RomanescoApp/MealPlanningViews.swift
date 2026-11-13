@@ -1,3 +1,4 @@
+#if os(iOS)
 import RomanescoKit
 import SafariServices
 import SwiftUI
@@ -476,3 +477,4 @@ private struct MealPlanDraftView: View {
         return formatter
     }()
 }
+#endif

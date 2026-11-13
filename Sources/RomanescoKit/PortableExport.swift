@@ -34,6 +34,24 @@ public enum PortableHouseholdCodec {
     }
 
     static func validate(_ value: PortableHousehold) throws {
+        let referencedAssetHashes = try validateState(value)
+        for (hash, data) in value.assets {
+            guard isStrictSHA256(hash), sha256(data) == hash else {
+                throw DomainError.validation("A backup photo failed its integrity check.")
+            }
+            try validateJPEGData(data)
+        }
+        guard referencedAssetHashes.isSubset(of: Set(value.assets.keys)) else {
+            throw DomainError.validation("Backup is missing a referenced photo.")
+        }
+    }
+
+    /// Validates the durable database state without requiring the separately
+    /// stored photo bytes to be embedded. Cloud synchronization transfers photo
+    /// assets independently, while portable backups remain self-contained and
+    /// continue to use the stricter `validate(_:)` boundary above.
+    @discardableResult
+    static func validateState(_ value: PortableHousehold) throws -> Set<String> {
         guard value.formatVersion == 1 else {
             throw DomainError.unsupported("Unsupported household export version \(value.formatVersion).")
         }
@@ -127,15 +145,7 @@ public enum PortableHouseholdCodec {
             }
         }
 
-        for (hash, data) in value.assets {
-            guard isStrictSHA256(hash), sha256(data) == hash else {
-                throw DomainError.validation("A backup photo failed its integrity check.")
-            }
-            try validateJPEGData(data)
-        }
-        guard referencedAssetHashes.isSubset(of: Set(value.assets.keys)) else {
-            throw DomainError.validation("Backup is missing a referenced photo.")
-        }
+        return referencedAssetHashes
     }
 
     private static func validateUniqueIDs(_ value: PortableHousehold) throws {

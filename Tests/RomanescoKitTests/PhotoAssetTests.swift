@@ -2,6 +2,96 @@ import XCTest
 @testable import RomanescoKit
 
 final class PhotoAssetTests: XCTestCase {
+    func testPhotoSynchronizationBackfillsCloudThenBootstrapsAnotherDevice() async throws {
+        let householdID = UUID()
+        let source = InMemoryPhotoAssetStore()
+        let destination = InMemoryPhotoAssetStore()
+        let cloud = InMemoryCloudPhotoAssetTransport()
+        let jpeg = try makeTestJPEG(red: 32, green: 96, blue: 160)
+        let hash = try await source.saveJPEG(jpeg)
+        let recipe = Recipe(
+            householdID: householdID,
+            name: "Existing recipe",
+            photos: [PhotoReference(assetHash: hash, role: .primary)]
+        )
+
+        let firstUpload = try await PhotoAssetSynchronizer(local: source, cloud: cloud)
+            .synchronize(recipes: [recipe], householdID: householdID)
+        let repeatedUpload = try await PhotoAssetSynchronizer(local: source, cloud: cloud)
+            .synchronize(recipes: [recipe], householdID: householdID)
+        let download = try await PhotoAssetSynchronizer(local: destination, cloud: cloud)
+            .synchronize(recipes: [recipe], householdID: householdID)
+
+        XCTAssertEqual(firstUpload.uploadedCount, 1)
+        XCTAssertEqual(repeatedUpload.uploadedCount, 0, "Existing cloud assets must not be uploaded again")
+        XCTAssertEqual(download.downloadedCount, 1)
+        XCTAssertTrue(download.missingHashes.isEmpty)
+        let downloaded = try await destination.data(for: hash)
+        XCTAssertEqual(downloaded, jpeg)
+    }
+
+    func testPhotoSynchronizationReportsRemoteReferencesMissingOnThisDevice() async throws {
+        let householdID = UUID()
+        let missingHash = String(repeating: "a", count: 64)
+        let recipe = Recipe(
+            householdID: householdID,
+            name: "Remote recipe",
+            photos: [PhotoReference(assetHash: missingHash, role: .primary)]
+        )
+
+        let report = try await PhotoAssetSynchronizer(
+            local: InMemoryPhotoAssetStore(),
+            cloud: InMemoryCloudPhotoAssetTransport()
+        ).synchronize(recipes: [recipe], householdID: householdID)
+
+        XCTAssertEqual(report.missingHashes, [missingHash])
+        XCTAssertEqual(report.uploadedCount, 0)
+        XCTAssertEqual(report.downloadedCount, 0)
+    }
+
+    func testPhotoSynchronizationVerifiesThatBatchUploadsActuallyReachedCloud() async throws {
+        let householdID = UUID()
+        let source = InMemoryPhotoAssetStore()
+        let jpeg = try makeTestJPEG(red: 88, green: 44, blue: 22)
+        let hash = try await source.saveJPEG(jpeg)
+        let recipe = Recipe(
+            householdID: householdID,
+            name: "Dropped upload",
+            photos: [PhotoReference(assetHash: hash, role: .primary)]
+        )
+
+        let report = try await PhotoAssetSynchronizer(
+            local: source,
+            cloud: DroppingBatchCloudPhotoTransport()
+        ).synchronize(recipes: [recipe], householdID: householdID)
+
+        XCTAssertEqual(report.uploadedCount, 1)
+        XCTAssertEqual(report.missingHashes, [hash])
+    }
+
+    func testPhotoSynchronizationIgnoresDeletedAndForeignRecipes() async throws {
+        let householdID = UUID()
+        let hash = String(repeating: "b", count: 64)
+        var deleted = Recipe(
+            householdID: householdID,
+            name: "Deleted",
+            photos: [PhotoReference(assetHash: hash)]
+        )
+        deleted.isDeleted = true
+        let foreign = Recipe(
+            householdID: UUID(),
+            name: "Foreign",
+            photos: [PhotoReference(assetHash: hash)]
+        )
+
+        let report = try await PhotoAssetSynchronizer(
+            local: InMemoryPhotoAssetStore(),
+            cloud: InMemoryCloudPhotoAssetTransport()
+        ).synchronize(recipes: [deleted, foreign], householdID: householdID)
+
+        XCTAssertEqual(report, PhotoAssetSyncReport(uploadedCount: 0, downloadedCount: 0, missingHashes: []))
+    }
+
     func testRemoveAllDeletesEverySavedPhotoIsIdempotentAndStoreRemainsUsable() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -103,4 +193,11 @@ final class PhotoAssetTests: XCTestCase {
         let value = try await store.data(for: "missing")
         XCTAssertNil(value)
     }
+}
+
+private actor DroppingBatchCloudPhotoTransport: CloudPhotoAssetTransport {
+    func existingJPEGHashes(_ hashes: Set<String>, householdID: EntityID) -> Set<String> { [] }
+    func uploadJPEG(_ data: Data, hash: String, householdID: EntityID) {}
+    func uploadJPEGs(_ assets: [String: Data], householdID: EntityID) {}
+    func downloadJPEG(hash: String, householdID: EntityID) -> Data? { nil }
 }

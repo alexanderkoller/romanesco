@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 import RomanescoKit
 
 struct ClipboardImportView: View {
@@ -56,7 +60,7 @@ struct ClipboardImportView: View {
             }
             .romanescoScrollableBackground()
             .navigationTitle("Importieren")
-            .navigationBarTitleDisplayMode(.inline)
+            .romanescoInlineNavigationTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } } }
             .sheet(item: $reviewing) { recipe in
                 ImportReviewView(recipe: recipe) { savedID in
@@ -67,7 +71,7 @@ struct ClipboardImportView: View {
             }
             .onChange(of: importErrorMessage) { _, errorMessage in
                 guard let errorMessage else { return }
-                UIAccessibility.post(notification: .announcement, argument: errorMessage)
+                romanescoAccessibilityAnnouncement(errorMessage)
             }
             .task {
                 if let message = model.uiTestPrivateNetworkErrorMessage {
@@ -137,7 +141,7 @@ struct ImportReviewView: View {
 private struct ImportPhotoPreview: View {
     @EnvironmentObject private var model: AppModel
     let recipe: Recipe
-    @State private var remoteImage: UIImage?
+    @State private var remoteImage: RomanescoPlatformImage?
     @State private var finishedRemoteLoad = false
 
     private var remoteURL: URL? {
@@ -150,7 +154,7 @@ private struct ImportPhotoPreview: View {
         Group {
             if remoteURL != nil {
                 if let remoteImage {
-                    Image(uiImage: remoteImage).resizable().scaledToFill()
+                    Image(romanescoImage: remoteImage).resizable().scaledToFill()
                 } else if finishedRemoteLoad {
                     ContentUnavailableView("Bild nicht verfügbar", systemImage: "photo.badge.exclamationmark")
                 } else {
@@ -170,7 +174,7 @@ private struct ImportPhotoPreview: View {
             finishedRemoteLoad = false
             if let data = await model.importPreviewPhotoData(from: remoteURL),
                !Task.isCancelled {
-                remoteImage = UIImage(data: data)
+                remoteImage = romanescoImage(data: data)
             }
             if !Task.isCancelled { finishedRemoteLoad = true }
         }

@@ -716,18 +716,18 @@
         }
       }
     },
-    "Auf diesem iPhone sicher gespeichert" : {
+    "Auf diesem Gerät sicher gespeichert" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auf diesem iPhone sicher gespeichert"
+            "value" : "Auf diesem Gerät sicher gespeichert"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stored Safely on This iPhone"
+            "value" : "Stored Safely on This Device"
           }
         }
       }
@@ -1132,18 +1132,18 @@
         }
       }
     },
-    "Das On-Device-Modell ist auf diesem iPhone nicht verfügbar." : {
+    "Das On-Device-Modell ist auf diesem Gerät nicht verfügbar." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das On-Device-Modell ist auf diesem iPhone nicht verfügbar."
+            "value" : "Das On-Device-Modell ist auf diesem Gerät nicht verfügbar."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The on-device model is not available on this iPhone."
+            "value" : "The on-device model is not available on this device."
           }
         }
       }
@@ -1261,18 +1261,18 @@
         }
       }
     },
-    "Der Simulator meldet das Hauptmodell als verfügbar, aber eine erforderliche lokale Modellkomponente fehlt. Teste die Vorhersage auf einem unterstützten echten iPhone." : {
+    "Das System meldet das Hauptmodell als verfügbar, aber eine erforderliche lokale Modellkomponente fehlt. Teste die Vorhersage auf einem unterstützten Gerät." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Simulator meldet das Hauptmodell als verfügbar, aber eine erforderliche lokale Modellkomponente fehlt. Teste die Vorhersage auf einem unterstützten echten iPhone."
+            "value" : "Das System meldet das Hauptmodell als verfügbar, aber eine erforderliche lokale Modellkomponente fehlt. Teste die Vorhersage auf einem unterstützten Gerät."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Simulator reports the main model as available, but a required local model component is missing. Test the prediction on a supported physical iPhone."
+            "value" : "The system reports the main model as available, but a required local model component is missing. Test the prediction on a supported device."
           }
         }
       }
@@ -1630,18 +1630,18 @@
         }
       }
     },
-    "Diese Sammlung wird nur auf diesem iPhone gespeichert." : {
+    "Diese Sammlung wird nur auf diesem Gerät gespeichert." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Sammlung wird nur auf diesem iPhone gespeichert."
+            "value" : "Diese Sammlung wird nur auf diesem Gerät gespeichert."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This collection is stored only on this iPhone."
+            "value" : "This collection is stored only on this device."
           }
         }
       }
@@ -1694,18 +1694,18 @@
         }
       }
     },
-    "Dieses iPhone" : {
+    "Dieses Gerät" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dieses iPhone"
+            "value" : "Dieses Gerät"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This iPhone"
+            "value" : "This Device"
           }
         }
       }
@@ -3047,18 +3047,18 @@
         }
       }
     },
-    "iCloud konnte nicht aktiviert werden. Prüfe, ob du bei iCloud angemeldet bist, und versuche es erneut." : {
+    "iCloud-Synchronisierung konnte nicht abgeschlossen werden. Deine lokalen Daten wurden nicht gelöscht." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud konnte nicht aktiviert werden. Prüfe, ob du bei iCloud angemeldet bist, und versuche es erneut."
+            "value" : "iCloud-Synchronisierung konnte nicht abgeschlossen werden. Deine lokalen Daten wurden nicht gelöscht."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud couldn’t be turned on. Check that you’re signed in to iCloud, then try again."
+            "value" : "iCloud synchronization couldn’t be completed. Your local data was not deleted."
           }
         }
       }
@@ -3208,18 +3208,18 @@
         }
       }
     },
-    "Installiere Romanesco und stelle sicher, dass du auf diesem iPhone bei iCloud angemeldet bist. Öffne danach die Einladung aus Nachrichten oder Mail und tippe auf „Annehmen“. Du musst keine eigene Sammlung erstellen." : {
+    "Installiere Romanesco und stelle sicher, dass du auf diesem Gerät bei iCloud angemeldet bist. Öffne danach die Einladung aus Nachrichten oder Mail und wähle „Annehmen“. Du musst keine eigene Sammlung erstellen." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Installiere Romanesco und stelle sicher, dass du auf diesem iPhone bei iCloud angemeldet bist. Öffne danach die Einladung aus Nachrichten oder Mail und tippe auf „Annehmen“. Du musst keine eigene Sammlung erstellen."
+            "value" : "Installiere Romanesco und stelle sicher, dass du auf diesem Gerät bei iCloud angemeldet bist. Öffne danach die Einladung aus Nachrichten oder Mail und wähle „Annehmen“. Du musst keine eigene Sammlung erstellen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Install Romanesco and make sure you’re signed in to iCloud on this iPhone. Then open the invitation from Messages or Mail and tap Accept. You don’t need to create your own collection."
+            "value" : "Install Romanesco and make sure you’re signed in to iCloud on this device. Then open the invitation from Messages or Mail and choose Accept. You don’t need to create your own collection."
           }
         }
       }
@@ -4381,18 +4381,18 @@
         }
       }
     },
-    "Nur auf diesem iPhone" : {
+    "Nur auf diesem Gerät" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nur auf diesem iPhone"
+            "value" : "Nur auf diesem Gerät"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only on This iPhone"
+            "value" : "Only on This Device"
           }
         }
       }
@@ -6427,18 +6427,18 @@
         }
       }
     },
-    "Wenn du der geteilten Sammlung beitrittst, werden alle Rezepte, Planungen, Einkaufsartikel und Fotos aus „%@“ auf diesem iPhone gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden." : {
+    "Wenn du der geteilten Sammlung beitrittst, werden alle Rezepte, Planungen, Einkaufsartikel und Fotos aus „%@“ auf diesem Gerät gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn du der geteilten Sammlung beitrittst, werden alle Rezepte, Planungen, Einkaufsartikel und Fotos aus „%1$@“ auf diesem iPhone gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden."
+            "value" : "Wenn du der geteilten Sammlung beitrittst, werden alle Rezepte, Planungen, Einkaufsartikel und Fotos aus „%1$@“ auf diesem Gerät gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Joining the shared collection will delete all recipes, plans, shopping items, and photos from “%1$@” on this iPhone. This can’t be undone."
+            "value" : "Joining the shared collection will delete all recipes, plans, shopping items, and photos from “%1$@” on this device. This can’t be undone."
           }
         }
       }
@@ -6824,6 +6824,306 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ingredient Measurements"
+          }
+        }
+      }
+    },
+    "Du kannst zunächst lokal beginnen. Die Synchronisierung zwischen deinen Geräten und das Teilen mit der Familie lassen sich später getrennt aktivieren." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kannst zunächst lokal beginnen. Die Synchronisierung zwischen deinen Geräten und das Teilen mit der Familie lassen sich später getrennt aktivieren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can begin locally. Sync across your devices and sharing with family can be enabled separately later."
+          }
+        }
+      }
+    },
+    "Eigene Sammlung" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene Sammlung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My Collection"
+          }
+        }
+      }
+    },
+    "In iCloud gefunden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In iCloud gefunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Found in iCloud"
+          }
+        }
+      }
+    },
+    "Mit iCloud erstellen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit iCloud erstellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create with iCloud"
+          }
+        }
+      }
+    },
+    "Neue Sammlung" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue Sammlung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Collection"
+          }
+        }
+      }
+    },
+    "Nur auf diesem Gerät erstellen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur auf diesem Gerät erstellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create Only on This Device"
+          }
+        }
+      }
+    },
+    "Du wurdest zu „%@“ eingeladen. Romanesco erstellt zuerst eine Wiederherstellungssicherung von „%@“. Die neue Sammlung wird vor dem Wechsel anhand ihrer iCloud-Daten geprüft. In iCloud werden keine Daten gelöscht." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du wurdest zu „%1$@“ eingeladen. Romanesco erstellt zuerst eine Wiederherstellungssicherung von „%2$@“. Die neue Sammlung wird vor dem Wechsel anhand ihrer iCloud-Daten geprüft. In iCloud werden keine Daten gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You were invited to “%1$@”. Romanesco first creates a recovery backup of “%2$@”. The new collection is validated against its iCloud data before switching. No data is deleted from iCloud."
+          }
+        }
+      }
+    },
+    "iCloud-Sammlung auf diesem Mac verwenden?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud-Sammlung auf diesem Mac verwenden?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use the iCloud collection on this Mac?"
+          }
+        }
+      }
+    },
+    "In iCloud wurde bereits „%@“ gefunden. „%@“ auf diesem Mac wird nicht zusammengeführt oder überschrieben: Romanesco erstellt zuerst eine vollständige Wiederherstellungssicherung und prüft die iCloud-Sammlung einschließlich ihrer Fotos. In iCloud werden keine Daten gelöscht." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In iCloud wurde bereits „%1$@“ gefunden. „%2$@“ auf diesem Mac wird nicht zusammengeführt oder überschrieben: Romanesco erstellt zuerst eine vollständige Wiederherstellungssicherung und prüft die iCloud-Sammlung einschließlich ihrer Fotos. In iCloud werden keine Daten gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” already exists in iCloud. “%2$@” on this Mac will not be merged or overwritten: Romanesco first creates a complete recovery backup and validates the iCloud collection, including its photos. No data is deleted from iCloud."
+          }
+        }
+      }
+    },
+    "Sichern & iCloud verwenden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sichern & iCloud verwenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back Up & Use iCloud"
+          }
+        }
+      }
+    },
+    "Sichern & wechseln" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sichern & wechseln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back Up & Switch"
+          }
+        }
+      }
+    },
+    "Verwendet diese iCloud-Sammlung auf diesem Gerät" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwendet diese iCloud-Sammlung auf diesem Gerät"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uses this iCloud collection on this device"
+          }
+        }
+      }
+    },
+    "Romanesco sichert zuerst die aktuelle Sammlung und stellt danach „%@“ wieder her. iCloud-Daten werden nicht gelöscht." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Romanesco sichert zuerst die aktuelle Sammlung und stellt danach „%1$@“ wieder her. iCloud-Daten werden nicht gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Romanesco first backs up the current collection, then restores “%1$@”. No iCloud data is deleted."
+          }
+        }
+      }
+    },
+    "Sichern & wiederherstellen" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Sichern & wiederherstellen" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Back Up & Restore" } }
+      }
+    },
+    "Vorherige Sammlung wiederherstellen" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Vorherige Sammlung wiederherstellen" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Restore Previous Collection" } }
+      }
+    },
+    "Vorherige Sammlung wiederherstellen?" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Vorherige Sammlung wiederherstellen?" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Restore Previous Collection?" } }
+      }
+    },
+    "Wiederherstellbare Sammlungen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiederherstellbare Sammlungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recoverable Collections"
+          }
+        }
+      }
+    },
+    "Einladung erhalten?" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Einladung erhalten?" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Received an Invitation?" } }
+      }
+    },
+    "%lld Rezepte" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "%1$lld Rezepte" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%1$lld recipes" } }
+      }
+    },
+    "Deine Sammlung wird privat über iCloud zwischen deinen Geräten synchronisiert. Das Teilen mit der Familie aktivierst du später separat." : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Deine Sammlung wird privat über iCloud zwischen deinen Geräten synchronisiert. Das Teilen mit der Familie aktivierst du später separat." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your collection is synchronized privately between your devices through iCloud. You can enable family sharing separately later." } }
+      }
+    },
+    "iCloud ist auf diesem Gerät nicht verfügbar. Du kannst Romanesco trotzdem lokal verwenden und die Synchronisierung später aktivieren." : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "iCloud ist auf diesem Gerät nicht verfügbar. Du kannst Romanesco trotzdem lokal verwenden und die Synchronisierung später aktivieren." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "iCloud is not available on this device. You can still use Romanesco locally and enable synchronization later." } }
+      }
+    },
+    "Lokale Daten bleiben auf diesem Gerät. Sobald iCloud verfügbar ist, kannst du die Synchronisierung in den Einstellungen aktivieren." : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Lokale Daten bleiben auf diesem Gerät. Sobald iCloud verfügbar ist, kannst du die Synchronisierung in den Einstellungen aktivieren." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Local data stays on this device. When iCloud becomes available, you can enable synchronization in Settings." } }
+      }
+    },
+    "Mit iCloud fortfahren" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Mit iCloud fortfahren" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Continue with iCloud" } }
+      }
+    },
+    "Ohne iCloud fortfahren" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Ohne iCloud fortfahren" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Continue Without iCloud" } }
+      }
+    },
+    "Zur geteilten Sammlung wechseln?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zur geteilten Sammlung wechseln?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to Shared Collection?"
           }
         }
       }

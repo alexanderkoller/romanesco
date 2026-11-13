@@ -29,12 +29,16 @@ struct RootView: View {
             else if model.storageFailureMessage != nil { StorageRecoveryView() }
             else if model.household == nil { WelcomeView() }
             else {
+#if os(macOS)
+                MacRootNavigationView()
+#else
                 TabView {
                     NavigationStack { RecipeLibraryView() }.tabItem { Label("Rezepte", systemImage: "book.closed") }.accessibilityIdentifier("tab.recipes")
                     NavigationStack { PlanningView() }.tabItem { Label("Wochenplan", systemImage: "calendar") }.accessibilityIdentifier("tab.planning")
                     NavigationStack { ShoppingView() }.tabItem { Label("Einkauf", systemImage: "cart") }.accessibilityIdentifier("tab.shopping")
                     NavigationStack { HouseholdSettingsView() }.tabItem { Label("Einstellungen", systemImage: "gearshape") }.accessibilityIdentifier("tab.settings")
                 }
+#endif
             }
         }
         .alert("Fehler", isPresented: Binding(
@@ -47,16 +51,30 @@ struct RootView: View {
             Button("OK") { model.errorMessage = nil }
         } message: { Text(model.errorMessage ?? "") }
         .alert(item: $model.pendingCloudShareAcceptance) { pending in
-            Alert(
-                title: Text("Lokale Sammlung ersetzen?"),
-                message: Text("Wenn du der geteilten Sammlung beitrittst, werden alle Rezepte, Planungen, Einkaufsartikel und Fotos aus „\(pending.existingCollectionName)“ auf diesem iPhone gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden."),
-                primaryButton: .destructive(Text("Ersetzen & beitreten")) {
-                    model.confirmCloudShareReplacement()
-                },
-                secondaryButton: .cancel(Text("Abbrechen")) {
-                    model.cancelCloudShareReplacement()
-                }
-            )
+            switch pending.reason {
+            case .invitation:
+                Alert(
+                    title: Text("Zur geteilten Sammlung wechseln?"),
+                    message: Text("Du wurdest zu „\(pending.invitedCollectionName)“ eingeladen. Romanesco erstellt zuerst eine Wiederherstellungssicherung von „\(pending.existingCollectionName)“. Die neue Sammlung wird vor dem Wechsel anhand ihrer iCloud-Daten geprüft. In iCloud werden keine Daten gelöscht."),
+                    primaryButton: .default(Text("Sichern & wechseln")) {
+                        model.confirmCloudShareReplacement()
+                    },
+                    secondaryButton: .cancel(Text("Abbrechen")) {
+                        model.cancelCloudShareReplacement()
+                    }
+                )
+            case .existingICloudCollection:
+                Alert(
+                    title: Text("iCloud-Sammlung auf diesem Mac verwenden?"),
+                    message: Text("In iCloud wurde bereits „\(pending.invitedCollectionName)“ gefunden. „\(pending.existingCollectionName)“ auf diesem Mac wird nicht zusammengeführt oder überschrieben: Romanesco erstellt zuerst eine vollständige Wiederherstellungssicherung und prüft die iCloud-Sammlung einschließlich ihrer Fotos. In iCloud werden keine Daten gelöscht."),
+                    primaryButton: .default(Text("Sichern & iCloud verwenden")) {
+                        model.confirmCloudShareReplacement()
+                    },
+                    secondaryButton: .cancel(Text("Abbrechen")) {
+                        model.cancelCloudShareReplacement()
+                    }
+                )
+            }
         }
         .overlay {
             if model.isAcceptingCloudShare {
@@ -79,10 +97,63 @@ struct RootView: View {
     }
 }
 
+#if os(macOS)
+private struct MacRootNavigationView: View {
+    private enum Destination: String, CaseIterable, Identifiable {
+        case recipes
+        case planning
+        case shopping
+        case settings
+
+        var id: Self { self }
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .recipes: "Rezepte"
+            case .planning: "Wochenplan"
+            case .shopping: "Einkauf"
+            case .settings: "Einstellungen"
+            }
+        }
+
+        var systemImage: String {
+            switch self {
+            case .recipes: "book.closed"
+            case .planning: "calendar"
+            case .shopping: "cart"
+            case .settings: "gearshape"
+            }
+        }
+    }
+
+    @State private var selection: Destination? = .recipes
+
+    var body: some View {
+        NavigationSplitView {
+            List(Destination.allCases, selection: $selection) { destination in
+                Label(destination.title, systemImage: destination.systemImage)
+                    .tag(destination)
+                    .accessibilityIdentifier("tab.\(destination.rawValue)")
+            }
+            .navigationTitle("Romanesco")
+            .navigationSplitViewColumnWidth(min: 180, ideal: 210)
+        } detail: {
+            NavigationStack {
+                switch selection ?? .recipes {
+                case .recipes: RecipeLibraryView()
+                case .planning: PlanningView()
+                case .shopping: ShoppingView()
+                case .settings: HouseholdSettingsView()
+                }
+            }
+        }
+    }
+}
+#endif
+
 struct WelcomeView: View {
     @EnvironmentObject private var model: AppModel
     @State private var name = String(localized: "Unsere Küche")
-    @State private var showBackupImporter = false
     @State private var showJoinInformation = false
     var body: some View {
         ScrollView {
@@ -94,36 +165,107 @@ struct WelcomeView: View {
                     Text("Eure Rezepte, Mahlzeiten und Einkäufe an einem Ort.").multilineTextAlignment(.center).foregroundStyle(RomanescoTheme.secondaryInk)
                 }
                 VStack(spacing: 12) {
-                    TextField("Name der Sammlung", text: $name).textFieldStyle(.roundedBorder)
-                        .textContentType(.organizationName).accessibilityIdentifier("welcome.householdName")
-                    Button { Task { await model.createHousehold(name: name) } } label: {
-                        Label("Neue Sammlung erstellen", systemImage: "books.vertical.fill").frame(maxWidth: .infinity)
-                    }.buttonStyle(.borderedProminent).tint(RomanescoTheme.accent)
-                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .accessibilityIdentifier("welcome.createHousehold")
+                    if !model.availableCloudCollections.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("In iCloud gefunden")
+                                .font(.headline)
+                                .foregroundStyle(RomanescoTheme.primaryInk)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            ForEach(model.availableCloudCollections) { collection in
+                                Button {
+                                    Task { await model.useCloudCollection(collection) }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: collection.role == .owner ? "icloud" : "person.2")
+                                            .accessibilityHidden(true)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(collection.name).font(.headline)
+                                            Text(collection.role == .owner
+                                                 ? String(localized: "Eigene Sammlung")
+                                                 : String(localized: "Geteilte Sammlung"))
+                                                .font(.caption)
+                                                .foregroundStyle(RomanescoTheme.secondaryInk)
+                                            if let recipeCount = collection.recipeCount {
+                                                Text("\(recipeCount) Rezepte")
+                                                    .font(.caption)
+                                                    .foregroundStyle(RomanescoTheme.secondaryInk)
+                                            }
+                                        }
+                                        Spacer()
+                                        Image(systemName: "arrow.down.circle")
+                                            .accessibilityHidden(true)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .accessibilityHint("Verwendet diese iCloud-Sammlung auf diesem Gerät")
+                                .accessibilityIdentifier("welcome.cloudCollection.\(collection.id)")
+                            }
+                        }
+                        Divider()
+                    }
+                    if model.availableCloudCollections.isEmpty {
+                        TextField("Name der Sammlung", text: $name).textFieldStyle(.roundedBorder)
+                            .textContentType(.organizationName).accessibilityIdentifier("welcome.householdName")
+                        if model.canUseCloudSync {
+                            createWithCloudButton.buttonStyle(.borderedProminent)
+                        } else {
+                            Text("iCloud ist auf diesem Gerät nicht verfügbar. Du kannst Romanesco trotzdem lokal verwenden und die Synchronisierung später aktivieren.")
+                                .font(.footnote)
+                                .foregroundStyle(RomanescoTheme.secondaryInk)
+                                .multilineTextAlignment(.center)
+                            Button { Task { await model.createHousehold(name: name, syncWithCloud: false) } } label: {
+                                Label("Ohne iCloud fortfahren", systemImage: "internaldrive").frame(maxWidth: .infinity)
+                            }.buttonStyle(.borderedProminent)
+                                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                .accessibilityIdentifier("welcome.createLocalHousehold")
+                        }
+                    }
+                    if !model.recoveryArchives.isEmpty {
+                        Divider()
+                        Text("Wiederherstellbare Sammlungen")
+                            .font(.headline)
+                            .foregroundStyle(RomanescoTheme.primaryInk)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        ForEach(model.recoveryArchives) { archive in
+                            Button {
+                                Task { _ = await model.restoreRecoveryArchive(archive) }
+                            } label: {
+                                Label(archive.householdName, systemImage: "arrow.counterclockwise")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
                     Button { showJoinInformation = true } label: {
-                        Label("Einladung annehmen", systemImage: "person.badge.plus").frame(maxWidth: .infinity)
-                    }.buttonStyle(.bordered).accessibilityIdentifier("welcome.joinHousehold")
-                    Button { showBackupImporter = true } label: {
-                        Label("Sicherung wiederherstellen", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
-                    }.buttonStyle(.bordered).accessibilityIdentifier("welcome.restoreBackup")
+                        Label("Einladung erhalten?", systemImage: "person.badge.plus")
+                            .font(.callout)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(RomanescoTheme.accent)
+                    .padding(.top, 4)
+                    .accessibilityIdentifier("welcome.joinHousehold")
                 }
-                Text("Ihr könnt zunächst lokal beginnen und die Sammlung später über iCloud teilen.")
+                Text(model.canUseCloudSync
+                     ? "Deine Sammlung wird privat über iCloud zwischen deinen Geräten synchronisiert. Das Teilen mit der Familie aktivierst du später separat."
+                     : "Lokale Daten bleiben auf diesem Gerät. Sobald iCloud verfügbar ist, kannst du die Synchronisierung in den Einstellungen aktivieren.")
                     .font(.footnote).foregroundStyle(RomanescoTheme.secondaryInk).multilineTextAlignment(.center)
             }.padding(28).frame(maxWidth: 520)
         }
         .background(RomanescoTheme.canvas)
-        .fileImporter(isPresented: $showBackupImporter, allowedContentTypes: [.romanescoHousehold, .json]) { result in
-            guard case .success(let url) = result else { return }
-            Task {
-                _ = await model.restorePortableData(from: url)
-            }
-        }
         .alert("So nimmst du eine Einladung an", isPresented: $showJoinInformation) {
             Button("Verstanden", role: .cancel) {}
         } message: {
-            Text("Installiere Romanesco und stelle sicher, dass du auf diesem iPhone bei iCloud angemeldet bist. Öffne danach die Einladung aus Nachrichten oder Mail und tippe auf „Annehmen“. Du musst keine eigene Sammlung erstellen.")
+            Text("Installiere Romanesco und stelle sicher, dass du auf diesem Gerät bei iCloud angemeldet bist. Öffne danach die Einladung aus Nachrichten oder Mail und wähle „Annehmen“. Du musst keine eigene Sammlung erstellen.")
         }
+    }
+
+    private var createWithCloudButton: some View {
+        Button { Task { await model.createHousehold(name: name, syncWithCloud: true) } } label: {
+            Label("Mit iCloud fortfahren", systemImage: "icloud").frame(maxWidth: .infinity)
+        }
+        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .accessibilityIdentifier("welcome.createHousehold")
     }
 }
 

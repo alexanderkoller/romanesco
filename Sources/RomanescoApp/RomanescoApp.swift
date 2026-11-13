@@ -1,7 +1,35 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 import RomanescoKit
 @preconcurrency import CloudKit
+import OSLog
+#if os(macOS)
+import Security
+#endif
+
+private enum AppEntitlements {
+    static func containsCloudKitContainer(_ identifier: String) -> Bool {
+#if os(macOS)
+        guard let task = SecTaskCreateFromSelf(nil),
+              let containers = SecTaskCopyValueForEntitlement(
+                task,
+                "com.apple.developer.icloud-container-identifiers" as CFString,
+                nil
+              ) as? [String] else {
+            return false
+        }
+        return containers.contains(identifier)
+#elseif targetEnvironment(simulator)
+        return false
+#else
+        return true
+#endif
+    }
+}
 
 private struct AppRuntimeConfiguration: Sendable {
     var uiTestStoreID: String?
@@ -67,7 +95,11 @@ private enum SecurityScopedFileReader {
 
 @main
 struct RomanescoApp: App {
+#if canImport(UIKit)
     @UIApplicationDelegateAdaptor(RomanescoAppDelegate.self) private var appDelegate
+#else
+    @NSApplicationDelegateAdaptor(RomanescoAppDelegate.self) private var appDelegate
+#endif
     @StateObject private var model = AppModel()
     var body: some Scene {
         WindowGroup {
@@ -82,12 +114,36 @@ struct RomanescoApp: App {
 }
 
 struct PendingCloudShareAcceptance: Identifiable {
+    enum Reason {
+        case invitation
+        case existingICloudCollection
+    }
+
     let id = UUID()
     let existingCollectionName: String
+    let invitedCollectionName: String
+    let reason: Reason
+
+    init(
+        existingCollectionName: String,
+        invitedCollectionName: String,
+        reason: Reason = .invitation
+    ) {
+        self.existingCollectionName = existingCollectionName
+        self.invitedCollectionName = invitedCollectionName
+        self.reason = reason
+    }
+}
+
+enum CloudActivationResult: Equatable {
+    case enabled
+    case confirmationRequired
+    case failed
 }
 
 @MainActor
 final class AppModel: ObservableObject {
+    private static let logger = Logger(subsystem: "de.akoller.romanesco", category: "AppModel")
     @Published var household: Household?
     @Published var householdMembers: [HouseholdMember] = []
     @Published var cloudParticipants: [HouseholdCloudParticipant] = []
@@ -109,9 +165,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var isStarting = true
     @Published private(set) var lastSuccessfulCloudSyncAt: Date? = nil
     @Published private(set) var cloudStatus = HouseholdShareStatus(state: .localOnly)
+    @Published private(set) var availableCloudCollections: [CloudCollectionCandidate] = []
+    @Published private(set) var recoveryArchives: [HouseholdRecoveryArchiveSummary] = []
     @Published var pendingCloudShareAcceptance: PendingCloudShareAcceptance?
     @Published private(set) var isAcceptingCloudShare = false
     private(set) var repository: any RecipeRepository
+    var canUseCloudSync: Bool { sharingService != nil }
     let clipboardImporter = ClipboardImportService()
     private(set) var photoStore: any PhotoAssetStore
     private(set) var sharingService: (any HouseholdSharingService)?
@@ -119,9 +178,15 @@ final class AppModel: ObservableObject {
     private var mutationTransport: (any MutationTransport)?
     private var cloudAssets: (any CloudPhotoAssetTransport)?
     private let cloudConfigurationStore: HouseholdCloudConfigurationStore
+    private let recoveryArchiveStore: HouseholdRecoveryArchiveStore?
     private let ubiquitousCloudStore: NSUbiquitousKeyValueStore?
     private var ubiquitousConfigurationObserver: NSObjectProtocol?
-    private let cloudReplacementAttemptDefaultsKey = "Romanesco.HouseholdReplacementAttempt"
+    private var cloudReplacementAttemptDefaultsKey: String {
+        let environment = Bundle.main.object(
+            forInfoDictionaryKey: "RomanescoCloudEnvironment"
+        ) as? String ?? "unspecified"
+        return "Romanesco.HouseholdReplacementAttempt.\(environment)"
+    }
     private let cloudContainerIdentifier = "iCloud.de.akoller.saffron"
     private let opensApplicationStore: Bool
     private let runtimeConfiguration: AppRuntimeConfiguration
@@ -133,7 +198,7 @@ final class AppModel: ObservableObject {
     let chatGPT: ChatGPTConnectionController
     private var pendingCupWeightInferences: Set<String> = []
     private var pendingCloudShareMetadata: CKShare.Metadata?
-    private var pendingUITestCloudShareAcceptance: HouseholdShareAcceptance?
+    private var pendingDirectCloudShareAcceptance: HouseholdShareAcceptance?
     private let usesMockChatGPT: Bool
 
     init(repository: (any RecipeRepository)? = nil, photoStore: (any PhotoAssetStore)? = nil,
@@ -153,9 +218,15 @@ final class AppModel: ObservableObject {
             mockMode: usesMockChatGPT,
             mockModelLoadingFailure: runtimeConfiguration.uiTestChatGPTMode == "connected-model-error"
         )
+        let cloudContainerIdentifier = "iCloud.de.akoller.saffron"
+        let cloudEnvironment = Bundle.main.object(
+            forInfoDictionaryKey: "RomanescoCloudEnvironment"
+        ) as? String ?? "unspecified"
+        let hasCloudKitEntitlement = AppEntitlements.containsCloudKitContainer(cloudContainerIdentifier)
         let useUbiquitousConfiguration = sharingService == nil
             && repository == nil
             && !runtimeConfiguration.disableCloud
+            && hasCloudKitEntitlement
 #if ROMANESCO_LOCAL_ONLY
         let ubiquitousStore: NSUbiquitousKeyValueStore? = nil
 #else
@@ -164,7 +235,14 @@ final class AppModel: ObservableObject {
         self.ubiquitousCloudStore = ubiquitousStore
         self.cloudConfigurationStore = HouseholdCloudConfigurationStore(
             local: UserDefaults.standard,
-            shared: ubiquitousStore
+            shared: ubiquitousStore,
+            // v2 deliberately does not inherit the old unscoped route. That
+            // route could have been written by either Development or Production
+            // and must never be guessed across CloudKit environments.
+            namespace: "\(cloudEnvironment).v2"
+        )
+        self.recoveryArchiveStore = try? HouseholdRecoveryArchiveStore.applicationStore(
+            storeIdentifier: runtimeConfiguration.uiTestStoreID
         )
         if let sharingService {
             self.sharingService = sharingService
@@ -180,10 +258,17 @@ final class AppModel: ObservableObject {
             self.cloudAssets = InMemoryCloudPhotoAssetTransport()
         }
 #if !targetEnvironment(simulator) && !ROMANESCO_LOCAL_ONLY
-        if sharingService == nil, repository == nil, !runtimeConfiguration.disableCloud {
+        if sharingService == nil,
+           repository == nil,
+           !runtimeConfiguration.disableCloud,
+           hasCloudKitEntitlement {
             let service = CloudKitHouseholdSharingService(containerIdentifier: cloudContainerIdentifier)
             self.sharingService = service
-            let transport = CloudKitMutationTransport(containerIdentifier: cloudContainerIdentifier, routes: service)
+            let transport = CloudKitMutationTransport(
+                containerIdentifier: cloudContainerIdentifier,
+                routes: service,
+                checkpointNamespace: cloudEnvironment
+            )
             self.mutationTransport = transport
             self.syncCoordinator = SyncCoordinator(repository: self.repository, transport: transport)
             self.cloudAssets = try? CloudKitPhotoAssetTransport(containerIdentifier: cloudContainerIdentifier, routes: service)
@@ -253,12 +338,16 @@ final class AppModel: ObservableObject {
         }
         await seedUITestStoreIfNeeded()
         await reloadLocalProjections()
+        await reloadRecoveryArchives()
         await migrateLegacyMeasurementDecisionsIfNeeded()
         await prepareUITestShareReplacementIfNeeded()
-        ubiquitousCloudStore?.synchronize()
-        await restoreCloudConfigurationIfPresent(preferShared: true)
+        if persistedHouseholdReplacementAttempt() != nil {
+            await resumePendingHouseholdReplacementIfNeeded()
+        } else {
+            ubiquitousCloudStore?.synchronize()
+            await restoreCloudConfigurationIfPresent(preferShared: true)
+        }
         observeUbiquitousCloudConfiguration()
-        await resumePendingHouseholdReplacementIfNeeded()
         isStarting = false
         if persistedHouseholdReplacementAttempt() == nil {
             scheduleBackgroundRefresh()
@@ -330,6 +419,11 @@ final class AppModel: ObservableObject {
             household = try await repository.createHousehold(name: name)
             await reload()
         } catch { show(error) }
+    }
+    func createHousehold(name: String, syncWithCloud: Bool) async {
+        await createHousehold(name: name)
+        guard syncWithCloud, household != nil else { return }
+        _ = await enablePrivateCloudSync()
     }
     func refreshRecipes() async {
         do { recipes = try await repository.fetchRecipes(query: query) } catch { show(error) }
@@ -761,28 +855,86 @@ final class AppModel: ObservableObject {
     }
     func portableExportData() async -> Data? {
         do {
-            var portable = try await repository.exportHousehold()
-            var totalAssetBytes = 0
-            for hash in Set(portable.recipes.flatMap { $0.photos.map(\.assetHash) }) {
-                guard let data = try await photoStore.data(for: hash) else {
-                    throw DomainError.storage("Backup abgebrochen: Foto \(hash) fehlt.")
-                }
-                let (nextTotal, overflow) = totalAssetBytes.addingReportingOverflow(data.count)
-                guard !overflow, nextTotal <= AppFileLimits.maximumPortableAssetBytes else {
-                    throw DomainError.validation("The photo library is too large to export safely in this backup format.")
-                }
-                totalAssetBytes = nextTotal
-                portable.assets[hash] = data
-            }
-            let data = try await Task.detached(priority: .userInitiated) {
-                try PortableHouseholdCodec.encode(portable)
-            }.value
+            let portable = try await portableHouseholdWithAssets()
+            let data = try await Task.detached(priority: .userInitiated) { try PortableHouseholdCodec.encode(portable) }.value
             guard data.count <= AppFileLimits.maximumPortableBackupBytes else {
                 throw DomainError.validation("The backup is too large to export safely.")
             }
             return data
         }
         catch { show(error); return nil }
+    }
+
+    private func portableHouseholdWithAssets() async throws -> PortableHousehold {
+        var portable = try await repository.exportHousehold()
+        var totalAssetBytes = 0
+        for hash in Set(portable.recipes.flatMap { $0.photos.map(\.assetHash) }) {
+            guard let data = try await photoStore.data(for: hash) else {
+                throw DomainError.storage("Backup aborted because photo \(hash) is missing.")
+            }
+            let (nextTotal, overflow) = totalAssetBytes.addingReportingOverflow(data.count)
+            guard !overflow, nextTotal <= AppFileLimits.maximumPortableAssetBytes else {
+                throw DomainError.validation("The photo library is too large to export safely in this backup format.")
+            }
+            totalAssetBytes = nextTotal
+            portable.assets[hash] = data
+        }
+        return portable
+    }
+
+    private func createRecoveryArchive() async throws -> EntityID {
+        guard let recoveryArchiveStore else {
+            throw DomainError.storage("Recovery archive storage is unavailable.")
+        }
+        let summary = try await recoveryArchiveStore.save(try await portableHouseholdWithAssets())
+        await reloadRecoveryArchives()
+        return summary.id
+    }
+
+    private func reloadRecoveryArchives() async {
+        guard let recoveryArchiveStore else {
+            recoveryArchives = []
+            return
+        }
+        recoveryArchives = (try? await recoveryArchiveStore.summaries()) ?? []
+    }
+
+    func restoreRecoveryArchive(_ summary: HouseholdRecoveryArchiveSummary) async -> Bool {
+        guard let recoveryArchiveStore else { return false }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let target = try await recoveryArchiveStore.load(id: summary.id)
+            let rollbackID = household == nil ? nil : try await createRecoveryArchive()
+            // Choosing recovery explicitly supersedes any interrupted household
+            // replacement. Clear it before touching the repository so a restart
+            // cannot resume the rejected transition over the recovered data.
+            try persistHouseholdReplacementAttempt(nil)
+            do {
+                try await repository.resetForHouseholdReplacement()
+                try await photoStore.removeAll()
+                try await photoStore.saveJPEGBatch(target.assets)
+                try await repository.restoreHousehold(target)
+            } catch {
+                if let rollbackID {
+                    let rollback = try await recoveryArchiveStore.load(id: rollbackID)
+                    try await repository.resetForHouseholdReplacement()
+                    try await photoStore.removeAll()
+                    try await photoStore.saveJPEGBatch(rollback.assets)
+                    try await repository.restoreHousehold(rollback)
+                }
+                throw error
+            }
+            cloudConfigurationStore.clear()
+            cloudStatus = HouseholdShareStatus(state: .localOnly)
+            await reloadLocalProjections()
+            await reloadRecoveryArchives()
+            return true
+        } catch {
+            show(error)
+            await reloadLocalProjections()
+            return false
+        }
     }
     func preparePortableImport(from url: URL) async -> Data? {
         do {
@@ -919,26 +1071,67 @@ final class AppModel: ObservableObject {
         return try await clipboardImporter.prepare(text, householdID: household.id)
     }
 
-    func enablePrivateCloudSync() async -> Bool {
+    func enablePrivateCloudSync() async -> CloudActivationResult {
         guard let household, let sharingService, let syncCoordinator else {
             errorMessage = String(localized: "iCloud ist auf diesem Gerät nicht verfügbar.")
-            return false
+            return .failed
         }
-        let route = await sharingService.registerOwner(householdID: household.id)
-        persistCloudRoute(route, ownerHasShare: false)
         do {
+            let route: HouseholdCloudRoute
+            let active = try await (mutationTransport as? CloudKitMutationTransport)?.activeCollection()
+            switch CloudActivationDecision.decide(
+                localHouseholdID: household.id,
+                activeCollection: active
+            ) {
+            case .confirmReplacement(let active):
+                    prepareCloudCollectionSwitch(from: household, to: active)
+                    return .confirmationRequired
+            case .synchronizeExisting(let active):
+                route = active.route
+                await sharingService.restore(route: route)
+            case .createCloudCollection:
+                route = await sharingService.registerOwner(householdID: household.id)
+            }
+
+            try await syncCoordinator.prepare(householdID: household.id)
+            // Upload and verify every locally referenced asset before its recipe
+            // mutation can become visible to another device.
+            try await reconcilePhotoAssets(householdID: household.id)
+            try await syncCoordinator.ensureRemoteBootstrap()
             try await syncCoordinator.synchronize()
+            await reloadLocalProjections()
+            try await reconcilePhotoAssets(householdID: household.id)
+            if let transport = mutationTransport as? CloudKitMutationTransport {
+                try await transport.publishActiveCollection(route: route, name: household.name)
+            }
+            persistCloudRoute(route, ownerHasShare: false)
             recordSuccessfulCloudSync(for: household.id)
             _ = await householdShareStatus()
-            return true
+            return .enabled
         } catch {
+            Self.logger.error("Cloud synchronization failed: \(String(reflecting: error), privacy: .public)")
             errorMessage = RomanescoLocalization.format(
                 "error.cloudSync",
                 table: "Generated",
                 RomanescoLocalization.errorMessage(error)
             )
-            return false
+            return .failed
         }
+    }
+
+    private func prepareCloudCollectionSwitch(
+        from localHousehold: Household,
+        to candidate: CloudCollectionCandidate
+    ) {
+        pendingCloudShareAcceptance = PendingCloudShareAcceptance(
+            existingCollectionName: localHousehold.name,
+            invitedCollectionName: candidate.name,
+            reason: .existingICloudCollection
+        )
+        pendingDirectCloudShareAcceptance = HouseholdShareAcceptance(
+            householdID: candidate.id,
+            route: candidate.route
+        )
     }
 
     func createHouseholdShare() async -> URL? {
@@ -952,12 +1145,12 @@ final class AppModel: ObservableObject {
                 householdID: household.id,
                 title: invitationTitle
             )
-            persistCloudRoute(invitation.route, ownerHasShare: true)
-            cloudStatus = HouseholdShareStatus(state: .ownerShared, route: invitation.route)
             if let syncCoordinator {
                 try await syncCoordinator.synchronize()
                 recordSuccessfulCloudSync(for: household.id)
             }
+            persistCloudRoute(invitation.route, ownerHasShare: true)
+            cloudStatus = HouseholdShareStatus(state: .ownerShared, route: invitation.route)
             _ = await householdShareStatus()
             return invitation.url
         } catch { show(error); return nil }
@@ -1072,7 +1265,9 @@ final class AppModel: ObservableObject {
             if let currentHousehold = try await repository.currentHousehold(),
                currentHousehold.id != invitedHouseholdID {
                 pendingCloudShareAcceptance = PendingCloudShareAcceptance(
-                    existingCollectionName: currentHousehold.name
+                    existingCollectionName: currentHousehold.name,
+                    invitedCollectionName: metadata.share[CKShare.SystemFieldKey.title] as? String
+                        ?? String(localized: "Geteilte Sammlung")
                 )
                 pendingCloudShareMetadata = metadata
                 return
@@ -1083,21 +1278,21 @@ final class AppModel: ObservableObject {
 
     func confirmCloudShareReplacement() {
         let metadata = pendingCloudShareMetadata
-        let testAcceptance = pendingUITestCloudShareAcceptance
+        let directAcceptance = pendingDirectCloudShareAcceptance
         pendingCloudShareAcceptance = nil
         pendingCloudShareMetadata = nil
-        pendingUITestCloudShareAcceptance = nil
+        pendingDirectCloudShareAcceptance = nil
         if let metadata {
             Task { await acceptCloudShare(metadata, replacingExistingCollection: true) }
-        } else if let testAcceptance {
-            Task { await replaceWithAcceptedCloudShare(testAcceptance) }
+        } else if let directAcceptance {
+            Task { await replaceWithAcceptedCloudShare(directAcceptance) }
         }
     }
 
     func cancelCloudShareReplacement() {
         pendingCloudShareAcceptance = nil
         pendingCloudShareMetadata = nil
-        pendingUITestCloudShareAcceptance = nil
+        pendingDirectCloudShareAcceptance = nil
     }
 
     private func replaceWithAcceptedCloudShare(_ acceptance: HouseholdShareAcceptance) async {
@@ -1137,10 +1332,19 @@ final class AppModel: ObservableObject {
                 try await completeAcceptedCloudShareReplacement(acceptance)
                 return
             } else {
-                persistCloudRoute(acceptance.route)
-                cloudStatus = HouseholdShareStatus(state: .participant, route: acceptance.route)
                 try await syncCoordinator.synchronize(householdID: acceptance.householdID)
                 recordSuccessfulCloudSync(for: acceptance.householdID)
+                if let transport = mutationTransport as? CloudKitMutationTransport,
+                   let restored = try await repository.currentHousehold() {
+                    let previousActiveID = try await transport.activeCollection()?.id
+                    try await transport.publishActiveCollection(
+                        route: acceptance.route,
+                        name: restored.name,
+                        replacing: previousActiveID
+                    )
+                }
+                persistCloudRoute(acceptance.route)
+                cloudStatus = HouseholdShareStatus(state: .participant, route: acceptance.route)
             }
             await reload()
             _ = await householdShareStatus()
@@ -1150,7 +1354,10 @@ final class AppModel: ObservableObject {
 
     private func prepareUITestShareReplacementIfNeeded() async {
         guard runtimeConfiguration.uiTestShareReplacementWarning, let household else { return }
-        pendingCloudShareAcceptance = PendingCloudShareAcceptance(existingCollectionName: household.name)
+        pendingCloudShareAcceptance = PendingCloudShareAcceptance(
+            existingCollectionName: household.name,
+            invitedCollectionName: String(localized: "Geteilte Sammlung")
+        )
         guard runtimeConfiguration.uiTestCloudAvailable,
               let transport = mutationTransport as? InMemoryMutationTransport else { return }
         do {
@@ -1161,7 +1368,7 @@ final class AppModel: ObservableObject {
                 expectedRevision: nil
             )
             try await SyncCoordinator(repository: owner, transport: transport).synchronize()
-            pendingUITestCloudShareAcceptance = HouseholdShareAcceptance(
+            pendingDirectCloudShareAcceptance = HouseholdShareAcceptance(
                 householdID: sharedHousehold.id,
                 route: HouseholdCloudRoute(
                     householdID: sharedHousehold.id,
@@ -1177,23 +1384,65 @@ final class AppModel: ObservableObject {
     private func performHouseholdReplacement(
         _ attempt: HouseholdReplacementAttempt
     ) async throws {
-        guard let sharingService, let syncCoordinator else { return }
+        guard let sharingService, let syncCoordinator, let mutationTransport else { return }
         let repository = repository
-        let photoStore = photoStore
+        let cloudAssets = cloudAssets
+        let sourceHouseholdID = try await repository.currentHousehold()?.id
         let actions = HouseholdReplacementActions(
+            validateTarget: { acceptance in
+                await sharingService.restore(route: acceptance.route)
+                let stagingRepository = InMemoryRepository()
+                try await SyncCoordinator(repository: stagingRepository, transport: mutationTransport)
+                    .synchronize(householdID: acceptance.householdID)
+                guard try await stagingRepository.currentHousehold()?.id == acceptance.householdID else {
+                    throw DomainError.cloudBootstrapUnavailable
+                }
+                if let cloudAssets {
+                    let targetRecipes = try await stagingRepository.fetchRecipes(query: RecipeQuery())
+                    let hashes = PhotoAssetSynchronizer.referencedHashes(
+                        in: targetRecipes,
+                        householdID: acceptance.householdID
+                    )
+                    let available = try await cloudAssets.existingJPEGHashes(
+                        hashes,
+                        householdID: acceptance.householdID
+                    )
+                    let missing = hashes.subtracting(available)
+                    guard missing.isEmpty else { throw MissingCloudPhotosError(count: missing.count) }
+                }
+            },
+            createRecoveryArchive: { [weak self] in
+                guard let self else { throw DomainError.storage("Romanesco is no longer available.") }
+                return try await self.createRecoveryArchive()
+            },
             resetLocalData: {
                 try await repository.resetForHouseholdReplacement()
             },
-            activateRoute: { [weak self] route in
+            activateRoute: { route in
                 await sharingService.restore(route: route)
-                await MainActor.run { self?.persistCloudRoute(route) }
             },
             synchronize: { [weak self] householdID in
                 try await syncCoordinator.synchronize(householdID: householdID)
-                await MainActor.run { self?.recordSuccessfulCloudSync(for: householdID) }
+                try await self?.reconcilePhotoAssets(householdID: householdID)
+                guard let restored = try await repository.currentHousehold() else {
+                    throw DomainError.cloudBootstrapUnavailable
+                }
+                if let transport = mutationTransport as? CloudKitMutationTransport {
+                    try await transport.publishActiveCollection(
+                        route: attempt.acceptance.route,
+                        name: restored.name,
+                        replacing: sourceHouseholdID
+                    )
+                }
+                await MainActor.run {
+                    self?.persistCloudRoute(attempt.acceptance.route)
+                    self?.recordSuccessfulCloudSync(for: householdID)
+                }
             },
             removeLocalPhotos: {
-                try await photoStore.removeAll()
+                // The recovery archive owns the previous collection's bytes. Keep
+                // unreferenced local files for now rather than deleting the newly
+                // downloaded target assets; content-addressed storage makes this safe.
             }
         )
         try await HouseholdReplacementCoordinator.run(
@@ -1239,12 +1488,17 @@ final class AppModel: ObservableObject {
     }
 
     private func restoreCloudConfigurationIfPresent(preferShared: Bool = false) async {
-        guard let sharingService,
-              let configuration = cloudConfigurationStore.load(
+        guard persistedHouseholdReplacementAttempt() == nil else { return }
+        guard let sharingService else {
+            cloudStatus = HouseholdShareStatus(state: .localOnly)
+            return
+        }
+        guard let configuration = cloudConfigurationStore.load(
                 for: household?.id,
                 preferShared: preferShared
               ) else {
             cloudStatus = HouseholdShareStatus(state: .localOnly)
+            if household == nil { await discoverCloudCollections() }
             return
         }
         let route = configuration.route
@@ -1258,8 +1512,31 @@ final class AppModel: ObservableObject {
             do {
                 try await syncCoordinator.synchronize(householdID: route.householdID)
                 await reloadLocalProjections()
+                try await reconcilePhotoAssets()
                 recordSuccessfulCloudSync(for: route.householdID)
+                if let household,
+                   let transport = mutationTransport as? CloudKitMutationTransport {
+                    do {
+                        try await transport.publishActiveCollection(route: route, name: household.name)
+                    } catch DomainError.conflict {
+                        Self.logger.notice("A different active iCloud collection is already registered")
+                    }
+                }
+                availableCloudCollections = []
             } catch {
+                Self.logger.error("Cloud route restoration failed: \(String(reflecting: error), privacy: .public)")
+                await logCloudZoneDiagnostics(route: route)
+                if error as? DomainError == .cloudBootstrapUnavailable,
+                   let transport = mutationTransport as? CloudKitMutationTransport {
+                    do {
+                        availableCloudCollections = try await transport.discoverBootstrapCollections()
+                        if !availableCloudCollections.isEmpty { return }
+                    } catch {
+                        Self.logger.error(
+                            "Cloud route discovery failed: \(String(reflecting: error), privacy: .public)"
+                        )
+                    }
+                }
                 cloudStatus = HouseholdShareStatus(state: .localOnly)
                 errorMessage = RomanescoLocalization.format(
                     "error.cloudSync",
@@ -1270,6 +1547,71 @@ final class AppModel: ObservableObject {
             }
         }
         _ = await householdShareStatus()
+    }
+
+    private func discoverCloudCollections() async {
+        guard household == nil,
+              let transport = mutationTransport as? CloudKitMutationTransport else { return }
+        do {
+            if let active = try await transport.activeCollection() {
+                availableCloudCollections = [active]
+            } else {
+                availableCloudCollections = try await transport.discoverBootstrapCollections()
+            }
+        } catch {
+            Self.logger.error("Cloud collection discovery failed: \(String(reflecting: error), privacy: .public)")
+            do {
+                availableCloudCollections = try await transport.discoverBootstrapCollections()
+            } catch {
+                Self.logger.error("Cloud zone fallback discovery failed: \(String(reflecting: error), privacy: .public)")
+            }
+        }
+    }
+
+    func useCloudCollection(_ candidate: CloudCollectionCandidate) async {
+        guard household == nil,
+              let sharingService,
+              let syncCoordinator,
+              let transport = mutationTransport as? CloudKitMutationTransport else { return }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            await sharingService.restore(route: candidate.route)
+            try await syncCoordinator.synchronize(householdID: candidate.route.householdID)
+            await reloadLocalProjections()
+            try await reconcilePhotoAssets()
+            recordSuccessfulCloudSync(for: candidate.route.householdID)
+            try await transport.publishActiveCollection(route: candidate.route, name: candidate.name)
+            persistCloudRoute(candidate.route, ownerHasShare: false)
+            availableCloudCollections = []
+            _ = await householdShareStatus()
+        } catch { show(error) }
+    }
+
+    private func logCloudZoneDiagnostics(route: HouseholdCloudRoute) async {
+        let role = String(describing: route.role)
+        let databaseName = String(describing: route.database)
+        let routeSummary = "household=\(route.householdID.uuidString) role=\(role) database=\(databaseName) "
+            + "zone=\(route.zoneName) owner=\(route.ownerRecordName)"
+        Self.logger.error("Attempted CloudKit route \(routeSummary, privacy: .public)")
+        let container = CKContainer(identifier: cloudContainerIdentifier)
+        for (name, database) in [
+            ("private", container.privateCloudDatabase),
+            ("shared", container.sharedCloudDatabase)
+        ] {
+            do {
+                let zones = try await database.allRecordZones()
+                let summary = zones.map {
+                    "\($0.zoneID.zoneName):\($0.zoneID.ownerName)"
+                }.joined(separator: ",")
+                Self.logger.error("Available \(name, privacy: .public) CloudKit zones: \(summary, privacy: .public)")
+            } catch {
+                let detail = String(reflecting: error)
+                Self.logger.error(
+                    "Could not inspect \(name, privacy: .public) CloudKit zones: \(detail, privacy: .public)"
+                )
+            }
+        }
     }
 
     private func restoredCloudRoute() -> HouseholdCloudRoute? {
@@ -1308,6 +1650,7 @@ final class AppModel: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
+                guard self?.persistedHouseholdReplacementAttempt() == nil else { return }
                 await self?.restoreCloudConfigurationIfPresent(preferShared: true)
             }
         }
@@ -1332,8 +1675,7 @@ final class AppModel: ObservableObject {
     }
 
     private func resetUITestPreferencesIfNeeded() {
-        guard runtimeConfiguration.uiTestStoreID != nil,
-              runtimeConfiguration.resetUITestStore else { return }
+        guard runtimeConfiguration.resetUITestStore else { return }
         let defaults = UserDefaults.standard
         defaults.set("light", forKey: "appearance")
         defaults.set(true, forKey: "cooking.keepAwake")
@@ -1359,13 +1701,22 @@ final class AppModel: ObservableObject {
               let localHousehold = try? await repository.currentHousehold(),
               restoredCloudRoute()?.householdID == localHousehold.id else { return false }
         do {
+            if let transport = mutationTransport as? CloudKitMutationTransport,
+               let active = try await transport.activeCollection(),
+               active.id != localHousehold.id {
+                prepareCloudCollectionSwitch(from: localHousehold, to: active)
+                return false
+            }
+            try await reconcilePhotoAssets(householdID: localHousehold.id)
+            try await syncCoordinator.ensureRemoteBootstrap()
             try await syncCoordinator.synchronize()
             await reloadLocalProjections()
-            await downloadMissingPhotos()
+            try await reconcilePhotoAssets(householdID: localHousehold.id)
             recordSuccessfulCloudSync(for: localHousehold.id)
             _ = await householdShareStatus()
             return true
         } catch {
+            Self.logger.error("Cloud refresh failed: \(String(reflecting: error), privacy: .public)")
             errorMessage = RomanescoLocalization.format(
                 "error.cloudSync",
                 table: "Generated",
@@ -1376,11 +1727,8 @@ final class AppModel: ObservableObject {
     }
 
     private func schedulePhotoUploadAndRefresh(_ recipes: [Recipe]) {
-        Task { [weak self] in
-            guard let self else { return }
-            for recipe in recipes { await self.uploadPhotos(for: recipe) }
-            self.scheduleBackgroundRefresh()
-        }
+        guard !recipes.isEmpty else { return }
+        scheduleBackgroundRefresh()
     }
 
     private func seedUITestStoreIfNeeded() async {
@@ -1418,53 +1766,36 @@ final class AppModel: ObservableObject {
         } catch { show(error) }
     }
 
-    private func uploadPhotos(for recipe: Recipe) async {
+    private func reconcilePhotoAssets(householdID: EntityID? = nil) async throws {
         guard let cloudAssets else { return }
-        for reference in recipe.photos {
-            do {
-                if let data = try await photoStore.data(for: reference.assetHash) {
-                    try await cloudAssets.uploadJPEG(data, hash: reference.assetHash, householdID: recipe.householdID)
-                }
-            } catch {
-                errorMessage = RomanescoLocalization.format(
-                    "error.photoSync",
-                    table: "Generated",
-                    RomanescoLocalization.errorMessage(error)
-                )
-            }
+        let resolvedHouseholdID: EntityID?
+        if let householdID {
+            resolvedHouseholdID = householdID
+        } else {
+            resolvedHouseholdID = try await repository.currentHousehold()?.id
         }
-    }
-
-    private func downloadMissingPhotos() async {
-        guard let household, let cloudAssets else { return }
-        var downloads: [String: Data] = [:]
-        for hash in Set(recipes.flatMap { $0.photos.map(\.assetHash) }) {
-            do {
-                if try await photoStore.data(for: hash) == nil,
-                   let data = try await cloudAssets.downloadJPEG(hash: hash, householdID: household.id) {
-                    downloads[hash] = data
-                }
-            } catch {
-                errorMessage = RomanescoLocalization.format(
-                    "error.photoSync",
-                    table: "Generated",
-                    RomanescoLocalization.errorMessage(error)
-                )
-            }
-        }
-        if !downloads.isEmpty {
-            do { try await photoStore.saveJPEGBatch(downloads) }
-            catch {
-                errorMessage = RomanescoLocalization.format(
-                    "error.photoStore",
-                    table: "Generated",
-                    RomanescoLocalization.errorMessage(error)
-                )
-            }
+        guard let resolvedHouseholdID else { return }
+        let allRecipes = try await repository.fetchRecipes(query: RecipeQuery())
+        let report = try await PhotoAssetSynchronizer(local: photoStore, cloud: cloudAssets)
+            .synchronize(recipes: allRecipes, householdID: resolvedHouseholdID)
+        Self.logger.notice("Photo reconciliation completed: uploaded=\(report.uploadedCount, privacy: .public) downloaded=\(report.downloadedCount, privacy: .public) missing=\(report.missingHashes.count, privacy: .public)")
+        guard report.missingHashes.isEmpty else {
+            throw MissingCloudPhotosError(count: report.missingHashes.count)
         }
     }
     func report(_ error: Error) { show(error) }
-    private func show(_ error: Error) { errorMessage = RomanescoLocalization.errorMessage(error) }
+    private func show(_ error: Error) {
+        Self.logger.error("Presented error: \(String(reflecting: error), privacy: .public)")
+        errorMessage = RomanescoLocalization.errorMessage(error)
+    }
+}
+
+private struct MissingCloudPhotosError: LocalizedError {
+    let count: Int
+
+    var errorDescription: String? {
+        RomanescoLocalization.format("error.photoMissingCloud", table: "Generated", count)
+    }
 }
 
 @MainActor
@@ -1488,6 +1819,7 @@ private enum CloudShareAcceptanceBridge {
     }
 }
 
+#if canImport(UIKit)
 final class RomanescoAppDelegate: NSObject, UIApplicationDelegate {
     func application(
         _ application: UIApplication,
@@ -1529,6 +1861,13 @@ final class RomanescoSceneDelegate: NSObject, UIWindowSceneDelegate {
         Task { @MainActor in CloudShareAcceptanceBridge.receive(metadata) }
     }
 }
+#else
+final class RomanescoAppDelegate: NSObject, NSApplicationDelegate {
+    func application(_ application: NSApplication, userDidAcceptCloudKitShareWith metadata: CKShare.Metadata) {
+        Task { @MainActor in CloudShareAcceptanceBridge.receive(metadata) }
+    }
+}
+#endif
 
 private actor UnavailablePhotoStore: PhotoAssetStore {
     let message: String
