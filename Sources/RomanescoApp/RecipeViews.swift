@@ -24,6 +24,11 @@ struct RecipeLibraryView: View {
                 .swipeActions { Button(role: .destructive) { Task { await model.delete(recipe) } } label: { Label("Löschen", systemImage: "trash") } }
         }
         .romanescoScrollableBackground()
+        .romanescoPrimaryListPresentation()
+#if os(macOS)
+        .frame(maxWidth: 1_040)
+        .frame(maxWidth: .infinity, alignment: .leading)
+#endif
         .overlay {
             if model.recipes.isEmpty {
                 RomanescoEmptyState(
@@ -178,14 +183,17 @@ struct RecipeDetailView: View {
                 Button { presentedSheet = .editor } label: {
                     Label("Bearbeiten", systemImage: "pencil").labelStyle(.iconOnly)
                 }
+                .help("Bearbeiten")
                 .accessibilityIdentifier("recipe.edit")
                 Button { presentedSheet = .mealPlan } label: {
                     Label("Zum Wochenplan hinzufügen", systemImage: "calendar.badge.plus").labelStyle(.iconOnly)
                 }
+                .help("Zum Wochenplan hinzufügen")
                 .accessibilityIdentifier("recipe.addToMealPlan")
                 Button { presentedSheet = .ingredients } label: {
                     Label("Zur Einkaufsliste hinzufügen", systemImage: "cart.badge.plus").labelStyle(.iconOnly)
                 }
+                .help("Zur Einkaufsliste hinzufügen")
                 .accessibilityIdentifier("recipe.addToShopping")
             } }
         }
@@ -211,18 +219,13 @@ struct RecipeDetailView: View {
     private func detail(_ recipe: Recipe) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Button { if !recipe.photos.isEmpty { showPhotoViewer = true } } label: {
-                    RecipeImage(recipe: recipe, photoLoadingMode: .thumbnail(maxPixelSize: 1_536))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 220)
-                        .clipped()
+#if os(macOS)
+                if !recipe.photos.isEmpty || recipe.primaryImageData != nil {
+                    recipeHero(recipe)
                 }
-                .buttonStyle(.plain)
-                .disabled(recipe.photos.isEmpty)
-                .accessibilityLabel(recipe.photos.isEmpty
-                    ? String(localized: "Kein Rezeptfoto")
-                    : String(localized: "Rezeptfotos öffnen"))
-                .accessibilityIdentifier("recipe.openPhotos")
+#else
+                recipeHero(recipe)
+#endif
                 VStack(alignment: .leading, spacing: 18) {
                     Text(recipe.name).font(.largeTitle.bold()).accessibilityIdentifier("recipe.title")
                     if !recipe.descriptionText.isEmpty { Text(recipe.descriptionText).foregroundStyle(RomanescoTheme.secondaryInk) }
@@ -242,26 +245,42 @@ struct RecipeDetailView: View {
                     RecipeSection(title: "Notizen", text: recipe.notes)
                     RecipeSection(title: "Nährwerte", text: recipe.nutritionText)
                     if let url = recipe.sourceURL { Link(destination: url) { Label(recipe.sourceName.isEmpty ? String(localized: "Quelle öffnen") : recipe.sourceName, systemImage: "safari") } }
-                }.padding(.horizontal)
-            }.padding(.bottom, 24)
+                }
+                .romanescoRecipeDetailBodyPadding()
+            }
+            .romanescoRecipeDetailContainer()
         }
+        .background(RomanescoTheme.canvas)
+    }
+
+    private func recipeHero(_ recipe: Recipe) -> some View {
+        Button { if !recipe.photos.isEmpty { showPhotoViewer = true } } label: {
+            RecipeImage(recipe: recipe, photoLoadingMode: .thumbnail(maxPixelSize: 1_536))
+                .romanescoRecipeHeroPresentation()
+        }
+        .buttonStyle(.plain)
+        .disabled(recipe.photos.isEmpty)
+        .accessibilityLabel(recipe.photos.isEmpty
+            ? String(localized: "Kein Rezeptfoto")
+            : String(localized: "Rezeptfotos öffnen"))
+        .accessibilityIdentifier("recipe.openPhotos")
     }
     @ViewBuilder private func categorySummary(_ recipe: Recipe) -> some View {
         let names = model.categories.filter { recipe.categoryIDs.contains($0.id) }.map(\.name)
-        HStack {
-            Label(names.isEmpty ? String(localized: "Rezept kategorisieren") : names.joined(separator: ", "), systemImage: "tag")
-                .lineLimit(2)
-            Spacer()
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
+        Button {
             categorySelection = recipe.categoryIDs
             categorySelectionBaseline = recipe.categoryIDs
             presentedSheet = .categories
+        } label: {
+            HStack {
+                Label(names.isEmpty ? String(localized: "Rezept kategorisieren") : names.joined(separator: ", "), systemImage: "tag")
+                    .lineLimit(2)
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .buttonStyle(.plain)
         .accessibilityIdentifier("recipe.categories")
     }
     private func saveCategorySelection() {
@@ -278,7 +297,36 @@ struct RecipeDetailView: View {
             (String(localized: "Kochen"), RecipeDurationFormatting.displayText(recipe.cookTimeText, locale: RomanescoLocalization.locale)),
             (String(localized: "Gesamt"), RecipeDurationFormatting.displayText(recipe.totalTimeText, locale: RomanescoLocalization.locale))
         ].filter { !$0.1.isEmpty }
-        if !values.isEmpty { ScrollView(.horizontal) { HStack { ForEach(values, id: \.0) { value in VStack(alignment: .leading) { Text(value.0).font(.caption).foregroundStyle(RomanescoTheme.secondaryInk); Text(value.1).font(.headline) }.padding().background(RomanescoTheme.surface, in: RoundedRectangle(cornerRadius: 12)).overlay { RoundedRectangle(cornerRadius: 12).stroke(RomanescoTheme.divider, lineWidth: 1) } } } } }
+        if !values.isEmpty {
+#if os(macOS)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], alignment: .leading, spacing: 12) {
+                ForEach(values, id: \.0) { value in
+                    VStack(alignment: .leading) {
+                        Text(value.0).font(.caption).foregroundStyle(RomanescoTheme.secondaryInk)
+                        Text(value.1).font(.headline)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                    .background(RomanescoTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay { RoundedRectangle(cornerRadius: 12).stroke(RomanescoTheme.divider, lineWidth: 1) }
+                }
+            }
+#else
+            ScrollView(.horizontal) {
+                HStack {
+                    ForEach(values, id: \.0) { value in
+                        VStack(alignment: .leading) {
+                            Text(value.0).font(.caption).foregroundStyle(RomanescoTheme.secondaryInk)
+                            Text(value.1).font(.headline)
+                        }
+                        .padding()
+                        .background(RomanescoTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay { RoundedRectangle(cornerRadius: 12).stroke(RomanescoTheme.divider, lineWidth: 1) }
+                    }
+                }
+            }
+#endif
+        }
     }
 }
 

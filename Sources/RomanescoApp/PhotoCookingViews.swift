@@ -591,7 +591,9 @@ struct CookingModeView: View {
             .toolbar {
                 ToolbarItem(placement: .navigation) {
                     Menu {
+#if !os(macOS)
                         Toggle("Bildschirm eingeschaltet lassen", isOn: $keepAwake)
+#endif
                         Button("Fortschritt zurücksetzen", role: .destructive) {
                             stepIndex = 0; checkedIngredients = []; saveProgress()
                         }

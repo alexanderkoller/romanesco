@@ -40,8 +40,8 @@ struct IntelligenceProviderSettingsView: View {
                 ChatGPTConnectionSection(connection: model.chatGPT)
             case .appleIntelligence:
                 Section {
-                    NavigationLink(destination: AppleIntelligenceDiagnosticsView()) {
-                        Label("Apple Intelligence-Diagnose", systemImage: "sparkles")
+                    NavigationLink(destination: AIIntegrationSettingsView()) {
+                        Label("KI-Integration", systemImage: "sparkles")
                     }
                     .accessibilityIdentifier("settings.appleIntelligenceDiagnostics")
                 } footer: {

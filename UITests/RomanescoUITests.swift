@@ -276,7 +276,7 @@ final class RomanescoUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Bestätigte oder korrigierte Cup-Gewichte erscheinen hier."].exists)
     }
 
-    func testAppleIntelligenceDiagnosticsAreDeviceLocalAndDoNotSaveDecision() throws {
+    func testAIIntegrationExplainsAvailabilityAndLinksToReviewedConversions() throws {
         launch(reset: true, seed: "empty", language: "en")
         createHouseholdIfNeeded()
 
@@ -285,20 +285,16 @@ final class RomanescoUITests: XCTestCase {
         XCTAssertTrue(diagnostics.waitForExistence(timeout: 3))
         diagnostics.tap()
 
-        XCTAssertTrue(app.navigationBars["Apple Intelligence"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["AI Integration"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.descendants(matching: .any)["intelligence.status"].exists)
-        let ingredient = app.textFields["intelligence.ingredient"]
-        XCTAssertTrue(ingredient.exists)
-        ingredient.tap(); ingredient.typeText("unknown pepper sauce")
-        app.buttons["intelligence.test"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["intelligence.result"].waitForExistence(timeout: 10))
-        attachScreenshot(named: "apple-intelligence-diagnostics")
-
-        app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["household.settings"].tap()
-        app.buttons["settings.reviewedConversions"].tap()
+        XCTAssertFalse(app.textFields["intelligence.ingredient"].exists,
+                       "A developer-only model probe must not appear in production settings")
+        let reviewed = app.buttons["settings.reviewedConversions"]
+        XCTAssertTrue(reviewed.exists)
+        reviewed.tap()
         XCTAssertTrue(app.staticTexts["No Reviewed Conversions"].waitForExistence(timeout: 3),
-                      "A diagnostic prediction must not become a saved ingredient decision")
+                      "AI Integration should lead to the user-reviewable conversion decisions")
+        attachScreenshot(named: "ai-integration")
     }
 
     func testAIMealPlannerIsNotExposedOnIOS() throws {

@@ -28,6 +28,139 @@ struct HouseholdExportDocument: FileDocument {
     }
 }
 
+#if os(macOS)
+struct MacSettingsView: View {
+    @EnvironmentObject private var model: AppModel
+
+    private enum Destination: String, CaseIterable, Identifiable {
+        case sharing
+        case appearance
+        case diagnostics
+        case conversions
+        case data
+
+        var id: Self { self }
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .sharing: "Teilen & Synchronisieren"
+            case .appearance: "Maße & Darstellung"
+            case .conversions: "Cup-Umrechnungen"
+            case .diagnostics: "KI-Integration"
+            case .data: "Daten & Organisation"
+            }
+        }
+
+        var systemImage: String {
+            switch self {
+            case .sharing: "icloud"
+            case .appearance: "ruler"
+            case .conversions: "scalemass"
+            case .diagnostics: "sparkles"
+            case .data: "externaldrive"
+            }
+        }
+    }
+
+    @State private var selection: Destination = .sharing
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    RomanescoBrandMark(size: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Romanesco")
+                            .font(.headline)
+                            .foregroundStyle(RomanescoTheme.primaryInk)
+                        Text(model.household?.name ?? String(localized: "Meine Sammlung"))
+                            .font(.caption)
+                            .foregroundStyle(RomanescoTheme.secondaryInk)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 14)
+                .padding(.bottom, 12)
+
+                Divider()
+                    .overlay(RomanescoTheme.divider)
+                    .padding(.horizontal, 12)
+
+                List(Destination.allCases, selection: $selection) { destination in
+                    HStack(spacing: 10) {
+                        Image(systemName: destination.systemImage)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(
+                                selection == destination
+                                    ? RomanescoTheme.accent
+                                    : RomanescoTheme.secondaryInk
+                            )
+                            .frame(width: 28, height: 28)
+                            .background(
+                                selection == destination ? RomanescoTheme.wash : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            )
+                        Text(destination.title)
+                            .foregroundStyle(RomanescoTheme.primaryInk)
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                    .padding(.vertical, 3)
+                    .tag(destination)
+                    .accessibilityIdentifier(
+                        destination == .sharing
+                            ? "household.sharingAndSync"
+                            : destination == .conversions
+                                ? "settings.reviewedConversions"
+                                : "settings.sidebar.\(destination.rawValue)"
+                    )
+                }
+                .listStyle(.sidebar)
+                .scrollContentBackground(.hidden)
+            }
+            .background(RomanescoTheme.surface)
+            .frame(width: 270)
+
+            Divider()
+                .overlay(RomanescoTheme.divider)
+
+            NavigationStack {
+                switch selection {
+                case .sharing:
+                    SharingAndSyncView()
+                case .appearance:
+                    HouseholdPreferencesView()
+                case .conversions:
+                    CupWeightDecisionListView()
+                case .diagnostics:
+                    AIIntegrationSettingsView()
+                case .data:
+                    HouseholdSettingsView()
+                }
+            }
+            .id(selection)
+            .toolbar(removing: .title)
+            .background(RomanescoTheme.canvas)
+            .frame(minWidth: 623, maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(minWidth: 860, idealWidth: 920, minHeight: 560, idealHeight: 680)
+    }
+}
+#endif
+
+#if os(macOS)
+private enum MacDataManagementDestination: String, Identifiable {
+    case categories
+    case deletedRecipes
+    case history
+    case conflicts
+
+    var id: String { rawValue }
+}
+#endif
+
 struct HouseholdSettingsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var exportDocument = HouseholdExportDocument()
@@ -38,89 +171,26 @@ struct HouseholdSettingsView: View {
     @State private var confirmImport = false
     @State private var statusMessage: String?
     @State private var pendingRecoveryArchive: HouseholdRecoveryArchiveSummary?
+#if os(macOS)
+    @State private var macManagementDestination: MacDataManagementDestination?
+#endif
 
     var body: some View {
-        List {
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(model.household?.name ?? String(localized: "Meine Sammlung")).font(.title2.bold())
-                    Label("Auf diesem Gerät sicher gespeichert", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(RomanescoTheme.success)
-                }.padding(.vertical, 4)
-                NavigationLink(destination: SharingAndSyncView()) {
-                    Label("Teilen & Synchronisieren", systemImage: "person.2")
-                }
-                .accessibilityIdentifier("household.sharingAndSync")
-                NavigationLink(destination: HouseholdPreferencesView()) {
-                    Label("Darstellung & Verhalten", systemImage: "slider.horizontal.3")
-                }
-                .accessibilityIdentifier("household.settings")
-            } header: {
-                Text("Gemeinsame Sammlung")
-            }
-            Section {
-                Button { showPaprikaImporter = true } label: {
-                    Label("Paprika-Export importieren", systemImage: "square.and.arrow.down.on.square")
-                }
-                .accessibilityHint("Importiert eine Paprika-Rezeptsammlung aus einer paprikarecipes-Datei")
-                .accessibilityIdentifier("household.importPaprika")
-
-                Button {
-                    Task {
-                        guard let data = await model.portableExportData() else { return }
-                        exportDocument = HouseholdExportDocument(data: data)
-                        showExporter = true
-                    }
-                } label: { Label("Romanesco-Sicherung exportieren", systemImage: "square.and.arrow.up") }
-                .accessibilityHint("Erstellt eine portable JSON-Sicherungsdatei")
-                .accessibilityIdentifier("household.export")
-
-                Button { showImporter = true } label: {
-                    Label("Romanesco-Sicherung importieren", systemImage: "square.and.arrow.down")
-                }
-                .accessibilityHint("Wählt eine Sicherungsdatei; vor dem Import wird nachgefragt")
-                .accessibilityIdentifier("household.import")
-
-                ForEach(model.recoveryArchives) { archive in
-                    Button {
-                        pendingRecoveryArchive = archive
-                    } label: {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Vorherige Sammlung wiederherstellen")
-                                Text("\(archive.householdName) · \(archive.createdAt.formatted(date: .abbreviated, time: .shortened))")
-                                    .font(.caption)
-                                    .foregroundStyle(RomanescoTheme.secondaryInk)
-                            }
-                        } icon: {
-                            Image(systemName: "arrow.counterclockwise.circle")
-                        }
-                    }
-                    .accessibilityIdentifier("household.recovery.\(archive.id.uuidString)")
-                }
-            } header: {
-                Text("Daten")
-            } footer: {
-                Text("Der Paprika-Import ist für die einmalige Übernahme gedacht. Romanesco-Sicherungen enthalten die vollständige Sammlung einschließlich Planung und Einkaufsliste.")
-            }
-            Section("Auf diesem Gerät") {
-                NavigationLink(destination: AppleIntelligenceDiagnosticsView()) {
-                    Label("Apple Intelligence-Diagnose", systemImage: "sparkles")
-                }
-                .accessibilityIdentifier("settings.appleIntelligenceDiagnostics")
-            }
-            Section("Erweitert") {
-                LabeledContent("Kategorien", value: "\(model.categories.count)")
-                NavigationLink("Gelöschte Rezepte", destination: DeletedRecipesView())
-                    .accessibilityHint("Öffnet den Papierkorb und stellt Rezepte wieder her")
-                NavigationLink("Änderungsverlauf", destination: RecipeHistoryListView())
-                    .accessibilityHint("Zeigt gespeicherte Versionen der Rezepte")
-                NavigationLink("Konflikte", destination: ConflictListView())
-                    .accessibilityHint("Zeigt konkurrierende Rezeptversionen")
-            }
+        Group {
+#if os(macOS)
+            Form { settingsSections }
+#else
+            List { settingsSections }
+#endif
         }
         .romanescoScrollableBackground()
+#if os(macOS)
+        .romanescoGroupedFormPresentation()
+        .romanescoSettingsPageTitle("Daten & Organisation")
+#else
+        .romanescoPrimaryListPresentation()
         .navigationTitle("Einstellungen")
+#endif
         .romanescoInlineNavigationTitle()
         .alert("Vorherige Sammlung wiederherstellen?", isPresented: Binding(
             get: { pendingRecoveryArchive != nil },
@@ -171,7 +241,177 @@ struct HouseholdSettingsView: View {
             get: { statusMessage != nil },
             set: { if !$0 { statusMessage = nil } }
         )) { Button("OK") { statusMessage = nil } } message: { Text(statusMessage ?? "") }
+#if os(macOS)
+        .sheet(item: $macManagementDestination) { destination in
+            if destination == .categories {
+                CategoryListView()
+            } else {
+                NavigationStack {
+                    Group {
+                        switch destination {
+                        case .categories:
+                            EmptyView()
+                        case .deletedRecipes:
+                            DeletedRecipesView()
+                        case .history:
+                            RecipeHistoryListView()
+                        case .conflicts:
+                            ConflictListView()
+                        }
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Fertig") { macManagementDestination = nil }
+                        }
+                    }
+                }
+                .frame(minWidth: 680, minHeight: 540)
+            }
+        }
+#endif
     }
+
+    @ViewBuilder private var settingsSections: some View {
+#if !os(macOS)
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(model.household?.name ?? String(localized: "Meine Sammlung")).font(.title2.bold())
+                Label("Auf diesem Gerät sicher gespeichert", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(RomanescoTheme.success)
+            }.padding(.vertical, 4)
+            NavigationLink(destination: SharingAndSyncView()) {
+                Label("Teilen & Synchronisieren", systemImage: "person.2")
+            }
+            .accessibilityIdentifier("household.sharingAndSync")
+            NavigationLink(destination: HouseholdPreferencesView()) {
+                Label("Darstellung & Verhalten", systemImage: "slider.horizontal.3")
+            }
+            .accessibilityIdentifier("household.settings")
+        } header: {
+            Text("Gemeinsame Sammlung")
+        }
+#endif
+
+        Section {
+            Button { showPaprikaImporter = true } label: {
+                Label("Paprika-Export importieren", systemImage: "square.and.arrow.down.on.square")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Importiert eine Paprika-Rezeptsammlung aus einer paprikarecipes-Datei")
+            .accessibilityIdentifier("household.importPaprika")
+
+            Button {
+                Task {
+                    guard let data = await model.portableExportData() else { return }
+                    exportDocument = HouseholdExportDocument(data: data)
+                    showExporter = true
+                }
+            } label: {
+                Label("Romanesco-Sicherung exportieren", systemImage: "square.and.arrow.up")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Erstellt eine portable JSON-Sicherungsdatei")
+            .accessibilityIdentifier("household.export")
+
+            Button { showImporter = true } label: {
+                Label("Romanesco-Sicherung importieren", systemImage: "square.and.arrow.down")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Wählt eine Sicherungsdatei; vor dem Import wird nachgefragt")
+            .accessibilityIdentifier("household.import")
+
+            ForEach(model.recoveryArchives) { archive in
+                Button {
+                    pendingRecoveryArchive = archive
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Vorherige Sammlung wiederherstellen")
+                            Text("\(archive.householdName) · \(archive.createdAt.formatted(date: .abbreviated, time: .shortened))")
+                                .font(.caption)
+                                .foregroundStyle(RomanescoTheme.secondaryInk)
+                        }
+                    } icon: {
+                        Image(systemName: "arrow.counterclockwise.circle")
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("household.recovery.\(archive.id.uuidString)")
+            }
+        } header: {
+            Text("Daten")
+        } footer: {
+            Text("Der Paprika-Import ist für die einmalige Übernahme gedacht. Romanesco-Sicherungen enthalten die vollständige Sammlung einschließlich Planung und Einkaufsliste.")
+        }
+
+#if !os(macOS)
+        Section("Auf diesem Gerät") {
+            NavigationLink(destination: AIIntegrationSettingsView()) {
+                Label("KI-Integration", systemImage: "sparkles")
+            }
+            .accessibilityIdentifier("settings.appleIntelligenceDiagnostics")
+        }
+#endif
+
+#if os(macOS)
+        Section("Organisation") {
+            Button { macManagementDestination = .categories } label: {
+                managementRow("Kategorien", systemImage: "tag", value: "\(model.categories.count)")
+            }
+            .accessibilityIdentifier("settings.manageCategories")
+            Button { macManagementDestination = .deletedRecipes } label: {
+                managementRow("Gelöschte Rezepte", systemImage: "trash")
+            }
+            .accessibilityHint("Öffnet den Papierkorb und stellt Rezepte wieder her")
+            Button { macManagementDestination = .history } label: {
+                managementRow("Änderungsverlauf", systemImage: "clock.arrow.circlepath")
+            }
+            .accessibilityHint("Zeigt gespeicherte Versionen der Rezepte")
+            Button { macManagementDestination = .conflicts } label: {
+                managementRow("Konflikte", systemImage: "exclamationmark.triangle")
+            }
+            .accessibilityHint("Zeigt konkurrierende Rezeptversionen")
+        }
+        .buttonStyle(.plain)
+#else
+        Section("Erweitert") {
+            LabeledContent("Kategorien", value: "\(model.categories.count)")
+            NavigationLink("Gelöschte Rezepte", destination: DeletedRecipesView())
+                .accessibilityHint("Öffnet den Papierkorb und stellt Rezepte wieder her")
+            NavigationLink("Änderungsverlauf", destination: RecipeHistoryListView())
+                .accessibilityHint("Zeigt gespeicherte Versionen der Rezepte")
+            NavigationLink("Konflikte", destination: ConflictListView())
+                .accessibilityHint("Zeigt konkurrierende Rezeptversionen")
+        }
+#endif
+    }
+
+#if os(macOS)
+    private func managementRow(
+        _ title: LocalizedStringKey,
+        systemImage: String,
+        value: String? = nil
+    ) -> some View {
+        HStack(spacing: 10) {
+            Label(title, systemImage: systemImage)
+            Spacer()
+            if let value {
+                Text(value).foregroundStyle(RomanescoTheme.secondaryInk)
+            }
+            Image(systemName: "chevron.right")
+                .font(.caption)
+                .foregroundStyle(RomanescoTheme.secondaryInk)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+#endif
 
     private var exportFilename: String {
         let base = (model.household?.name ?? "Romanesco").replacingOccurrences(of: "/", with: "-")
@@ -221,7 +461,54 @@ private struct SharingAndSyncView: View {
     private var status: HouseholdShareStatus { model.cloudStatus }
 
     var body: some View {
-        List {
+        Form {
+            Section {
+                Text("Mit iCloud bleibt diese Sammlung auf deinen Geräten aktuell. Das Teilen ist optional und ermöglicht einer weiteren Person, dieselbe Sammlung zu verwenden.")
+                    .foregroundStyle(RomanescoTheme.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Section {
+                Label(connectionStatusText, systemImage: connectionStatusIcon)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("sync.connectionStatus")
+                LabeledContent("Zuletzt synchronisiert") {
+                    Text(lastSuccessfulSyncText)
+                }
+                .accessibilityIdentifier("sync.lastSuccessful")
+                LabeledContent("Lokale Änderungen", value: "\(pending)")
+                Button {
+                    synchronize()
+                } label: {
+                    HStack {
+                        Label(syncActionTitle, systemImage: "arrow.triangle.2.circlepath")
+                        Spacer()
+                        if isSynchronizing {
+                            ProgressView()
+                        } else if syncFeedback == .completed {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(RomanescoTheme.success)
+                                .accessibilityHidden(true)
+                                .accessibilityIdentifier("sync.successIndicator")
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(isSynchronizing)
+                .accessibilityValue(syncFeedback == .completed ? String(localized: "Synchronisierung abgeschlossen.") : "")
+                .accessibilityIdentifier("sync.refresh")
+                if let syncFeedback, syncFeedback != .completed {
+                    Label(syncFeedback.message, systemImage: syncFeedback.systemImage)
+                        .font(.footnote)
+                        .foregroundStyle(syncFeedback.color)
+                        .accessibilityIdentifier("sync.feedback")
+                }
+            } header: {
+                Text("iCloud")
+            } footer: {
+                Text(syncFooterText)
+            }
             Section("Personen") {
                 if model.cloudParticipants.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
@@ -250,6 +537,7 @@ private struct SharingAndSyncView: View {
                                     .accessibilityHidden(true)
                             }
                         }
+                        .buttonStyle(.plain)
                         .accessibilityHint("Bearbeitet den angezeigten Namen")
                         .accessibilityIdentifier("household.participant.\(participant.cloudIdentity)")
                     }
@@ -259,11 +547,14 @@ private struct SharingAndSyncView: View {
                         createAndPresentInvitation()
                     } label: {
                         HStack {
-                            Text(isCreatingInvitation
-                                 ? String(localized: "Einladung wird erstellt …")
-                                 : status.state == .ownerShared
-                                     ? String(localized: "Weitere Person einladen")
-                                     : String(localized: "Familie einladen"))
+                            Label(
+                                isCreatingInvitation
+                                    ? String(localized: "Einladung wird erstellt …")
+                                    : status.state == .ownerShared
+                                        ? String(localized: "Weitere Person einladen")
+                                        : String(localized: "Familie einladen"),
+                                systemImage: "person.badge.plus"
+                            )
                             Spacer()
                             if isCreatingInvitation {
                                 ProgressView()
@@ -274,7 +565,10 @@ private struct SharingAndSyncView: View {
                                     .accessibilityIdentifier("household.invitationSuccessIndicator")
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .disabled(isCreatingInvitation)
                     .accessibilityValue(invitationFeedback == .ready ? String(localized: "Einladung ist bereit.") : "")
                     .accessibilityIdentifier("household.invite")
@@ -287,49 +581,11 @@ private struct SharingAndSyncView: View {
                 }
                 Text(statusText).font(.footnote).foregroundStyle(.secondary)
             }
-            Section {
-                Label(connectionStatusText, systemImage: connectionStatusIcon)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("sync.connectionStatus")
-                LabeledContent("Zuletzt synchronisiert") {
-                    Text(lastSuccessfulSyncText)
-                }
-                .accessibilityIdentifier("sync.lastSuccessful")
-                LabeledContent("Lokale Änderungen", value: "\(pending)")
-                Button {
-                    synchronize()
-                } label: {
-                    HStack {
-                        Text(syncActionTitle)
-                        Spacer()
-                        if isSynchronizing {
-                            ProgressView()
-                        } else if syncFeedback == .completed {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(RomanescoTheme.success)
-                                .accessibilityHidden(true)
-                                .accessibilityIdentifier("sync.successIndicator")
-                        }
-                    }
-                }
-                .disabled(isSynchronizing)
-                .accessibilityValue(syncFeedback == .completed ? String(localized: "Synchronisierung abgeschlossen.") : "")
-                .accessibilityIdentifier("sync.refresh")
-                if let syncFeedback, syncFeedback != .completed {
-                    Label(syncFeedback.message, systemImage: syncFeedback.systemImage)
-                        .font(.footnote)
-                        .foregroundStyle(syncFeedback.color)
-                        .accessibilityIdentifier("sync.feedback")
-                }
-            } header: {
-                Text("iCloud")
-            } footer: {
-                Text(syncFooterText)
-            }
         }
         .romanescoScrollableBackground()
+        .romanescoGroupedFormPresentation()
         .refreshable { await refreshStatus(reloadLocal: false) }
-        .navigationTitle("Teilen & Synchronisieren")
+        .romanescoSettingsPageTitle("Teilen & Synchronisieren")
         .task { await refreshStatus(reloadLocal: true) }
         .onChange(of: model.cloudStatus) { _, newStatus in
             if newStatus.state != .localOnly, syncFeedback == .setupFailed {
@@ -716,29 +972,27 @@ private struct HouseholdPreferencesView: View {
             } footer: {
                 Text(RomanescoLocalization.text("settings.measurements.help", table: "Generated"))
             }
+#if !os(macOS)
             Section {
                 NavigationLink("Geprüfte Cup-Umrechnungen") {
                     CupWeightDecisionListView()
                 }
                 .accessibilityIdentifier("settings.reviewedConversions")
             }
+#endif
             Section {
                 Picker("Darstellung", selection: $appearance) {
                     Text("Hell (Standard)").tag("light"); Text("System").tag("system"); Text("Dunkel").tag("dark")
                 }
                 .accessibilityIdentifier("settings.appearance")
+#if !os(macOS)
                 Toggle("Bildschirm beim Kochen eingeschaltet lassen", isOn: $keepAwake)
-            }
-            Section("Über") {
-                HStack(spacing: 12) {
-                    RomanescoBrandMark(size: 42)
-                    Text("Romanesco").font(.system(.title3, design: .serif, weight: .semibold))
-                }
-                LabeledContent("Datenformat", value: "1")
+#endif
             }
         }
         .romanescoScrollableBackground()
-        .navigationTitle("Darstellung & Verhalten")
+        .romanescoGroupedFormPresentation()
+        .romanescoSettingsPageTitle("Maße & Darstellung")
     }
 }
 

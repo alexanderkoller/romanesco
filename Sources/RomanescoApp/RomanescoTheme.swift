@@ -85,6 +85,89 @@ extension View {
         scrollContentBackground(.hidden)
             .background(RomanescoTheme.canvas)
     }
+
+    @ViewBuilder
+    func romanescoPrimaryListPresentation() -> some View {
+#if os(macOS)
+        listStyle(.inset(alternatesRowBackgrounds: false))
+            .contentMargins(.horizontal, 28, for: .scrollContent)
+            .contentMargins(.vertical, 20, for: .scrollContent)
+#else
+        self
+#endif
+    }
+
+    @ViewBuilder
+    func romanescoGroupedFormPresentation() -> some View {
+#if os(macOS)
+        formStyle(.grouped)
+            .contentMargins(.horizontal, 0, for: .scrollContent)
+            .contentMargins(.vertical, 24, for: .scrollContent)
+#else
+        self
+#endif
+    }
+
+    @ViewBuilder
+    func romanescoSettingsPageTitle(_ title: LocalizedStringKey) -> some View {
+#if os(macOS)
+        safeAreaInset(edge: .top, spacing: 0) {
+            HStack {
+                Text(title)
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(RomanescoTheme.primaryInk)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 40)
+            .padding(.top, 22)
+            .padding(.bottom, 12)
+            .background(RomanescoTheme.canvas)
+        }
+#else
+        navigationTitle(title)
+#endif
+    }
+
+    @ViewBuilder
+    func romanescoRecipeHeroPresentation() -> some View {
+#if os(macOS)
+        frame(maxWidth: .infinity)
+            .frame(height: 360)
+            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(RomanescoTheme.divider, lineWidth: 1)
+            }
+#else
+        frame(maxWidth: .infinity)
+            .frame(height: 220)
+            .clipped()
+#endif
+    }
+
+    @ViewBuilder
+    func romanescoRecipeDetailBodyPadding() -> some View {
+#if os(macOS)
+        padding(.horizontal, 4)
+#else
+        padding(.horizontal)
+#endif
+    }
+
+    @ViewBuilder
+    func romanescoRecipeDetailContainer() -> some View {
+#if os(macOS)
+        frame(maxWidth: 820, alignment: .leading)
+            .padding(.horizontal, 28)
+            .padding(.top, 24)
+            .padding(.bottom, 32)
+            .frame(maxWidth: .infinity)
+#else
+        padding(.bottom, 24)
+#endif
+    }
 }
 
 struct RomanescoBrandMark: View {

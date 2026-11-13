@@ -500,7 +500,12 @@ struct CupWeightDecisionListView: View {
                 )
             }
         }
+#if os(macOS)
+        .romanescoPrimaryListPresentation()
+        .romanescoSettingsPageTitle("Cup-Umrechnungen")
+#else
         .navigationTitle("Cup-Umrechnungen")
+#endif
         .sheet(item: $editingDecision) { editable in
             let decision = editable.value
             MeasurementDecisionEditorSheet(
@@ -675,6 +680,103 @@ private struct MeasurementDecisionEditorSheet: View {
     }
 }
 
+struct AIIntegrationSettingsView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var availability: AppleIntelligenceAvailabilityStatus?
+
+    var body: some View {
+        Form {
+            Section {
+                Text("Romanesco kann Apple Intelligence auf diesem Mac für Zutatenumrechnungen verwenden. Die Funktion arbeitet auf dem Gerät und bleibt optional.")
+                    .foregroundStyle(RomanescoTheme.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Section("Apple Intelligence") {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: availability == .available ? "checkmark.circle.fill" : "info.circle.fill")
+                        .foregroundStyle(availability == .available ? RomanescoTheme.success : RomanescoTheme.information)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(availabilityTitle)
+                            .font(.headline)
+                        Text(availabilityDetail)
+                            .font(.footnote)
+                            .foregroundStyle(RomanescoTheme.secondaryInk)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("intelligence.status")
+
+                Button("Erneut prüfen") {
+                    Task { availability = await model.appleIntelligenceAvailability() }
+                }
+            }
+
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Tassenangaben für trockene Zutaten")
+                        .font(.headline)
+                    Text("Apple Intelligence kann das passendste integrierte Gewichtsprofil auswählen. Der eigentliche Umrechnungswert stammt immer aus Romanescos geprüftem lokalen Katalog.")
+                        .font(.footnote)
+                        .foregroundStyle(RomanescoTheme.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+#if !os(macOS)
+                NavigationLink("Geprüfte Cup-Umrechnungen") {
+                    CupWeightDecisionListView()
+                }
+                .accessibilityIdentifier("settings.reviewedConversions")
+#endif
+            } header: {
+                Text("Zutatenumrechnung")
+            } footer: {
+                Text("Unsichere automatische Zuordnungen werden vor dem Speichern zur Prüfung angezeigt. Ohne sichere Zuordnung bleibt die ursprüngliche Tassenangabe erhalten.")
+            }
+        }
+        .romanescoScrollableBackground()
+        .romanescoGroupedFormPresentation()
+        .romanescoSettingsPageTitle("KI-Integration")
+        .romanescoInlineNavigationTitle()
+        .task {
+            availability = await model.appleIntelligenceAvailability()
+        }
+    }
+
+    private var availabilityTitle: String {
+        switch availability {
+        case .available: String(localized: "Apple Intelligence verfügbar")
+        case .appleIntelligenceNotEnabled: String(localized: "Apple Intelligence ist ausgeschaltet")
+        case .deviceNotEligible: String(localized: "Dieses Gerät wird nicht unterstützt")
+        case .modelNotReady: String(localized: "Modell noch nicht bereit")
+        case .unsupportedOS: String(localized: "Foundation Models werden von diesem System nicht unterstützt")
+        case .unavailable: String(localized: "Nicht verfügbar")
+        case nil: String(localized: "Wird geprüft …")
+        }
+    }
+
+    private var availabilityDetail: String {
+        switch availability {
+        case .available:
+            String(localized: "Das On-Device-Modell ist bereit. Romanesco kann damit bei Bedarf ein bekanntes Referenzprofil auswählen; Umrechnungswerte werden nicht vom Modell erfunden.")
+        case .appleIntelligenceNotEnabled:
+            String(localized: "Aktiviere Apple Intelligence in den Systemeinstellungen, um die Integration zu verwenden.")
+        case .deviceNotEligible:
+            String(localized: "Das On-Device-Modell ist auf diesem Gerät nicht verfügbar.")
+        case .modelNotReady:
+            String(localized: "Das Modell wird möglicherweise noch geladen. Versuche es später erneut.")
+        case .unsupportedOS:
+            String(localized: "Für diese Systemversion verwendet Romanesco nur die geprüfte Standardregel.")
+        case .unavailable(let reason):
+            RomanescoLocalization.format("intelligence.availability.unknown", table: "Generated", reason)
+        case nil:
+            String(localized: "Der Status wird direkt auf diesem Gerät abgefragt.")
+        }
+    }
+}
+
+#if ROMANESCO_INTERNAL_DIAGNOSTICS
 struct AppleIntelligenceDiagnosticsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var availability: AppleIntelligenceAvailabilityStatus?
@@ -745,6 +847,7 @@ struct AppleIntelligenceDiagnosticsView: View {
             }
         }
         .romanescoScrollableBackground()
+        .romanescoGroupedFormPresentation()
         .navigationTitle("Apple Intelligence")
         .romanescoInlineNavigationTitle()
         .task {
@@ -920,3 +1023,4 @@ private struct AppleIntelligenceDiagnosticResultView: View {
         }
     }
 }
+#endif

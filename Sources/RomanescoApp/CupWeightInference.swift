@@ -17,6 +17,7 @@ enum AppleIntelligenceAvailabilityStatus: Hashable, Sendable {
 
 enum CupInferenceDiagnosticOutcome: Hashable, Sendable {
     case predicted(IngredientCupWeightInference)
+    case noCredibleReference
     case unavailable(AppleIntelligenceAvailabilityStatus)
     case invalidResponse(String)
     case modelAssetsUnavailable(String, isSimulator: Bool)
@@ -121,7 +122,7 @@ actor AppleIntelligenceCupWeightInferrer: CupWeightInferring {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
                 .lowercased()
             guard referenceID != "none" else {
-                return .invalidResponse("referenceProfileID=none")
+                return .noCredibleReference
             }
             guard let profile = IngredientCupReferenceCatalog.profile(id: referenceID) else {
                 return .invalidResponse("referenceProfileID=\(referenceID)")

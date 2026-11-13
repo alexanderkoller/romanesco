@@ -101,13 +101,33 @@ struct RomanescoApp: App {
     @NSApplicationDelegateAdaptor(RomanescoAppDelegate.self) private var appDelegate
 #endif
     @StateObject private var model = AppModel()
+
+#if os(macOS)
     var body: some Scene {
         WindowGroup {
-            RootView().environmentObject(model).task {
-                await model.start()
-                CloudShareAcceptanceBridge.handler = { metadata in
-                    Task { await model.receiveCloudShareInvitation(metadata) }
-                }
+            appRoot
+        }
+        .defaultSize(width: 1_180, height: 760)
+
+        Settings {
+            MacSettingsView()
+                .environmentObject(model)
+                .task { await model.start() }
+        }
+        .defaultSize(width: 920, height: 680)
+        .windowResizability(.contentMinSize)
+    }
+#else
+    var body: some Scene {
+        WindowGroup { appRoot }
+    }
+#endif
+
+    private var appRoot: some View {
+        RootView().environmentObject(model).task {
+            await model.start()
+            CloudShareAcceptanceBridge.handler = { metadata in
+                Task { await model.receiveCloudShareInvitation(metadata) }
             }
         }
     }

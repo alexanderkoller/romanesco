@@ -15,6 +15,7 @@ struct PlanningView: View {
                 HStack {
                     Button { moveWeek(-1) } label: { Image(systemName: "chevron.left") }
                         .accessibilityLabel("Vorherige Woche")
+                        .help("Vorherige Woche")
                         .accessibilityIdentifier("planning.previousWeek")
                     Spacer()
                     VStack(spacing: 2) {
@@ -24,6 +25,7 @@ struct PlanningView: View {
                     Spacer()
                     Button { moveWeek(1) } label: { Image(systemName: "chevron.right") }
                         .accessibilityLabel("Nächste Woche")
+                        .help("Nächste Woche")
                         .accessibilityIdentifier("planning.nextWeek")
                 }
             }.listRowBackground(RomanescoTheme.surface)
@@ -58,11 +60,17 @@ struct PlanningView: View {
             }
         }
         .romanescoScrollableBackground()
+        .romanescoPrimaryListPresentation()
+#if os(macOS)
+        .frame(maxWidth: 1_040)
+        .frame(maxWidth: .infinity, alignment: .leading)
+#endif
         .navigationTitle("Wochenplan")
         .romanescoInlineNavigationTitle()
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button("Heute") { weekStart = PlanningCalendar.startOfWeek(containing: LocalDate(Date())); refresh() }
+                    .help("Heute")
                     .accessibilityIdentifier("planning.today")
             }
         }
@@ -119,6 +127,23 @@ struct PlanningView: View {
                 Label("Löschen", systemImage: "trash")
             }
         }
+#if os(macOS)
+        .contextMenu {
+            Button("Bearbeiten", systemImage: "pencil") {
+                editor = MealEditorRequest(day: meal.date, meal: meal)
+            }
+            if index > 0 {
+                Button("Nach oben", systemImage: "arrow.up") { move(meal, by: -1) }
+            }
+            if index + 1 < siblings.count {
+                Button("Nach unten", systemImage: "arrow.down") { move(meal, by: 1) }
+            }
+            Divider()
+            Button("Löschen", systemImage: "trash", role: .destructive) {
+                Task { await model.delete(meal) }
+            }
+        }
+#endif
     }
 
     private func orderedMeals(on date: LocalDate, in slot: MealSlot) -> [MealEntry] {

@@ -229,6 +229,13 @@ and do not quietly replace them with generic recipe-app conventions.
   disables CloudKit/iCloud capabilities. Use the regular `Romanesco` scheme for
   simulator UI tests and the CloudKit-capable build. Do not promise iCloud
   sharing from the free-team local build.
+- After substantial changes, always clean-build the signed `ProductionDebug`
+  app with the `Romanesco Mac Production` scheme before handoff, even when a
+  narrower development build or test target has already succeeded. Never use
+  `CODE_SIGNING_ALLOWED=NO` for this verification: the resulting app cannot use
+  iCloud. Inspect the finished bundle with `codesign -d --entitlements :-` and
+  verify `iCloud.de.akoller.saffron`, the `CloudKit` service, and the
+  `Production` container environment are embedded in the signature.
 - Run `swift test` for domain changes. Add focused tests that could realistically
   fail, including malformed inputs, persistence across restart, idempotency,
   conflict/convergence ordering, and migration compatibility—not only happy

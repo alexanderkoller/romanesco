@@ -1213,6 +1213,126 @@
         }
       }
     },
+    "Daten & Organisation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daten & Organisation"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data & Organization"
+          }
+        }
+      }
+    },
+    "Diagnose" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnose"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostics"
+          }
+        }
+      }
+    },
+    "Aktiviere Apple Intelligence in den Systemeinstellungen, um die Integration zu verwenden." : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Aktiviere Apple Intelligence in den Systemeinstellungen, um die Integration zu verwenden." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Enable Apple Intelligence in System Settings to use the integration." } }
+      }
+    },
+    "Apple Intelligence kann das passendste integrierte Gewichtsprofil auswählen. Der eigentliche Umrechnungswert stammt immer aus Romanescos geprüftem lokalen Katalog." : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence kann das passendste integrierte Gewichtsprofil auswählen. Der eigentliche Umrechnungswert stammt immer aus Romanescos geprüftem lokalen Katalog." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence can select the closest built-in weight profile. The conversion value itself always comes from Romanesco’s verified local catalog." } }
+      }
+    },
+    "Apple Intelligence verfügbar" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence verfügbar" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence Available" } }
+      }
+    },
+    "Das On-Device-Modell ist bereit. Romanesco kann damit bei Bedarf ein bekanntes Referenzprofil auswählen; Umrechnungswerte werden nicht vom Modell erfunden." : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Das On-Device-Modell ist bereit. Romanesco kann damit bei Bedarf ein bekanntes Referenzprofil auswählen; Umrechnungswerte werden nicht vom Modell erfunden." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The on-device model is ready. Romanesco can use it to select a known reference profile when needed; conversion values are never invented by the model." } }
+      }
+    },
+    "Erneut prüfen" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Erneut prüfen" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Check Again" } }
+      }
+    },
+    "KI-Integration" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "KI-Integration" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "AI Integration" } }
+      }
+    },
+    "Mit iCloud bleibt diese Sammlung auf deinen Geräten aktuell. Das Teilen ist optional und ermöglicht einer weiteren Person, dieselbe Sammlung zu verwenden." : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Mit iCloud bleibt diese Sammlung auf deinen Geräten aktuell. Das Teilen ist optional und ermöglicht einer weiteren Person, dieselbe Sammlung zu verwenden." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Use iCloud to keep this collection up to date on your devices. Sharing is optional and lets another person use the same collection." } }
+      }
+    },
+    "Romanesco kann Apple Intelligence auf diesem Mac für Zutatenumrechnungen verwenden. Die Funktion arbeitet auf dem Gerät und bleibt optional." : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Romanesco kann Apple Intelligence auf diesem Mac für Zutatenumrechnungen verwenden. Die Funktion arbeitet auf dem Gerät und bleibt optional." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Romanesco can use Apple Intelligence on this Mac for ingredient conversions. The feature runs on-device and remains optional." } }
+      }
+    },
+    "Sammlung" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Sammlung" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Collection" } }
+      }
+    },
+    "Tassenangaben für trockene Zutaten" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Tassenangaben für trockene Zutaten" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Cup Measurements for Dry Ingredients" } }
+      }
+    },
+    "Unsichere automatische Zuordnungen werden vor dem Speichern zur Prüfung angezeigt. Ohne sichere Zuordnung bleibt die ursprüngliche Tassenangabe erhalten." : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Unsichere automatische Zuordnungen werden vor dem Speichern zur Prüfung angezeigt. Ohne sichere Zuordnung bleibt die ursprüngliche Tassenangabe erhalten." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Uncertain automatic matches are shown for review before saving. Without a safe match, the original cup measurement is preserved." } }
+      }
+    },
+    "Zutatenumrechnung" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Zutatenumrechnung" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ingredient Conversions" } }
+      }
+    },
+    "iCloud-Status, Personen und letzte Synchronisierung" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud-Status, Personen und letzte Synchronisierung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud status, people, and last sync"
+          }
+        }
+      }
+    },
     "Datenformat" : {
       "localizations" : {
         "de" : {
@@ -3849,6 +3969,22 @@
         }
       }
     },
+    "Maße & Darstellung" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maße & Darstellung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Measurements & Appearance"
+          }
+        }
+      }
+    },
     "Meine Sammlung" : {
       "localizations" : {
         "de" : {
@@ -4569,6 +4705,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arrange categories in the order you walk through your supermarket. Empty categories remain visible here."
+          }
+        }
+      }
+    },
+    "Organisation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organisation"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organization"
           }
         }
       }

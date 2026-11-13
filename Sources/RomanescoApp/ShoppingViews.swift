@@ -40,6 +40,21 @@ struct ShoppingView: View {
                         .disabled(newItem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            if model.shoppingItems.isEmpty {
+                Section {
+                    RomanescoEmptyState(
+                        title: String(localized: "Einkaufsliste ist leer"),
+                        systemImage: "cart",
+                        message: String(localized: "Füge einen Artikel hinzu oder übernimm Zutaten aus einem Rezept.")
+                    ) {
+                        Button("Eintrag hinzufügen") { newItemFocused = true }
+                            .buttonStyle(.bordered)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 320)
+                    .listRowBackground(RomanescoTheme.canvas)
+                    .listRowSeparator(.hidden)
+                }
+            }
             ForEach(projection.sections) { section in
                 Section {
                     ForEach(section.rows) { row in
@@ -62,14 +77,11 @@ struct ShoppingView: View {
             }
         }
         .romanescoScrollableBackground()
-        .overlay { if model.shoppingItems.isEmpty {
-            RomanescoEmptyState(
-                title: String(localized: "Einkaufsliste ist leer"),
-                systemImage: "cart",
-                message: String(localized: "Füge einen Artikel hinzu oder übernimm Zutaten aus einem Rezept.")
-            ) { EmptyView() }
-                .background(RomanescoTheme.canvas)
-        } }
+        .romanescoPrimaryListPresentation()
+#if os(macOS)
+        .frame(maxWidth: 900)
+        .frame(maxWidth: .infinity, alignment: .leading)
+#endif
         .navigationTitle("Einkauf")
         .romanescoInlineNavigationTitle()
         .environment(\.defaultMinListRowHeight, 34)
@@ -93,6 +105,7 @@ struct ShoppingView: View {
                 Button { showAisleOrder = true } label: {
                     Label("Kategorien ordnen", systemImage: "arrow.up.arrow.down")
                 }
+                .help("Kategorien ordnen")
                 .accessibilityIdentifier("shopping.reorderAisles")
             }
             ToolbarItemGroup(placement: .keyboard) {

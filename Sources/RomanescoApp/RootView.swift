@@ -99,11 +99,12 @@ struct RootView: View {
 
 #if os(macOS)
 private struct MacRootNavigationView: View {
+    @EnvironmentObject private var model: AppModel
+
     private enum Destination: String, CaseIterable, Identifiable {
         case recipes
         case planning
         case shopping
-        case settings
 
         var id: Self { self }
 
@@ -112,7 +113,6 @@ private struct MacRootNavigationView: View {
             case .recipes: "Rezepte"
             case .planning: "Wochenplan"
             case .shopping: "Einkauf"
-            case .settings: "Einstellungen"
             }
         }
 
@@ -121,7 +121,6 @@ private struct MacRootNavigationView: View {
             case .recipes: "book.closed"
             case .planning: "calendar"
             case .shopping: "cart"
-            case .settings: "gearshape"
             }
         }
     }
@@ -130,23 +129,68 @@ private struct MacRootNavigationView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(Destination.allCases, selection: $selection) { destination in
-                Label(destination.title, systemImage: destination.systemImage)
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    RomanescoBrandMark(size: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Romanesco")
+                            .font(.headline)
+                            .foregroundStyle(RomanescoTheme.primaryInk)
+                        Text(model.household?.name ?? String(localized: "Meine Sammlung"))
+                            .font(.caption)
+                            .foregroundStyle(RomanescoTheme.secondaryInk)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 14)
+                .padding(.bottom, 12)
+
+                Divider()
+                    .overlay(RomanescoTheme.divider)
+                    .padding(.horizontal, 12)
+
+                List(Destination.allCases, selection: $selection) { destination in
+                    HStack(spacing: 11) {
+                        Image(systemName: destination.systemImage)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(
+                                selection == destination
+                                    ? RomanescoTheme.accent
+                                    : RomanescoTheme.secondaryInk
+                            )
+                            .frame(width: 30, height: 30)
+                            .background(
+                                selection == destination ? RomanescoTheme.wash : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+                        Text(destination.title)
+                            .foregroundStyle(RomanescoTheme.primaryInk)
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                    .padding(.vertical, 2)
                     .tag(destination)
                     .accessibilityIdentifier("tab.\(destination.rawValue)")
+                }
+                .listStyle(.sidebar)
+                .scrollContentBackground(.hidden)
             }
-            .navigationTitle("Romanesco")
-            .navigationSplitViewColumnWidth(min: 180, ideal: 210)
+            .background(RomanescoTheme.surface)
+            .navigationSplitViewColumnWidth(min: 210, ideal: 232, max: 280)
         } detail: {
             NavigationStack {
                 switch selection ?? .recipes {
                 case .recipes: RecipeLibraryView()
                 case .planning: PlanningView()
                 case .shopping: ShoppingView()
-                case .settings: HouseholdSettingsView()
                 }
             }
+            .background(RomanescoTheme.canvas)
         }
+        .navigationSplitViewStyle(.balanced)
+        .frame(minWidth: 900, minHeight: 620)
     }
 }
 #endif
