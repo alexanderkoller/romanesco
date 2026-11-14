@@ -377,9 +377,21 @@ final class RomanescoUITests: XCTestCase {
             "shopping.item.", "Hafermilch"
         )).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        XCTAssertTrue(row.label.contains("nicht gekauft"))
         row.tap()
-        XCTAssertTrue(waitUntil(timeout: 3) { row.label.contains("gekauft") })
+        XCTAssertTrue(app.buttons["Details"].waitForExistence(timeout: 3))
+        app.buttons["Details"].tap()
+        XCTAssertTrue(app.navigationBars["Artikel bearbeiten"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["shoppingDetail.aisle"].exists)
+        app.buttons["Abbrechen"].tap()
+
+        let checkbox = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
+            "shopping.checkbox.", "Hafermilch"
+        )).firstMatch
+        XCTAssertTrue(checkbox.waitForExistence(timeout: 3))
+        XCTAssertTrue(checkbox.label.contains("nicht gekauft"))
+        checkbox.tap()
+        XCTAssertTrue(waitUntil(timeout: 3) { checkbox.label.contains("gekauft") })
         if app.keyboards.firstMatch.exists {
             let done = app.buttons["shopping.keyboardDone"]
             if done.exists { done.tap() } else { app.keyboards.firstMatch.swipeDown() }
@@ -779,7 +791,93 @@ final class RomanescoUITests: XCTestCase {
         )).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertGreaterThan(row.frame.height, 44, "Long shopping items should wrap at accessibility text sizes")
+        let checkbox = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
+            "shopping.checkbox.", "Vollkorn-Spaghetti"
+        )).firstMatch
+        XCTAssertTrue(checkbox.waitForExistence(timeout: 3))
+        XCTAssertGreaterThanOrEqual(checkbox.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(checkbox.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(checkbox.frame.minX, 0, "Checkbox must remain visibly inside the screen")
+        XCTAssertLessThanOrEqual(checkbox.frame.maxX, row.frame.minX + 1, "Checkbox must keep its own leading column")
+        XCTAssertLessThanOrEqual(abs(checkbox.frame.minY - row.frame.minY), 2, "Checkbox must align with the first ingredient line")
         attachScreenshot(named: "shopping-accessibility-text")
+    }
+
+    func testShoppingMergedRowUsesCheckboxAndSharedAisleDetails() throws {
+        if #available(iOS 15.0, *) { XCUIDevice.shared.appearance = .light }
+        launch(reset: true, seed: "empty")
+        createHouseholdIfNeeded()
+
+        tab("Einkauf", id: "tab.shopping").tap()
+        let field = app.textFields["shopping.newItem"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        for _ in 0..<2 {
+            field.tap()
+            field.typeText("1 kg Äpfel")
+            app.buttons["shopping.add"].tap()
+        }
+
+        let merged = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
+            "shopping.aggregate.", "Äpfel"
+        )).firstMatch
+        XCTAssertTrue(merged.waitForExistence(timeout: 5))
+        let mergedCheckbox = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
+            "shopping.aggregateCheckbox.", "Äpfel"
+        )).firstMatch
+        XCTAssertTrue(mergedCheckbox.exists)
+        XCTAssertFalse(merged.frame.intersects(mergedCheckbox.frame), "Checkbox and detail actions must have distinct hit regions")
+
+        merged.tap()
+        XCTAssertTrue(app.buttons["Obst & Gemüse"].waitForExistence(timeout: 3))
+        let details = app.buttons["Details"].firstMatch
+        let backwaren = app.buttons["Backwaren"]
+        let drogerie = app.buttons["Drogerie"]
+        let getraenke = app.buttons["Getränke"]
+        XCTAssertTrue(details.waitForExistence(timeout: 3))
+        XCTAssertTrue(backwaren.exists)
+        XCTAssertTrue(drogerie.exists)
+        XCTAssertTrue(getraenke.exists)
+        XCTAssertFalse(app.staticTexts["Einkaufskategorie"].exists)
+        XCTAssertLessThan(details.frame.minY, backwaren.frame.minY)
+        XCTAssertLessThan(backwaren.frame.minY, drogerie.frame.minY)
+        XCTAssertLessThan(drogerie.frame.minY, getraenke.frame.minY)
+        attachScreenshot(named: "shopping-fast-aisle-chooser")
+        app.buttons["Obst & Gemüse"].tap()
+        XCTAssertTrue(app.staticTexts["Obst & Gemüse"].waitForExistence(timeout: 5))
+        XCTAssertTrue(merged.waitForExistence(timeout: 3))
+
+        merged.tap()
+        XCTAssertTrue(details.waitForExistence(timeout: 3))
+        details.tap()
+        XCTAssertTrue(app.navigationBars["Zusammengefasster Artikel"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@",
+            "shoppingDetail.contribution."
+        )).count, 2)
+        let firstContribution = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@",
+            "shoppingDetail.contribution."
+        )).firstMatch
+        firstContribution.tap()
+        let contributionName = app.textFields["shoppingEditor.name"]
+        XCTAssertTrue(contributionName.waitForExistence(timeout: 3))
+        replaceText(in: contributionName, with: "2 kg Äpfel")
+        app.navigationBars["Artikel bearbeiten"].buttons["Sichern"].tap()
+        XCTAssertTrue(app.navigationBars["Zusammengefasster Artikel"].waitForExistence(timeout: 3))
+
+        app.buttons["shoppingDetail.save"].tap()
+
+        XCTAssertTrue(merged.waitForExistence(timeout: 5))
+        merged.tap()
+        XCTAssertTrue(app.buttons["Milchprodukte"].waitForExistence(timeout: 3))
+        app.buttons["Milchprodukte"].tap()
+        XCTAssertTrue(app.staticTexts["Milchprodukte"].waitForExistence(timeout: 5))
+        XCTAssertTrue(merged.waitForExistence(timeout: 3))
+        XCTAssertTrue(merged.label.contains("3 kg Äpfel"), "Moving a merged row must not overwrite a newer contribution edit")
+        attachScreenshot(named: "shopping-merged-row-actions")
     }
 
     func testRecipeDetailShoppingSheetPreservesScaleAndMetricSelection() throws {

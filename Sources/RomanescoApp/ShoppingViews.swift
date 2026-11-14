@@ -5,8 +5,9 @@ struct ShoppingView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var newItem = ""
-    @State private var editing: ShoppingItem?
-    @State private var inspecting: ShoppingAggregateSelection?
+    @State private var details: ShoppingRowSelection?
+    @State private var choosingAisle: ShoppingRowSelection?
+    @State private var pendingDetails: ShoppingRowSelection?
     @State private var confirmClear = false
     @State private var showAisleOrder = false
     @State private var recentlyCleared: [ShoppingItem] = []
@@ -84,7 +85,7 @@ struct ShoppingView: View {
 #endif
         .navigationTitle("Einkauf")
         .romanescoInlineNavigationTitle()
-        .environment(\.defaultMinListRowHeight, 34)
+        .environment(\.defaultMinListRowHeight, 44)
         .safeAreaInset(edge: .bottom) {
             if !recentlyCleared.isEmpty {
                 HStack(spacing: 12) {
@@ -105,6 +106,7 @@ struct ShoppingView: View {
                 Button { showAisleOrder = true } label: {
                     Label("Kategorien ordnen", systemImage: "arrow.up.arrow.down")
                 }
+                .tint(RomanescoTheme.primaryInk)
                 .help("Kategorien ordnen")
                 .accessibilityIdentifier("shopping.reorderAisles")
             }
@@ -113,9 +115,23 @@ struct ShoppingView: View {
                 Button("Fertig") { newItemFocused = false }.accessibilityIdentifier("shopping.keyboardDone")
             }
         }
-        .sheet(item: $editing) { ShoppingItemEditor(item: $0) }
-        .sheet(item: $inspecting) { ShoppingAggregateDetailView(selection: $0) }
+        .sheet(item: $details) { ShoppingRowDetailView(selection: $0) }
         .sheet(isPresented: $showAisleOrder) { ShoppingAisleOrderView() }
+        .sheet(item: $choosingAisle, onDismiss: showPendingDetails) { selection in
+            ShoppingAisleQuickPicker(
+                selection: selection,
+                aisles: alphabeticalAisles,
+                showDetails: {
+                    pendingDetails = selection
+                    choosingAisle = nil
+                },
+                move: { aisle in
+                    move(selection, to: aisle)
+                    choosingAisle = nil
+                }
+            )
+            .presentationDetents([.large])
+        }
         .task(id: projectionInput) {
             let input = projectionInput
             let updated = await Task.detached(priority: .userInitiated) {
@@ -153,18 +169,19 @@ struct ShoppingView: View {
         .accessibilityElement(children: .combine)
     }
     @ViewBuilder private func aggregateRow(_ aggregate: AggregatedIngredientMeasurement, items: [ShoppingItem]) -> some View {
-        HStack(spacing: 6) {
+        HStack(alignment: .top, spacing: 0) {
             Button { Task { await model.setPurchased(items, purchased: true) } } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "square").font(.body).foregroundStyle(RomanescoTheme.secondaryInk)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(aggregate.displayText).font(.body).lineLimit(itemLineLimit)
-                        Text(sourceSummary(items)).font(.caption2).foregroundStyle(RomanescoTheme.secondaryInk).lineLimit(sourceLineLimit)
-                    }
-                    Spacer(minLength: 2)
-                }.contentShape(Rectangle())
+                ZStack(alignment: .top) {
+                    Color.clear
+                    Image(systemName: "square")
+                        .font(.body)
+                        .foregroundStyle(RomanescoTheme.secondaryInk)
+                        .padding(.top, 2)
+                }
+                .frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
+            .fixedSize(horizontal: true, vertical: false)
             .accessibilityLabel(RomanescoLocalization.format(
                 "shopping.aggregate.unpurchased",
                 table: "Generated",
@@ -172,47 +189,55 @@ struct ShoppingView: View {
                 sourceSummary(items)
             ))
             .accessibilityHint("Doppeltippen, um alle enthaltenen Einträge als gekauft zu markieren")
+            .accessibilityIdentifier(items.count == 1 ? "shopping.checkbox.\(items[0].id.uuidString)" : "shopping.aggregateCheckbox.\(aggregate.id)")
+
+            Button {
+                choosingAisle = items.count == 1
+                    ? ShoppingRowSelection(item: items[0])
+                    : ShoppingRowSelection(title: aggregate.displayText, items: items)
+            } label: {
+                HStack(alignment: .top, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(aggregate.displayText)
+                            .font(.body)
+                            .foregroundStyle(RomanescoTheme.primaryInk)
+                            .lineLimit(itemLineLimit)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(sourceSummary(items))
+                            .font(.caption)
+                            .foregroundStyle(RomanescoTheme.secondaryInk)
+                            .lineLimit(sourceLineLimit)
+                    }
+                    Spacer(minLength: 4)
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(RomanescoTheme.secondaryInk)
+                            .padding(.top, 4)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .layoutPriority(1)
+            .accessibilityHint("Doppeltippen, um die Einkaufskategorie auszuwählen")
             .accessibilityIdentifier(items.count == 1 ? "shopping.item.\(items[0].id.uuidString)" : "shopping.aggregate.\(aggregate.id)")
 
             if let review = aggregate.reviews.first {
                 MeasurementReviewButton(review: review)
             }
-
-            Menu {
-                ForEach(model.aisleOrder, id: \.self) { aisle in
-                    Button { Task { await model.move(items, to: aisle) } } label: {
-                        Label(aisle.localizedDisplayName, systemImage: items.first?.aisle == aisle ? "checkmark" : "folder")
-                    }
-                }
-                Divider()
-                if items.count == 1, let item = items.first {
-                    Button("Artikel bearbeiten", systemImage: "pencil") { editing = item }
-                } else {
-                    Button(RomanescoLocalization.format(
-                        "shopping.showContributions",
-                        table: "Generated",
-                        items.count
-                    ), systemImage: "list.bullet") {
-                        inspecting = ShoppingAggregateSelection(title: aggregate.displayText, items: items)
-                    }
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle").font(.body).foregroundStyle(.secondary)
-            }
-            .accessibilityLabel(RomanescoLocalization.format(
-                "shopping.aggregate.options",
-                table: "Generated",
-                aggregate.displayText
-            ))
         }
-        .listRowInsets(EdgeInsets(top: 3, leading: 16, bottom: 3, trailing: 12))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .listRowInsets(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 12))
         .listRowBackground(RomanescoTheme.surface)
         .accessibilityElement(children: .contain)
         .swipeActions {
             if items.count == 1, let item = items.first {
                 Button(role: .destructive) { Task { await model.delete(item) } } label: { Label("Löschen", systemImage: "trash") }
             } else {
-                Button { inspecting = ShoppingAggregateSelection(title: aggregate.displayText, items: items) } label: {
+                Button { details = ShoppingRowSelection(title: aggregate.displayText, items: items) } label: {
                     Label("Beiträge", systemImage: "list.bullet")
                 }.tint(RomanescoTheme.information)
             }
@@ -220,59 +245,63 @@ struct ShoppingView: View {
     }
 
     @ViewBuilder private func individualRow(_ item: ShoppingItem) -> some View {
-        HStack(spacing: 6) {
+        HStack(alignment: .top, spacing: 0) {
             Button { var value = item; value.purchased.toggle(); Task { await model.save(value) } } label: {
-                HStack(spacing: 8) {
+                ZStack(alignment: .top) {
+                    Color.clear
                     Image(systemName: item.purchased ? "checkmark.square.fill" : "square")
-                        .font(.body).foregroundStyle(item.purchased ? RomanescoTheme.success : RomanescoTheme.secondaryInk)
-                    Text(item.displayText)
                         .font(.body)
-                        .lineLimit(itemLineLimit)
-                        .strikethrough(item.purchased)
-                        .foregroundStyle(item.purchased ? .secondary : .primary)
-                    Spacer(minLength: 2)
-                }.contentShape(Rectangle())
+                        .foregroundStyle(item.purchased ? RomanescoTheme.success : RomanescoTheme.secondaryInk)
+                        .padding(.top, 2)
+                }
+                .frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
+            .fixedSize(horizontal: true, vertical: false)
             .accessibilityLabel(RomanescoLocalization.format(
                 item.purchased ? "shopping.item.purchased" : "shopping.item.unpurchased",
                 table: "Generated",
                 item.displayText
             ))
             .accessibilityHint("Doppeltippen, um den Einkaufsstatus zu ändern")
-            .accessibilityIdentifier("shopping.item.\(item.id.uuidString)")
+            .accessibilityIdentifier("shopping.checkbox.\(item.id.uuidString)")
 
-            Menu {
-                ForEach(model.aisleOrder, id: \.self) { aisle in
-                    Button {
-                        var value = item; value.aisle = aisle
-                        Task { await model.save(value) }
-                    } label: {
-                        Label(aisle.localizedDisplayName, systemImage: item.aisle == aisle ? "checkmark" : "folder")
+            Button { choosingAisle = ShoppingRowSelection(item: item) } label: {
+                HStack(alignment: .top, spacing: 6) {
+                    Text(item.displayText)
+                        .font(.body)
+                        .lineLimit(itemLineLimit)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .strikethrough(item.purchased)
+                        .foregroundStyle(item.purchased ? .secondary : .primary)
+                    Spacer(minLength: 4)
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(RomanescoTheme.secondaryInk)
+                            .padding(.top, 4)
+                            .accessibilityHidden(true)
                     }
                 }
-                Divider()
-                Button("Artikel bearbeiten", systemImage: "pencil") { editing = item }
-            } label: {
-                Image(systemName: "ellipsis.circle").font(.body).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+                .contentShape(Rectangle())
             }
-            .accessibilityLabel(RomanescoLocalization.format(
-                "shopping.item.category",
-                table: "Generated",
-                item.displayText
-            ))
-            .accessibilityIdentifier("shopping.category.\(item.id.uuidString)")
+            .buttonStyle(.plain)
+            .layoutPriority(1)
+            .accessibilityHint("Doppeltippen, um die Einkaufskategorie auszuwählen")
+            .accessibilityIdentifier("shopping.item.\(item.id.uuidString)")
         }
-        .listRowInsets(EdgeInsets(top: 3, leading: 16, bottom: 3, trailing: 12))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .listRowInsets(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 12))
         .listRowBackground(RomanescoTheme.surface)
         .accessibilityElement(children: .contain)
         .contextMenu {
-            Button("Bearbeiten", systemImage: "pencil") { editing = item }
+            Button("Bearbeiten", systemImage: "pencil") { details = ShoppingRowSelection(item: item) }
             Button("Löschen", systemImage: "trash", role: .destructive) {
                 Task { await model.delete(item) }
             }
         }
-        .swipeActions(edge: .leading) { Button("Bearbeiten", systemImage: "pencil") { editing = item }.tint(RomanescoTheme.information) }
+        .swipeActions(edge: .leading) { Button("Bearbeiten", systemImage: "pencil") { details = ShoppingRowSelection(item: item) }.tint(RomanescoTheme.information) }
         .swipeActions { Button(role: .destructive) { Task { await model.delete(item) } } label: { Label("Löschen", systemImage: "trash") } }
     }
     private func sourceSummary(_ items: [ShoppingItem]) -> String {
@@ -284,6 +313,22 @@ struct ShoppingView: View {
             return RomanescoLocalization.format("shopping.source.recipeCount", table: "Generated", recipes.count)
         }
         return RomanescoLocalization.format("shopping.source.entryCount", table: "Generated", items.count)
+    }
+    private func move(_ selection: ShoppingRowSelection, to aisle: Aisle) {
+        let ids = Set(selection.itemIDs)
+        Task { await model.moveShoppingItems(ids: ids, to: aisle) }
+    }
+
+    private var alphabeticalAisles: [Aisle] {
+        model.aisleOrder.sorted {
+            $0.localizedDisplayName.localizedStandardCompare($1.localizedDisplayName) == .orderedAscending
+        }
+    }
+
+    private func showPendingDetails() {
+        guard let pendingDetails else { return }
+        self.pendingDetails = nil
+        details = pendingDetails
     }
     private func clearPurchased() {
         Task {
@@ -307,6 +352,62 @@ struct ShoppingView: View {
     private func add() { let value = newItem; Task { if await model.addManual(value) { newItem = ""; newItemFocused = false } } }
 }
 
+private struct ShoppingAisleQuickPicker: View {
+    let selection: ShoppingRowSelection
+    let aisles: [Aisle]
+    let showDetails: () -> Void
+    let move: (Aisle) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button(action: showDetails) {
+                        Label("Details", systemImage: "info.circle")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(RomanescoTheme.secondaryInk)
+                    .listRowSeparator(.hidden)
+                }
+
+                Section {
+                    ForEach(aisles, id: \.self) { aisle in
+                        Button { move(aisle) } label: {
+                            HStack {
+                                Text(aisle.localizedDisplayName)
+                                    .foregroundStyle(RomanescoTheme.primaryInk)
+                                Spacer(minLength: 12)
+                                if selection.currentAisle == aisle {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(RomanescoTheme.accent)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .romanescoScrollableBackground()
+            .navigationTitle(selection.title)
+            .romanescoInlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen") { choosingAisleDismissAction() }
+                }
+            }
+        }
+    }
+
+    @Environment(\.dismiss) private var dismiss
+
+    private func choosingAisleDismissAction() {
+        dismiss()
+    }
+}
+
 private struct ShoppingProjectionInput: Hashable, Sendable {
     let items: [ShoppingItem]
     let aisleOrder: [Aisle]
@@ -317,52 +418,139 @@ private struct ShoppingProjectionInput: Hashable, Sendable {
     let symbols: IngredientMeasurementUnitSymbols
 }
 
-private struct ShoppingAggregateSelection: Identifiable {
+private struct ShoppingRowSelection: Identifiable {
     let id = UUID()
     let title: String
-    let items: [ShoppingItem]
+    let itemIDs: [EntityID]
+    let initialItems: [ShoppingItem]
+    let isAggregate: Bool
+
+    var currentAisle: Aisle? { initialItems.first?.aisle }
+
+    init(item: ShoppingItem) {
+        title = item.displayText
+        itemIDs = [item.id]
+        initialItems = [item]
+        isAggregate = false
+    }
+
+    init(title: String, items: [ShoppingItem]) {
+        self.title = title
+        itemIDs = items.map(\.id)
+        initialItems = items
+        isAggregate = true
+    }
 }
 
-private struct ShoppingAggregateDetailView: View {
+private struct ShoppingRowDetailView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    let selection: ShoppingAggregateSelection
+    let selection: ShoppingRowSelection
     @State private var editing: ShoppingItem?
+    @State private var item: ShoppingItem?
+    @State private var aisle: Aisle
+    @State private var purchased: Bool
+
+    init(selection: ShoppingRowSelection) {
+        self.selection = selection
+        let first = selection.initialItems.first
+        _item = State(initialValue: selection.isAggregate ? nil : first)
+        _aisle = State(initialValue: first?.aisle ?? .other)
+        _purchased = State(initialValue: selection.initialItems.allSatisfy(\.purchased))
+    }
+
+    private var currentItems: [ShoppingItem] {
+        let values = Dictionary(uniqueKeysWithValues: model.shoppingItems.map { ($0.id, $0) })
+        return selection.itemIDs.compactMap { values[$0] }
+    }
 
     var body: some View {
         NavigationStack {
-            List {
+            Form {
                 Section {
-                    ForEach(selection.items) { item in
-                        Button { editing = item } label: {
+                    Picker("Einkaufskategorie", selection: $aisle) {
+                        ForEach(model.aisleOrder, id: \.self) { aisle in
+                            Text(aisle.localizedDisplayName).tag(aisle)
+                        }
+                    }
+                    .accessibilityIdentifier("shoppingDetail.aisle")
+                    if selection.isAggregate {
+                        LabeledContent("Artikel", value: selection.title)
+                    } else if let item {
+                        TextField("Artikel", text: Binding(
+                            get: { item.displayText },
+                            set: { self.item?.displayText = $0 }
+                        ))
+                        .accessibilityIdentifier("shoppingEditor.name")
+                    }
+                    Toggle("Gekauft", isOn: $purchased)
+                    if !selection.isAggregate, let source = item?.recipeNameSnapshot {
+                        LabeledContent("Rezept", value: source)
+                    }
+                }
+
+                if selection.isAggregate {
+                    Section {
+                        ForEach(currentItems) { item in
+                            Button { editing = item } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(IngredientMeasurementFormatter.formatLine(
                                     item.displayText,
                                     multiplier: item.multiplier,
-                symbols: RomanescoLocalization.measurementUnitSymbols
+                                    symbols: RomanescoLocalization.measurementUnitSymbols
                                 ))
                                     .foregroundStyle(RomanescoTheme.primaryInk)
                                 Text(item.recipeNameSnapshot ?? String(localized: "Manueller Eintrag"))
                                     .font(.caption).foregroundStyle(RomanescoTheme.secondaryInk)
                             }
-                        }
-                        .swipeActions {
-                            Button(role: .destructive) { Task { await model.delete(item) } } label: {
-                                Label("Löschen", systemImage: "trash")
+                            }
+                            .accessibilityIdentifier("shoppingDetail.contribution.\(item.id.uuidString)")
+                            .swipeActions {
+                                Button(role: .destructive) { Task { await model.delete(item) } } label: {
+                                    Label("Löschen", systemImage: "trash")
+                                }
                             }
                         }
+                    } header: {
+                        Text("Beiträge")
+                    } footer: {
+                        Text("Die Beiträge bleiben getrennt gespeichert, damit Änderungen und Synchronisierung nachvollziehbar bleiben.")
                     }
-                } header: {
-                    Text(selection.title)
-                } footer: {
-                    Text("Die Beiträge bleiben getrennt gespeichert, damit Änderungen und Synchronisierung nachvollziehbar bleiben.")
                 }
             }
             .romanescoScrollableBackground()
-            .navigationTitle("Zusammengefasster Artikel")
+            .navigationTitle(selection.isAggregate ? String(localized: "Zusammengefasster Artikel") : String(localized: "Artikel bearbeiten"))
             .romanescoInlineNavigationTitle()
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Sichern") { save() }
+                        .disabled(!selection.isAggregate && (item?.displayText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true))
+                        .accessibilityIdentifier("shoppingDetail.save")
+                }
+            }
             .sheet(item: $editing) { ShoppingItemEditor(item: $0) }
+        }
+    }
+
+    private func save() {
+        if selection.isAggregate {
+            let ids = Set(selection.itemIDs)
+            Task {
+                await model.updateShoppingItems(ids: ids, aisle: aisle, purchased: purchased)
+                dismiss()
+            }
+        } else if var item {
+            if item.displayText != selection.initialItems.first?.displayText {
+                item.rawText = item.displayText
+                item.multiplier = 1
+            }
+            item.aisle = aisle
+            item.purchased = purchased
+            Task {
+                await model.save(item)
+                dismiss()
+            }
         }
     }
 }

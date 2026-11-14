@@ -18,6 +18,22 @@
         }
       }
     },
+    "%@ · %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
     "%@ Artikel entfernt" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -113,6 +129,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Accept %lld Meals"
+          }
+        }
+      }
+    },
+    "%lld Mahlzeitenvorschläge geprüft und übernommen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Mahlzeitenvorschläge geprüft und übernommen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld meal suggestions validated and accepted."
+          }
+        }
+      }
+    },
+    "%lld Rezepte" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld Rezepte"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld recipes"
           }
         }
       }
@@ -294,6 +342,38 @@
         }
       }
     },
+    "Aktiviere Apple Intelligence in den Systemeinstellungen, um den Planer zu verwenden." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiviere Apple Intelligence in den Systemeinstellungen, um den Planer zu verwenden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on Apple Intelligence in System Settings to use the planner."
+          }
+        }
+      }
+    },
+    "Aktiviere Apple Intelligence in den Systemeinstellungen, um die Integration zu verwenden." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiviere Apple Intelligence in den Systemeinstellungen, um die Integration zu verwenden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable Apple Intelligence in System Settings to use the integration."
+          }
+        }
+      }
+    },
     "Aktiviere iCloud, um die Sammlung privat auf deinen Geräten zu synchronisieren." : {
       "localizations" : {
         "de" : {
@@ -423,6 +503,23 @@
         }
       }
     },
+    "An den Meal-Plan-Parser übergebener Text" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An den Meal-Plan-Parser übergebener Text"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text Passed to the Meal-Plan Parser"
+          }
+        }
+      }
+    },
     "Analysiere …" : {
       "localizations" : {
         "de" : {
@@ -504,6 +601,22 @@
         }
       }
     },
+    "Änderungen werden erst beim Übernehmen im gemeinsamen Wochenplan gespeichert." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Änderungen werden erst beim Übernehmen im gemeinsamen Wochenplan gespeichert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes are saved to the shared meal plan only when you apply the draft."
+          }
+        }
+      }
+    },
     "Änderungsverlauf" : {
       "localizations" : {
         "de" : {
@@ -516,6 +629,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Change History"
+          }
+        }
+      }
+    },
+    "Anfrage" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anfrage"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request"
+          }
+        }
+      }
+    },
+    "Anfrage nicht aufgezeichnet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anfrage nicht aufgezeichnet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request not recorded"
+          }
+        }
+      }
+    },
+    "Anfrage-JSON kopieren" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anfrage-JSON kopieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Request JSON"
+          }
+        }
+      }
+    },
+    "Ansicht" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ansicht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View"
           }
         }
       }
@@ -553,6 +730,70 @@
         }
       }
     },
+    "Apple Intelligence analysiert dieses Rezept" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence analysiert dieses Rezept"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence is analyzing this recipe"
+          }
+        }
+      }
+    },
+    "Apple Intelligence bearbeitet bereits eine Anfrage." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence bearbeitet bereits eine Anfrage."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence is already processing a request."
+          }
+        }
+      }
+    },
+    "Apple Intelligence hat keinen gültigen Entwurf erstellt. Versuche es bitte erneut." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence hat keinen gültigen Entwurf erstellt. Versuche es bitte erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence did not create a valid draft. Please try again."
+          }
+        }
+      }
+    },
+    "Apple Intelligence ist auf diesem Mac verfügbar." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence ist auf diesem Mac verfügbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence is available on this Mac."
+          }
+        }
+      }
+    },
     "Apple Intelligence ist ausgeschaltet" : {
       "localizations" : {
         "de" : {
@@ -585,7 +826,72 @@
         }
       }
     },
+    "Apple Intelligence kann das passendste integrierte Gewichtsprofil auswählen. Der eigentliche Umrechnungswert stammt immer aus Romanescos geprüftem lokalen Katalog." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence kann das passendste integrierte Gewichtsprofil auswählen. Der eigentliche Umrechnungswert stammt immer aus Romanescos geprüftem lokalen Katalog."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence can select the closest built-in weight profile. The conversion value itself always comes from Romanesco’s verified local catalog."
+          }
+        }
+      }
+    },
+    "Apple Intelligence konnte diese Anfrage nicht bearbeiten. Formuliere sie bitte anders." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence konnte diese Anfrage nicht bearbeiten. Formuliere sie bitte anders."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence couldn’t process this request. Try phrasing it differently."
+          }
+        }
+      }
+    },
+    "Apple Intelligence verfügbar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence verfügbar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence Available"
+          }
+        }
+      }
+    },
+    "Apple Intelligence wird geprüft …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence wird geprüft …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking Apple Intelligence…"
+          }
+        }
+      }
+    },
     "Apple Intelligence-Diagnose" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -649,6 +955,22 @@
         }
       }
     },
+    "Auf den Parkplatz legen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf den Parkplatz legen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Parking"
+          }
+        }
+      }
+    },
     "Auf diesem Gerät" : {
       "localizations" : {
         "de" : {
@@ -699,6 +1021,22 @@
         }
       }
     },
+    "Auf diesem Gerät sicher gespeichert" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf diesem Gerät sicher gespeichert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stored Safely on This Device"
+          }
+        }
+      }
+    },
     "Auf diesem Gerät wiederhergestellt" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -716,18 +1054,18 @@
         }
       }
     },
-    "Auf diesem Gerät sicher gespeichert" : {
+    "Auf einen anderen Tag verschieben" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auf diesem Gerät sicher gespeichert"
+            "value" : "Auf einen anderen Tag verschieben"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stored Safely on This Device"
+            "value" : "Move to Another Day"
           }
         }
       }
@@ -760,6 +1098,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Selected"
+          }
+        }
+      }
+    },
+    "Auswertung" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auswertung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parsing"
+          }
+        }
+      }
+    },
+    "Auswertung kopieren" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auswertung kopieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Parsing Details"
           }
         }
       }
@@ -808,6 +1178,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Contributions"
+          }
+        }
+      }
+    },
+    "Bereits im Wochenplan" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereits im Wochenplan"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already in Meal Plan"
+          }
+        }
+      }
+    },
+    "Berücksichtigte vorherige Nachrichten: %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berücksichtigte vorherige Nachrichten: %lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous messages considered: %lld"
           }
         }
       }
@@ -972,6 +1375,22 @@
         }
       }
     },
+    "ChatGPT → Romanesco" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ChatGPT → Romanesco"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ChatGPT → Romanesco"
+          }
+        }
+      }
+    },
     "ChatGPT antwortet …" : {
       "localizations" : {
         "de" : {
@@ -1004,38 +1423,6 @@
         }
       }
     },
-    "Für diese Woche ausgewählt" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Für diese Woche ausgewählt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Selected for this week"
-          }
-        }
-      }
-    },
-    "Hier ist ein Entwurf aus deinen Romanesco-Rezepten." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hier ist ein Entwurf aus deinen Romanesco-Rezepten."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Here is a draft using your Romanesco recipes."
-          }
-        }
-      }
-    },
     "ChatGPT hat keinen gültigen Entwurf erstellt. Versuche es bitte erneut." : {
       "localizations" : {
         "de" : {
@@ -1064,6 +1451,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ChatGPT is not connected."
+          }
+        }
+      }
+    },
+    "ChatGPT-Anfragen aus dem KI-Planer erscheinen hier." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ChatGPT-Anfragen aus dem KI-Planer erscheinen hier."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ChatGPT requests from AI Planner appear here."
           }
         }
       }
@@ -1164,6 +1567,38 @@
         }
       }
     },
+    "Das Apple-Intelligence-Modell wird noch vorbereitet. Versuche es später erneut." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Apple-Intelligence-Modell wird noch vorbereitet. Versuche es später erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Apple Intelligence model is still being prepared. Try again later."
+          }
+        }
+      }
+    },
+    "Das ChatGPT-Konto ist verbunden, aber die verfügbaren Modelle konnten nicht geladen werden: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ChatGPT-Konto ist verbunden, aber die verfügbaren Modelle konnten nicht geladen werden: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The ChatGPT account is connected, but the available models could not be loaded: %@"
+          }
+        }
+      }
+    },
     "Das Modell wird möglicherweise noch geladen. Versuche es später erneut." : {
       "localizations" : {
         "de" : {
@@ -1192,6 +1627,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The on-device model is not available on this device."
+          }
+        }
+      }
+    },
+    "Das On-Device-Modell ist bereit. Romanesco kann damit bei Bedarf ein bekanntes Referenzprofil auswählen; Umrechnungswerte werden nicht vom Modell erfunden." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das On-Device-Modell ist bereit. Romanesco kann damit bei Bedarf ein bekanntes Referenzprofil auswählen; Umrechnungswerte werden nicht vom Modell erfunden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The on-device model is ready. Romanesco can use it to select a known reference profile when needed; conversion values are never invented by the model."
           }
         }
       }
@@ -1245,6 +1696,22 @@
         }
       }
     },
+    "Das System meldet das Hauptmodell als verfügbar, aber eine erforderliche lokale Modellkomponente fehlt. Teste die Vorhersage auf einem unterstützten Gerät." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das System meldet das Hauptmodell als verfügbar, aber eine erforderliche lokale Modellkomponente fehlt. Teste die Vorhersage auf einem unterstützten Gerät."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The system reports the main model as available, but a required local model component is missing. Test the prediction on a supported device."
+          }
+        }
+      }
+    },
     "Daten" : {
       "localizations" : {
         "de" : {
@@ -1277,111 +1744,8 @@
         }
       }
     },
-    "Diagnose" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diagnose"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diagnostics"
-          }
-        }
-      }
-    },
-    "Aktiviere Apple Intelligence in den Systemeinstellungen, um die Integration zu verwenden." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Aktiviere Apple Intelligence in den Systemeinstellungen, um die Integration zu verwenden." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Enable Apple Intelligence in System Settings to use the integration." } }
-      }
-    },
-    "Apple Intelligence kann das passendste integrierte Gewichtsprofil auswählen. Der eigentliche Umrechnungswert stammt immer aus Romanescos geprüftem lokalen Katalog." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence kann das passendste integrierte Gewichtsprofil auswählen. Der eigentliche Umrechnungswert stammt immer aus Romanescos geprüftem lokalen Katalog." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence can select the closest built-in weight profile. The conversion value itself always comes from Romanesco’s verified local catalog." } }
-      }
-    },
-    "Apple Intelligence verfügbar" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence verfügbar" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence Available" } }
-      }
-    },
-    "Das On-Device-Modell ist bereit. Romanesco kann damit bei Bedarf ein bekanntes Referenzprofil auswählen; Umrechnungswerte werden nicht vom Modell erfunden." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Das On-Device-Modell ist bereit. Romanesco kann damit bei Bedarf ein bekanntes Referenzprofil auswählen; Umrechnungswerte werden nicht vom Modell erfunden." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "The on-device model is ready. Romanesco can use it to select a known reference profile when needed; conversion values are never invented by the model." } }
-      }
-    },
-    "Erneut prüfen" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Erneut prüfen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Check Again" } }
-      }
-    },
-    "KI-Integration" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "KI-Integration" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "AI Integration" } }
-      }
-    },
-    "Mit iCloud bleibt diese Sammlung auf deinen Geräten aktuell. Das Teilen ist optional und ermöglicht einer weiteren Person, dieselbe Sammlung zu verwenden." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Mit iCloud bleibt diese Sammlung auf deinen Geräten aktuell. Das Teilen ist optional und ermöglicht einer weiteren Person, dieselbe Sammlung zu verwenden." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Use iCloud to keep this collection up to date on your devices. Sharing is optional and lets another person use the same collection." } }
-      }
-    },
-    "Romanesco kann Apple Intelligence auf diesem Mac für Zutatenumrechnungen verwenden. Die Funktion arbeitet auf dem Gerät und bleibt optional." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Romanesco kann Apple Intelligence auf diesem Mac für Zutatenumrechnungen verwenden. Die Funktion arbeitet auf dem Gerät und bleibt optional." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Romanesco can use Apple Intelligence on this Mac for ingredient conversions. The feature runs on-device and remains optional." } }
-      }
-    },
-    "Sammlung" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Sammlung" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Collection" } }
-      }
-    },
-    "Tassenangaben für trockene Zutaten" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Tassenangaben für trockene Zutaten" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Cup Measurements for Dry Ingredients" } }
-      }
-    },
-    "Unsichere automatische Zuordnungen werden vor dem Speichern zur Prüfung angezeigt. Ohne sichere Zuordnung bleibt die ursprüngliche Tassenangabe erhalten." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Unsichere automatische Zuordnungen werden vor dem Speichern zur Prüfung angezeigt. Ohne sichere Zuordnung bleibt die ursprüngliche Tassenangabe erhalten." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Uncertain automatic matches are shown for review before saving. Without a safe match, the original cup measurement is preserved." } }
-      }
-    },
-    "Zutatenumrechnung" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Zutatenumrechnung" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ingredient Conversions" } }
-      }
-    },
-    "iCloud-Status, Personen und letzte Synchronisierung" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud-Status, Personen und letzte Synchronisierung"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud status, people, and last sync"
-          }
-        }
-      }
-    },
     "Datenformat" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1393,6 +1757,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Data Format"
+          }
+        }
+      }
+    },
+    "Dauer" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dauer"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duration"
           }
         }
       }
@@ -1413,6 +1794,71 @@
         }
       }
     },
+    "Dein Name" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Name"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Name"
+          }
+        }
+      }
+    },
+    "Deine Sammlung wird privat über iCloud zwischen deinen Geräten synchronisiert. Das Teilen mit der Familie aktivierst du später separat." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Sammlung wird privat über iCloud zwischen deinen Geräten synchronisiert. Das Teilen mit der Familie aktivierst du später separat."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your collection is synchronized privately between your devices through iCloud. You can enable family sharing separately later."
+          }
+        }
+      }
+    },
+    "Dekodierte strukturierte Antwort" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dekodierte strukturierte Antwort"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decoded Structured Response"
+          }
+        }
+      }
+    },
+    "Der Entwurf wurde in den Wochenplan übernommen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Entwurf wurde in den Wochenplan übernommen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The draft was added to the meal plan."
+          }
+        }
+      }
+    },
     "Der Paprika-Import ist für die einmalige Übernahme gedacht. Romanesco-Sicherungen enthalten die vollständige Sammlung einschließlich Planung und Einkaufsliste." : {
       "localizations" : {
         "de" : {
@@ -1425,22 +1871,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Paprika import is intended for a one-time migration. Romanesco backups contain the complete collection, including meal planning and the shopping list."
-          }
-        }
-      }
-    },
-    "Das System meldet das Hauptmodell als verfügbar, aber eine erforderliche lokale Modellkomponente fehlt. Teste die Vorhersage auf einem unterstützten Gerät." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das System meldet das Hauptmodell als verfügbar, aber eine erforderliche lokale Modellkomponente fehlt. Teste die Vorhersage auf einem unterstützten Gerät."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The system reports the main model as available, but a required local model component is missing. Test the prediction on a supported device."
           }
         }
       }
@@ -1509,6 +1939,39 @@
         }
       }
     },
+    "Details anzeigen …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Details anzeigen …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Details…"
+          }
+        }
+      }
+    },
+    "Diagnose" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnose"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostics"
+          }
+        }
+      }
+    },
     "Die Antwort der ChatGPT-Anmeldung war ungültig." : {
       "localizations" : {
         "de" : {
@@ -1553,22 +2016,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Contributions remain stored separately so changes and synchronization stay traceable."
-          }
-        }
-      }
-    },
-    "Das ChatGPT-Konto ist verbunden, aber die verfügbaren Modelle konnten nicht geladen werden: %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das ChatGPT-Konto ist verbunden, aber die verfügbaren Modelle konnten nicht geladen werden: %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The ChatGPT account is connected, but the available models could not be loaded: %@"
           }
         }
       }
@@ -1685,6 +2132,22 @@
         }
       }
     },
+    "Die Diagnosedaten sind nur im Arbeitsspeicher vorhanden und können nicht wiederhergestellt werden." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Diagnosedaten sind nur im Arbeitsspeicher vorhanden und können nicht wiederhergestellt werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The diagnostic data exists only in memory and cannot be recovered."
+          }
+        }
+      }
+    },
     "Die erzeugte Antwort enthielt keinen verwendbaren Cup-Wert." : {
       "localizations" : {
         "de" : {
@@ -1782,6 +2245,54 @@
         }
       }
     },
+    "Die Unterhaltung ist zu lang. Beginne einen neuen Entwurf und versuche es erneut." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Unterhaltung ist zu lang. Beginne einen neuen Entwurf und versuche es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The conversation is too long. Start a new draft and try again."
+          }
+        }
+      }
+    },
+    "Diese ausstehende Einladung wird ungültig." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese ausstehende Einladung wird ungültig."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This pending invitation will no longer be valid."
+          }
+        }
+      }
+    },
+    "Diese bereits gespeicherte Mahlzeit wird aus dem gemeinsamen Wochenplan gelöscht." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese bereits gespeicherte Mahlzeit wird aus dem gemeinsamen Wochenplan gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This saved meal will be removed from the shared meal plan."
+          }
+        }
+      }
+    },
     "Diese Entscheidung gilt nur für „%@“ und kann später unter Einstellungen › Cup-Umrechnungen geändert werden." : {
       "localizations" : {
         "de" : {
@@ -1794,6 +2305,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This decision applies only to “%@” and can be changed later under Settings › Cup Conversions."
+          }
+        }
+      }
+    },
+    "Diese macOS-Version unterstützt den KI-Planer nicht." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese macOS-Version unterstützt den KI-Planer nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This version of macOS doesn’t support the AI Planner."
           }
         }
       }
@@ -1846,18 +2373,50 @@
         }
       }
     },
-    "Dieses Gerät wird nicht unterstützt" : {
+    "Diese Woche möglichst wenig Aufwand und viel Abwechslung." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dieses Gerät wird nicht unterstützt"
+            "value" : "Diese Woche möglichst wenig Aufwand und viel Abwechslung."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This Device Is Not Supported"
+            "value" : "Keep effort low and variety high this week."
+          }
+        }
+      }
+    },
+    "Dieser Mac unterstützt Apple Intelligence nicht." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac unterstützt Apple Intelligence nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac doesn’t support Apple Intelligence."
+          }
+        }
+      }
+    },
+    "Dieser Name wird den anderen Personen im Haushalt angezeigt und über iCloud synchronisiert." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Name wird den anderen Personen im Haushalt angezeigt und über iCloud synchronisiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This name is shown to the other people in your household and synced through iCloud."
           }
         }
       }
@@ -1874,6 +2433,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This Device"
+          }
+        }
+      }
+    },
+    "Dieses Gerät wird nicht unterstützt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät wird nicht unterstützt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Device Is Not Supported"
           }
         }
       }
@@ -1926,6 +2501,22 @@
         }
       }
     },
+    "Doppeltippen, um die Einkaufskategorie auszuwählen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doppeltippen, um die Einkaufskategorie auszuwählen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double-tap to choose the shopping category"
+          }
+        }
+      }
+    },
     "Du" : {
       "localizations" : {
         "de" : {
@@ -1938,6 +2529,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You"
+          }
+        }
+      }
+    },
+    "Du → Romanesco" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du → Romanesco"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You → Romanesco"
+          }
+        }
+      }
+    },
+    "Du kannst zunächst lokal beginnen. Die Synchronisierung zwischen deinen Geräten und das Teilen mit der Familie lassen sich später getrennt aktivieren." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kannst zunächst lokal beginnen. Die Synchronisierung zwischen deinen Geräten und das Teilen mit der Familie lassen sich später getrennt aktivieren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can begin locally. Sync across your devices and sharing with family can be enabled separately later."
           }
         }
       }
@@ -1958,6 +2582,22 @@
         }
       }
     },
+    "Du wurdest zu „%@“ eingeladen. Romanesco erstellt zuerst eine Wiederherstellungssicherung von „%@“. Die neue Sammlung wird vor dem Wechsel anhand ihrer iCloud-Daten geprüft. In iCloud werden keine Daten gelöscht." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du wurdest zu „%1$@“ eingeladen. Romanesco erstellt zuerst eine Wiederherstellungssicherung von „%2$@“. Die neue Sammlung wird vor dem Wechsel anhand ihrer iCloud-Daten geprüft. In iCloud werden keine Daten gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You were invited to “%1$@”. Romanesco first creates a recovery backup of “%2$@”. The new collection is validated against its iCloud data before switching. No data is deleted from iCloud."
+          }
+        }
+      }
+    },
     "Dunkel" : {
       "localizations" : {
         "de" : {
@@ -1970,6 +2610,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dark"
+          }
+        }
+      }
+    },
+    "Eigene Sammlung" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene Sammlung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My Collection"
           }
         }
       }
@@ -2171,6 +2827,7 @@
       }
     },
     "Einladung annehmen" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2198,6 +2855,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invitation Pending"
+          }
+        }
+      }
+    },
+    "Einladung erhalten?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladung erhalten?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Received an Invitation?"
           }
         }
       }
@@ -2284,6 +2957,38 @@
         }
       }
     },
+    "Einladung zurückziehen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladung zurückziehen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revoke Invitation"
+          }
+        }
+      }
+    },
+    "Einladung zurückziehen?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladung zurückziehen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revoke Invitation?"
+          }
+        }
+      }
+    },
     "Einstellungen" : {
       "localizations" : {
         "de" : {
@@ -2332,6 +3037,39 @@
         }
       }
     },
+    "Endpunkt" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endpunkt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endpoint"
+          }
+        }
+      }
+    },
+    "Enthält möglicherweise Rezepttexte und persönliche Planungsangaben. Nur bis zum Beenden von Romanesco gespeichert." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enthält möglicherweise Rezepttexte und persönliche Planungsangaben. Nur bis zum Beenden von Romanesco gespeichert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "May contain recipe text and personal planning details. Stored only until Romanesco quits."
+          }
+        }
+      }
+    },
     "Entscheidung vergessen" : {
       "localizations" : {
         "de" : {
@@ -2364,6 +3102,22 @@
         }
       }
     },
+    "Erfolgreich" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erfolgreich"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Succeeded"
+          }
+        }
+      }
+    },
     "Erledigt" : {
       "localizations" : {
         "de" : {
@@ -2376,6 +3130,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Done"
+          }
+        }
+      }
+    },
+    "Erneut prüfen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut prüfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check Again"
           }
         }
       }
@@ -2397,6 +3167,7 @@
       }
     },
     "Ersetzen & beitreten" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2476,6 +3247,22 @@
         }
       }
     },
+    "Es wurden keine passenden Rezepte gefunden." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es wurden keine passenden Rezepte gefunden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No suitable recipes were found."
+          }
+        }
+      }
+    },
     "Eure Rezepte, Mahlzeiten und Einkäufe an einem Ort." : {
       "localizations" : {
         "de" : {
@@ -2488,6 +3275,89 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your recipes, meals, and shopping in one place."
+          }
+        }
+      }
+    },
+    "Exakte Anfrage" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exakte Anfrage"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exact Request"
+          }
+        }
+      }
+    },
+    "Exakte Rohantwort" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exakte Rohantwort"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exact Raw Response"
+          }
+        }
+      }
+    },
+    "Exakter JSON-Body" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exakter JSON-Body"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exact JSON Body"
+          }
+        }
+      }
+    },
+    "Exakter SSE-Datenstrom" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exakter SSE-Datenstrom"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exact SSE Stream"
+          }
+        }
+      }
+    },
+    "Extrahierte Ausgabe" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extrahierte Ausgabe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extracted Output"
           }
         }
       }
@@ -2536,6 +3406,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Error"
+          }
+        }
+      }
+    },
+    "Fehlgeschlagen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fehlgeschlagen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed"
           }
         }
       }
@@ -2716,6 +3602,22 @@
         }
       }
     },
+    "Freies Abendessen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freies Abendessen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Dinner"
+          }
+        }
+      }
+    },
     "Füge einen Artikel hinzu oder übernimm Zutaten aus einem Rezept." : {
       "localizations" : {
         "de" : {
@@ -2748,6 +3650,38 @@
         }
       }
     },
+    "Für diese Woche ausgewählt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für diese Woche ausgewählt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selected for this week"
+          }
+        }
+      }
+    },
+    "Für diese Woche sind keine freien Abendessen mehr vorhanden." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für diese Woche sind keine freien Abendessen mehr vorhanden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There are no open dinners left this week."
+          }
+        }
+      }
+    },
     "Für dieses ChatGPT-Konto ist kein Modell verfügbar." : {
       "localizations" : {
         "de" : {
@@ -2776,6 +3710,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This recipe does not have any cooking steps yet."
+          }
+        }
+      }
+    },
+    "Für einen Tag einplanen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für einen Tag einplanen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schedule for a Day"
+          }
+        }
+      }
+    },
+    "Für KI-Änderungen entsperren" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für KI-Änderungen entsperren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock for AI Changes"
+          }
+        }
+      }
+    },
+    "Für KI-Änderungen gesperrt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für KI-Änderungen gesperrt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locked Against AI Changes"
+          }
+        }
+      }
+    },
+    "Für KI-Änderungen offen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für KI-Änderungen offen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open to AI Changes"
+          }
+        }
+      }
+    },
+    "Für KI-Änderungen sperren" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für KI-Änderungen sperren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lock Against AI Changes"
           }
         }
       }
@@ -2941,6 +3955,22 @@
         }
       }
     },
+    "Geparkte Mahlzeit bearbeiten" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geparkte Mahlzeit bearbeiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Parked Meal"
+          }
+        }
+      }
+    },
     "Geplante Mahlzeiten" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3007,6 +4037,54 @@
         }
       }
     },
+    "Geschützte Mahlzeiten: %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschützte Mahlzeiten: %lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protected meals: %lld"
+          }
+        }
+      }
+    },
+    "Gespeicherte Mahlzeit bearbeiten" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeicherte Mahlzeit bearbeiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Saved Meal"
+          }
+        }
+      }
+    },
+    "Gespeicherte Mahlzeiten können nur von dir geändert werden." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeicherte Mahlzeiten können nur von dir geändert werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only you can change saved meals."
+          }
+        }
+      }
+    },
     "Gespeicherte Versionen" : {
       "localizations" : {
         "de" : {
@@ -3019,6 +4097,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saved Versions"
+          }
+        }
+      }
+    },
+    "Gespräch" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespräch"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversation"
           }
         }
       }
@@ -3119,6 +4213,22 @@
         }
       }
     },
+    "Hier ist ein Entwurf aus deinen Romanesco-Rezepten." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier ist ein Entwurf aus deinen Romanesco-Rezepten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Here is a draft using your Romanesco recipes."
+          }
+        }
+      }
+    },
     "Hinzufügen" : {
       "localizations" : {
         "de" : {
@@ -3131,6 +4241,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add"
+          }
+        }
+      }
+    },
+    "HTTP-Header" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP-Header"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP Headers"
+          }
+        }
+      }
+    },
+    "HTTP-Status und Header" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP-Status und Header"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP Status and Headers"
           }
         }
       }
@@ -3215,18 +4359,18 @@
         }
       }
     },
-    "iCloud-Synchronisierung konnte nicht abgeschlossen werden. Deine lokalen Daten wurden nicht gelöscht." : {
+    "iCloud ist auf diesem Gerät nicht verfügbar. Du kannst Romanesco trotzdem lokal verwenden und die Synchronisierung später aktivieren." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud-Synchronisierung konnte nicht abgeschlossen werden. Deine lokalen Daten wurden nicht gelöscht."
+            "value" : "iCloud ist auf diesem Gerät nicht verfügbar. Du kannst Romanesco trotzdem lokal verwenden und die Synchronisierung später aktivieren."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud synchronization couldn’t be completed. Your local data was not deleted."
+            "value" : "iCloud is not available on this device. You can still use Romanesco locally and enable synchronization later."
           }
         }
       }
@@ -3243,6 +4387,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turning On iCloud…"
+          }
+        }
+      }
+    },
+    "iCloud-Sammlung auf diesem Mac verwenden?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud-Sammlung auf diesem Mac verwenden?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use the iCloud collection on this Mac?"
+          }
+        }
+      }
+    },
+    "iCloud-Status, Personen und letzte Synchronisierung" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud-Status, Personen und letzte Synchronisierung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud status, people, and last sync"
           }
         }
       }
@@ -3280,7 +4457,24 @@
         }
       }
     },
+    "iCloud-Synchronisierung konnte nicht abgeschlossen werden. Deine lokalen Daten wurden nicht gelöscht." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud-Synchronisierung konnte nicht abgeschlossen werden. Deine lokalen Daten wurden nicht gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud synchronization couldn’t be completed. Your local data was not deleted."
+          }
+        }
+      }
+    },
     "Ihr könnt zunächst lokal beginnen und die Sammlung später über iCloud teilen." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3376,6 +4570,55 @@
         }
       }
     },
+    "In iCloud gefunden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In iCloud gefunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Found in iCloud"
+          }
+        }
+      }
+    },
+    "In iCloud wurde bereits „%@“ gefunden. „%@“ auf diesem Mac wird nicht zusammengeführt oder überschrieben: Romanesco erstellt zuerst eine vollständige Wiederherstellungssicherung und prüft die iCloud-Sammlung einschließlich ihrer Fotos. In iCloud werden keine Daten gelöscht." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In iCloud wurde bereits „%1$@“ gefunden. „%2$@“ auf diesem Mac wird nicht zusammengeführt oder überschrieben: Romanesco erstellt zuerst eine vollständige Wiederherstellungssicherung und prüft die iCloud-Sammlung einschließlich ihrer Fotos. In iCloud werden keine Daten gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” already exists in iCloud. “%2$@” on this Mac will not be merged or overwritten: Romanesco first creates a complete recovery backup and validates the iCloud collection, including its photos. No data is deleted from iCloud."
+          }
+        }
+      }
+    },
+    "Inhalt kopieren" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inhalt kopieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Content"
+          }
+        }
+      }
+    },
     "Installiere Romanesco und stelle sicher, dass du auf diesem Gerät bei iCloud angemeldet bist. Öffne danach die Einladung aus Nachrichten oder Mail und wähle „Annehmen“. Du musst keine eigene Sammlung erstellen." : {
       "localizations" : {
         "de" : {
@@ -3404,6 +4647,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sync Now"
+          }
+        }
+      }
+    },
+    "Kann Rezepttexte und persönliche Planungsangaben enthalten. Wird nur bis zum Beenden von Romanesco gespeichert." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kann Rezepttexte und persönliche Planungsangaben enthalten. Wird nur bis zum Beenden von Romanesco gespeichert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "May contain recipe text and personal planning details. Stored only until Romanesco quits."
           }
         }
       }
@@ -3569,6 +4829,22 @@
         }
       }
     },
+    "Keine Daten" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Daten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Data"
+          }
+        }
+      }
+    },
     "Keine gelöschten Rezepte" : {
       "localizations" : {
         "de" : {
@@ -3613,6 +4889,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No AI"
+          }
+        }
+      }
+    },
+    "Keine Kommunikation ausgewählt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Kommunikation ausgewählt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Communication Selected"
           }
         }
       }
@@ -3697,6 +4989,38 @@
         }
       }
     },
+    "KI-Integration" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KI-Integration"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI Integration"
+          }
+        }
+      }
+    },
+    "KI-Planer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KI-Planer"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI Planner"
+          }
+        }
+      }
+    },
     "Kochansicht" : {
       "localizations" : {
         "de" : {
@@ -3761,6 +5085,38 @@
         }
       }
     },
+    "Kommunikation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kommunikation"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Communication"
+          }
+        }
+      }
+    },
+    "Kommunikationsverlauf löschen?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kommunikationsverlauf löschen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Communication History?"
+          }
+        }
+      }
+    },
     "Konflikt prüfen" : {
       "localizations" : {
         "de" : {
@@ -3793,6 +5149,22 @@
         }
       }
     },
+    "Kontextzusammenfassung nicht verfügbar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontextzusammenfassung nicht verfügbar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Context summary unavailable"
+          }
+        }
+      }
+    },
     "Kopiere die Adresse eines Rezepts im Browser. Romanesco liest die Zwischenablage erst, wenn du auf Einfügen tippst." : {
       "localizations" : {
         "de" : {
@@ -3809,18 +5181,34 @@
         }
       }
     },
-    "Legt den ersten Tag der Woche im Wochenplan und im KI-Planer fest. Diese Einstellung gilt nur auf diesem Gerät." : {
+    "Kopieren" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Legt den ersten Tag der Woche im Wochenplan und im KI-Planer fest. Diese Einstellung gilt nur auf diesem Gerät."
+            "value" : "Kopieren"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sets the first day of the week in the meal plan and AI planner. This setting applies only on this device."
+            "value" : "Copy"
+          }
+        }
+      }
+    },
+    "Läuft" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running"
           }
         }
       }
@@ -3837,6 +5225,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Create the first category above."
+          }
+        }
+      }
+    },
+    "Legt den ersten Tag der Woche im Wochenplan und im KI-Planer fest. Diese Einstellung gilt nur auf diesem Gerät." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legt den ersten Tag der Woche im Wochenplan und im KI-Planer fest. Diese Einstellung gilt nur auf diesem Gerät."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sets the first day of the week in the meal plan and AI planner. This setting applies only on this device."
           }
         }
       }
@@ -3873,6 +5277,22 @@
         }
       }
     },
+    "LLM-Kommunikation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LLM-Kommunikation"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LLM Communication"
+          }
+        }
+      }
+    },
     "Lokale Änderungen" : {
       "localizations" : {
         "de" : {
@@ -3885,6 +5305,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Local Changes"
+          }
+        }
+      }
+    },
+    "Lokale Daten bleiben auf diesem Gerät. Sobald iCloud verfügbar ist, kannst du die Synchronisierung in den Einstellungen aktivieren." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lokale Daten bleiben auf diesem Gerät. Sobald iCloud verfügbar ist, kannst du die Synchronisierung in den Einstellungen aktivieren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local data stays on this device. When iCloud becomes available, you can enable synchronization in Settings."
           }
         }
       }
@@ -3906,6 +5342,7 @@
       }
     },
     "Lokale Sammlung ersetzen?" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3997,6 +5434,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Meal"
+          }
+        }
+      }
+    },
+    "Mahlzeit löschen?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mahlzeit löschen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Meal?"
+          }
+        }
+      }
+    },
+    "Mahlzeiten hier zwischenparken" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mahlzeiten hier zwischenparken"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Park meals here"
+          }
+        }
+      }
+    },
+    "Manuell ausgewählt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manuell ausgewählt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selected Manually"
           }
         }
       }
@@ -4129,6 +5614,55 @@
         }
       }
     },
+    "Mit iCloud bleibt diese Sammlung auf deinen Geräten aktuell. Das Teilen ist optional und ermöglicht einer weiteren Person, dieselbe Sammlung zu verwenden." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit iCloud bleibt diese Sammlung auf deinen Geräten aktuell. Das Teilen ist optional und ermöglicht einer weiteren Person, dieselbe Sammlung zu verwenden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use iCloud to keep this collection up to date on your devices. Sharing is optional and lets another person use the same collection."
+          }
+        }
+      }
+    },
+    "Mit iCloud erstellen" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit iCloud erstellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create with iCloud"
+          }
+        }
+      }
+    },
+    "Mit iCloud fortfahren" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit iCloud fortfahren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue with iCloud"
+          }
+        }
+      }
+    },
     "Mit iCloud verbunden" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4179,6 +5713,22 @@
         }
       }
     },
+    "Mittwoch sind wir unterwegs. Sonntag kommen vier Gäste." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mittwoch sind wir unterwegs. Sonntag kommen vier Gäste."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We’re out on Wednesday. Four guests are coming Sunday."
+          }
+        }
+      }
+    },
     "ml" : {
       "localizations" : {
         "de" : {
@@ -4211,22 +5761,6 @@
         }
       }
     },
-    "Modelle erneut laden" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modelle erneut laden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reload Models"
-          }
-        }
-      }
-    },
     "Modell noch nicht bereit" : {
       "localizations" : {
         "de" : {
@@ -4239,6 +5773,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Model Not Ready"
+          }
+        }
+      }
+    },
+    "Modelle erneut laden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelle erneut laden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reload Models"
           }
         }
       }
@@ -4303,6 +5853,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Message to ChatGPT"
+          }
+        }
+      }
+    },
+    "Nachricht an Romanesco" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachricht an Romanesco"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message Romanesco"
+          }
+        }
+      }
+    },
+    "Nachricht senden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachricht senden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Message"
           }
         }
       }
@@ -4420,7 +6002,25 @@
         }
       }
     },
+    "Neue Sammlung" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue Sammlung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Collection"
+          }
+        }
+      }
+    },
     "Neue Sammlung erstellen" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4432,6 +6032,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Create New Collection"
+          }
+        }
+      }
+    },
+    "Neuen Entwurf beginnen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuen Entwurf beginnen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start New Draft"
           }
         }
       }
@@ -4500,6 +6116,22 @@
         }
       }
     },
+    "Noch keine HTTP-Antwort" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine HTTP-Antwort"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No HTTP Response Yet"
+          }
+        }
+      }
+    },
     "Noch keine Kategorien" : {
       "localizations" : {
         "de" : {
@@ -4516,6 +6148,22 @@
         }
       }
     },
+    "Noch keine Kommunikation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine Kommunikation"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Communication Yet"
+          }
+        }
+      }
+    },
     "Noch keine Rezepte" : {
       "localizations" : {
         "de" : {
@@ -4528,6 +6176,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No Recipes Yet"
+          }
+        }
+      }
+    },
+    "Noch nicht ausgewertet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nicht ausgewertet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not parsed yet"
           }
         }
       }
@@ -4597,6 +6261,23 @@
         }
       }
     },
+    "Nur auf diesem Gerät erstellen" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur auf diesem Gerät erstellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create Only on This Device"
+          }
+        }
+      }
+    },
     "Nutzung verwalten" : {
       "localizations" : {
         "de" : {
@@ -4645,6 +6326,22 @@
         }
       }
     },
+    "Offene Abendessen: %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offene Abendessen: %lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open dinners: %lld"
+          }
+        }
+      }
+    },
     "Öffnet den Papierkorb und stellt Rezepte wieder her" : {
       "localizations" : {
         "de" : {
@@ -4678,6 +6375,7 @@
       }
     },
     "Öffnet die Einstellungen für KI-Funktionen" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4721,6 +6419,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opens the photo library"
+          }
+        }
+      }
+    },
+    "Ohne iCloud fortfahren" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne iCloud fortfahren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue Without iCloud"
           }
         }
       }
@@ -4886,6 +6600,38 @@
         }
       }
     },
+    "Parkplatz" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parkplatz"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parking"
+          }
+        }
+      }
+    },
+    "Parkplatz für Mahlzeiten" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parkplatz für Mahlzeiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meal Parking"
+          }
+        }
+      }
+    },
     "Passe den Wert an, wenn Mahlgrad, Zubereitung oder Packweise von der ursprünglichen Annahme abweichen." : {
       "localizations" : {
         "de" : {
@@ -4962,6 +6708,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "People"
+          }
+        }
+      }
+    },
+    "Planungsregeln" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planungsregeln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planning Rules"
+          }
+        }
+      }
+    },
+    "Planungsregeln: berücksichtigt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planungsregeln: berücksichtigt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planning rules: included"
+          }
+        }
+      }
+    },
+    "Planungsregeln: keine" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planungsregeln: keine"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planning rules: none"
           }
         }
       }
@@ -5110,6 +6904,22 @@
         }
       }
     },
+    "Rezept ersetzen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rezept ersetzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace Recipe"
+          }
+        }
+      }
+    },
     "Rezept hinzufügen" : {
       "localizations" : {
         "de" : {
@@ -5154,6 +6964,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recipe Unavailable"
+          }
+        }
+      }
+    },
+    "Rezept öffnen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rezept öffnen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Recipe"
           }
         }
       }
@@ -5366,6 +7192,70 @@
         }
       }
     },
+    "Rezeptzeiten analysiert" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rezeptzeiten analysiert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recipe times analyzed"
+          }
+        }
+      }
+    },
+    "Rezeptzeiten werden analysiert …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rezeptzeiten werden analysiert …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyzing recipe times…"
+          }
+        }
+      }
+    },
+    "Rohantwort" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rohantwort"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raw Response"
+          }
+        }
+      }
+    },
+    "Rohantwort kopieren" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rohantwort kopieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Raw Response"
+          }
+        }
+      }
+    },
     "Romanesco" : {
       "localizations" : {
         "de" : {
@@ -5378,6 +7268,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Romanesco"
+          }
+        }
+      }
+    },
+    "Romanesco → ChatGPT" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Romanesco → ChatGPT"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Romanesco → ChatGPT"
+          }
+        }
+      }
+    },
+    "Romanesco hat verstanden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Romanesco hat verstanden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Romanesco Interpreted"
+          }
+        }
+      }
+    },
+    "Romanesco kann Apple Intelligence auf diesem Mac für Zutatenumrechnungen verwenden. Die Funktion arbeitet auf dem Gerät und bleibt optional." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Romanesco kann Apple Intelligence auf diesem Mac für Zutatenumrechnungen verwenden. Die Funktion arbeitet auf dem Gerät und bleibt optional."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Romanesco can use Apple Intelligence on this Mac for ingredient conversions. The feature runs on-device and remains optional."
           }
         }
       }
@@ -5395,6 +7333,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Romanesco could not safely open local storage. Temporary changes are not allowed.\n\n%@"
+          }
+        }
+      }
+    },
+    "Romanesco plant …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Romanesco plant …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Romanesco is planning…"
+          }
+        }
+      }
+    },
+    "Romanesco sichert zuerst die aktuelle Sammlung und stellt danach „%@“ wieder her. iCloud-Daten werden nicht gelöscht." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Romanesco sichert zuerst die aktuelle Sammlung und stellt danach „%1$@“ wieder her. iCloud-Daten werden nicht gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Romanesco first backs up the current collection, then restores “%1$@”. No iCloud data is deleted."
           }
         }
       }
@@ -5480,6 +7450,23 @@
         }
       }
     },
+    "Sammlung" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammlung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collection"
+          }
+        }
+      }
+    },
     "Schließen" : {
       "localizations" : {
         "de" : {
@@ -5561,6 +7548,54 @@
         }
       }
     },
+    "Sichern & iCloud verwenden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sichern & iCloud verwenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back Up & Use iCloud"
+          }
+        }
+      }
+    },
+    "Sichern & wechseln" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sichern & wechseln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back Up & Switch"
+          }
+        }
+      }
+    },
+    "Sichern & wiederherstellen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sichern & wiederherstellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back Up & Restore"
+          }
+        }
+      }
+    },
     "Sicherung auswählen" : {
       "localizations" : {
         "de" : {
@@ -5594,6 +7629,7 @@
       }
     },
     "Sicherung wiederherstellen" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5691,6 +7727,23 @@
         }
       }
     },
+    "Status" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status"
+          }
+        }
+      }
+    },
     "Status aktualisieren" : {
       "localizations" : {
         "de" : {
@@ -5703,6 +7756,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Refresh Status"
+          }
+        }
+      }
+    },
+    "Stoppen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stoppen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop"
           }
         }
       }
@@ -5836,6 +7905,38 @@
         }
       }
     },
+    "Tassenangaben für trockene Zutaten" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tassenangaben für trockene Zutaten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cup Measurements for Dry Ingredients"
+          }
+        }
+      }
+    },
+    "Technische Auswertung" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Technische Auswertung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Technical Parsing"
+          }
+        }
+      }
+    },
     "Technische Details" : {
       "localizations" : {
         "de" : {
@@ -5918,6 +8019,7 @@
       }
     },
     "Über" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5929,6 +8031,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "About"
+          }
+        }
+      }
+    },
+    "Übergebene geeignete Rezepte: %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übergebene geeignete Rezepte: %lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eligible recipes included: %lld"
           }
         }
       }
@@ -6046,6 +8164,22 @@
         }
       }
     },
+    "Unsichere automatische Zuordnungen werden vor dem Speichern zur Prüfung angezeigt. Ohne sichere Zuordnung bleibt die ursprüngliche Tassenangabe erhalten." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsichere automatische Zuordnungen werden vor dem Speichern zur Prüfung angezeigt. Ohne sichere Zuordnung bleibt die ursprüngliche Tassenangabe erhalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uncertain automatic matches are shown for review before saving. Without a safe match, the original cup measurement is preserved."
+          }
+        }
+      }
+    },
     "Unsichere Cup-Umrechnung" : {
       "localizations" : {
         "de" : {
@@ -6074,6 +8208,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quick meals on weekdays, larger meals on weekends."
+          }
+        }
+      }
+    },
+    "Unter der Woche schnell, am Wochenende etwas Besonderes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unter der Woche schnell, am Wochenende etwas Besonderes."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep weekdays quick and make the weekend special."
           }
         }
       }
@@ -6319,6 +8469,22 @@
         }
       }
     },
+    "Verlauf löschen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlauf löschen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Traces"
+          }
+        }
+      }
+    },
     "Verstanden" : {
       "localizations" : {
         "de" : {
@@ -6331,6 +8497,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Got It"
+          }
+        }
+      }
+    },
+    "Verwendet diese iCloud-Sammlung auf diesem Gerät" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwendet diese iCloud-Sammlung auf diesem Gerät"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uses this iCloud collection on this device"
           }
         }
       }
@@ -6348,6 +8530,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Volume per Cup"
+          }
+        }
+      }
+    },
+    "Von Apple Intelligence aus Zutaten und Zubereitung geschätzt." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von Apple Intelligence aus Zutaten und Zubereitung geschätzt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimated by Apple Intelligence from the ingredients and directions."
           }
         }
       }
@@ -6433,6 +8631,38 @@
         }
       }
     },
+    "Vorherige Sammlung wiederherstellen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorherige Sammlung wiederherstellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Previous Collection"
+          }
+        }
+      }
+    },
+    "Vorherige Sammlung wiederherstellen?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorherige Sammlung wiederherstellen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Previous Collection?"
+          }
+        }
+      }
+    },
     "Vorherige Woche" : {
       "localizations" : {
         "de" : {
@@ -6509,6 +8739,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preview: I’ll consider “%@” and leave existing meals unchanged."
+          }
+        }
+      }
+    },
+    "Vorschlag bearbeiten" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorschlag bearbeiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Suggestion"
+          }
+        }
+      }
+    },
+    "Vorschlag entfernen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorschlag entfernen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Suggestion"
           }
         }
       }
@@ -6644,6 +8906,7 @@
       }
     },
     "Wenn du der geteilten Sammlung beitrittst, werden alle Rezepte, Planungen, Einkaufsartikel und Fotos aus „%@“ auf diesem Gerät gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6655,6 +8918,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Joining the shared collection will delete all recipes, plans, shopping items, and photos from “%1$@” on this device. This can’t be undone."
+          }
+        }
+      }
+    },
+    "Wie soll eure nächste Woche aussehen?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie soll eure nächste Woche aussehen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What should your next week look like?"
+          }
+        }
+      }
+    },
+    "Wiederherstellbare Sammlungen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiederherstellbare Sammlungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recoverable Collections"
           }
         }
       }
@@ -6671,6 +8966,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restore"
+          }
+        }
+      }
+    },
+    "Wird analysiert …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird analysiert …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyzing…"
           }
         }
       }
@@ -6703,6 +9014,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plan Week"
+          }
+        }
+      }
+    },
+    "Woche: %@ bis %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Woche: %@ bis %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Week: %@ to %@"
           }
         }
       }
@@ -6931,6 +9258,22 @@
         }
       }
     },
+    "Zur geteilten Sammlung wechseln?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zur geteilten Sammlung wechseln?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to Shared Collection?"
+          }
+        }
+      }
+    },
     "Zurück" : {
       "localizations" : {
         "de" : {
@@ -6943,6 +9286,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Back"
+          }
+        }
+      }
+    },
+    "Zurückziehen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurückziehen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revoke"
           }
         }
       }
@@ -7060,982 +9419,20 @@
         }
       }
     },
-    "Du kannst zunächst lokal beginnen. Die Synchronisierung zwischen deinen Geräten und das Teilen mit der Familie lassen sich später getrennt aktivieren." : {
+    "Zutatenumrechnung" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du kannst zunächst lokal beginnen. Die Synchronisierung zwischen deinen Geräten und das Teilen mit der Familie lassen sich später getrennt aktivieren."
+            "value" : "Zutatenumrechnung"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can begin locally. Sync across your devices and sharing with family can be enabled separately later."
+            "value" : "Ingredient Conversions"
           }
         }
-      }
-    },
-    "Eigene Sammlung" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eigene Sammlung"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "My Collection"
-          }
-        }
-      }
-    },
-    "In iCloud gefunden" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In iCloud gefunden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Found in iCloud"
-          }
-        }
-      }
-    },
-    "Mit iCloud erstellen" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mit iCloud erstellen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Create with iCloud"
-          }
-        }
-      }
-    },
-    "Neue Sammlung" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Neue Sammlung"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New Collection"
-          }
-        }
-      }
-    },
-    "Nur auf diesem Gerät erstellen" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nur auf diesem Gerät erstellen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Create Only on This Device"
-          }
-        }
-      }
-    },
-    "Du wurdest zu „%@“ eingeladen. Romanesco erstellt zuerst eine Wiederherstellungssicherung von „%@“. Die neue Sammlung wird vor dem Wechsel anhand ihrer iCloud-Daten geprüft. In iCloud werden keine Daten gelöscht." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du wurdest zu „%1$@“ eingeladen. Romanesco erstellt zuerst eine Wiederherstellungssicherung von „%2$@“. Die neue Sammlung wird vor dem Wechsel anhand ihrer iCloud-Daten geprüft. In iCloud werden keine Daten gelöscht."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You were invited to “%1$@”. Romanesco first creates a recovery backup of “%2$@”. The new collection is validated against its iCloud data before switching. No data is deleted from iCloud."
-          }
-        }
-      }
-    },
-    "iCloud-Sammlung auf diesem Mac verwenden?" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud-Sammlung auf diesem Mac verwenden?"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use the iCloud collection on this Mac?"
-          }
-        }
-      }
-    },
-    "In iCloud wurde bereits „%@“ gefunden. „%@“ auf diesem Mac wird nicht zusammengeführt oder überschrieben: Romanesco erstellt zuerst eine vollständige Wiederherstellungssicherung und prüft die iCloud-Sammlung einschließlich ihrer Fotos. In iCloud werden keine Daten gelöscht." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In iCloud wurde bereits „%1$@“ gefunden. „%2$@“ auf diesem Mac wird nicht zusammengeführt oder überschrieben: Romanesco erstellt zuerst eine vollständige Wiederherstellungssicherung und prüft die iCloud-Sammlung einschließlich ihrer Fotos. In iCloud werden keine Daten gelöscht."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“%1$@” already exists in iCloud. “%2$@” on this Mac will not be merged or overwritten: Romanesco first creates a complete recovery backup and validates the iCloud collection, including its photos. No data is deleted from iCloud."
-          }
-        }
-      }
-    },
-    "Sichern & iCloud verwenden" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sichern & iCloud verwenden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Back Up & Use iCloud"
-          }
-        }
-      }
-    },
-    "Sichern & wechseln" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sichern & wechseln"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Back Up & Switch"
-          }
-        }
-      }
-    },
-    "Verwendet diese iCloud-Sammlung auf diesem Gerät" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verwendet diese iCloud-Sammlung auf diesem Gerät"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uses this iCloud collection on this device"
-          }
-        }
-      }
-    },
-    "Romanesco sichert zuerst die aktuelle Sammlung und stellt danach „%@“ wieder her. iCloud-Daten werden nicht gelöscht." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Romanesco sichert zuerst die aktuelle Sammlung und stellt danach „%1$@“ wieder her. iCloud-Daten werden nicht gelöscht."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Romanesco first backs up the current collection, then restores “%1$@”. No iCloud data is deleted."
-          }
-        }
-      }
-    },
-    "Sichern & wiederherstellen" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Sichern & wiederherstellen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Back Up & Restore" } }
-      }
-    },
-    "Vorherige Sammlung wiederherstellen" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Vorherige Sammlung wiederherstellen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Restore Previous Collection" } }
-      }
-    },
-    "Vorherige Sammlung wiederherstellen?" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Vorherige Sammlung wiederherstellen?" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Restore Previous Collection?" } }
-      }
-    },
-    "Wiederherstellbare Sammlungen" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wiederherstellbare Sammlungen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recoverable Collections"
-          }
-        }
-      }
-    },
-    "Einladung erhalten?" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Einladung erhalten?" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Received an Invitation?" } }
-      }
-    },
-    "%lld Rezepte" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "%1$lld Rezepte" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "%1$lld recipes" } }
-      }
-    },
-    "Deine Sammlung wird privat über iCloud zwischen deinen Geräten synchronisiert. Das Teilen mit der Familie aktivierst du später separat." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Deine Sammlung wird privat über iCloud zwischen deinen Geräten synchronisiert. Das Teilen mit der Familie aktivierst du später separat." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your collection is synchronized privately between your devices through iCloud. You can enable family sharing separately later." } }
-      }
-    },
-    "iCloud ist auf diesem Gerät nicht verfügbar. Du kannst Romanesco trotzdem lokal verwenden und die Synchronisierung später aktivieren." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "iCloud ist auf diesem Gerät nicht verfügbar. Du kannst Romanesco trotzdem lokal verwenden und die Synchronisierung später aktivieren." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "iCloud is not available on this device. You can still use Romanesco locally and enable synchronization later." } }
-      }
-    },
-    "Lokale Daten bleiben auf diesem Gerät. Sobald iCloud verfügbar ist, kannst du die Synchronisierung in den Einstellungen aktivieren." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Lokale Daten bleiben auf diesem Gerät. Sobald iCloud verfügbar ist, kannst du die Synchronisierung in den Einstellungen aktivieren." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Local data stays on this device. When iCloud becomes available, you can enable synchronization in Settings." } }
-      }
-    },
-    "Mit iCloud fortfahren" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Mit iCloud fortfahren" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Continue with iCloud" } }
-      }
-    },
-    "Aktiviere Apple Intelligence in den Systemeinstellungen, um den Planer zu verwenden." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Aktiviere Apple Intelligence in den Systemeinstellungen, um den Planer zu verwenden." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Turn on Apple Intelligence in System Settings to use the planner." } }
-      }
-    },
-    "Änderungen werden erst beim Übernehmen im gemeinsamen Wochenplan gespeichert." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Änderungen werden erst beim Übernehmen im gemeinsamen Wochenplan gespeichert." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Changes are saved to the shared meal plan only when you apply the draft." } }
-      }
-    },
-    "Apple Intelligence bearbeitet bereits eine Anfrage." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence bearbeitet bereits eine Anfrage." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence is already processing a request." } }
-      }
-    },
-    "Apple Intelligence ist auf diesem Mac verfügbar." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence ist auf diesem Mac verfügbar." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence is available on this Mac." } }
-      }
-    },
-    "Apple Intelligence konnte diese Anfrage nicht bearbeiten. Formuliere sie bitte anders." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence konnte diese Anfrage nicht bearbeiten. Formuliere sie bitte anders." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence couldn’t process this request. Try phrasing it differently." } }
-      }
-    },
-    "Apple Intelligence wird geprüft …" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence wird geprüft …" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Checking Apple Intelligence…" } }
-      }
-    },
-    "Auf einen anderen Tag verschieben" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Auf einen anderen Tag verschieben" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Move to Another Day" } }
-      }
-    },
-    "Bereits im Wochenplan" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Bereits im Wochenplan" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Already in Meal Plan" } }
-      }
-    },
-    "Das Apple-Intelligence-Modell wird noch vorbereitet. Versuche es später erneut." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Das Apple-Intelligence-Modell wird noch vorbereitet. Versuche es später erneut." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "The Apple Intelligence model is still being prepared. Try again later." } }
-      }
-    },
-    "Der Entwurf wurde in den Wochenplan übernommen." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Der Entwurf wurde in den Wochenplan übernommen." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "The draft was added to the meal plan." } }
-      }
-    },
-    "Diese bereits gespeicherte Mahlzeit wird aus dem gemeinsamen Wochenplan gelöscht." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Diese bereits gespeicherte Mahlzeit wird aus dem gemeinsamen Wochenplan gelöscht." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "This saved meal will be removed from the shared meal plan." } }
-      }
-    },
-    "Diese macOS-Version unterstützt den KI-Planer nicht." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Diese macOS-Version unterstützt den KI-Planer nicht." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "This version of macOS doesn’t support the AI Planner." } }
-      }
-    },
-    "Diese Woche möglichst wenig Aufwand und viel Abwechslung." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Diese Woche möglichst wenig Aufwand und viel Abwechslung." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Keep effort low and variety high this week." } }
-      }
-    },
-    "Dieser Mac unterstützt Apple Intelligence nicht." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Dieser Mac unterstützt Apple Intelligence nicht." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "This Mac doesn’t support Apple Intelligence." } }
-      }
-    },
-    "Die Unterhaltung ist zu lang. Beginne einen neuen Entwurf und versuche es erneut." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Die Unterhaltung ist zu lang. Beginne einen neuen Entwurf und versuche es erneut." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "The conversation is too long. Start a new draft and try again." } }
-      }
-    },
-    "Du" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Du" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "You" } }
-      }
-    },
-    "Es wurden keine passenden Rezepte gefunden." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Es wurden keine passenden Rezepte gefunden." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "No suitable recipes were found." } }
-      }
-    },
-    "Freies Abendessen" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Freies Abendessen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open Dinner" } }
-      }
-    },
-    "Für diese Woche sind keine freien Abendessen mehr vorhanden." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Für diese Woche sind keine freien Abendessen mehr vorhanden." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "There are no open dinners left this week." } }
-      }
-    },
-    "Für KI-Änderungen gesperrt" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Für KI-Änderungen gesperrt" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Locked Against AI Changes" } }
-      }
-    },
-    "Für KI-Änderungen offen" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Für KI-Änderungen offen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open to AI Changes" } }
-      }
-    },
-    "Für KI-Änderungen entsperren" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Für KI-Änderungen entsperren" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Unlock for AI Changes" } }
-      }
-    },
-    "Für KI-Änderungen sperren" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Für KI-Änderungen sperren" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Lock Against AI Changes" } }
-      }
-    },
-    "Gespeicherte Mahlzeit bearbeiten" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Gespeicherte Mahlzeit bearbeiten" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Edit Saved Meal" } }
-      }
-    },
-    "Gespeicherte Mahlzeiten können nur von dir geändert werden." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Gespeicherte Mahlzeiten können nur von dir geändert werden." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Only you can change saved meals." } }
-      }
-    },
-    "KI-Planer" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "KI-Planer" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "AI Planner" } }
-      }
-    },
-    "Manuell ausgewählt" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Manuell ausgewählt" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Selected Manually" } }
-      }
-    },
-    "Mahlzeit löschen?" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Mahlzeit löschen?" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Delete Meal?" } }
-      }
-    },
-    "Mittwoch sind wir unterwegs. Sonntag kommen vier Gäste." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Mittwoch sind wir unterwegs. Sonntag kommen vier Gäste." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "We’re out on Wednesday. Four guests are coming Sunday." } }
-      }
-    },
-    "Nachricht an Romanesco" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Nachricht an Romanesco" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Message Romanesco" } }
-      }
-    },
-    "Nachricht senden" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Nachricht senden" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Send Message" } }
-      }
-    },
-    "Neuen Entwurf beginnen" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Neuen Entwurf beginnen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Start New Draft" } }
-      }
-    },
-    "Planungsregeln" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Planungsregeln" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Planning Rules" } }
-      }
-    },
-    "Rezept ersetzen" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Rezept ersetzen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Replace Recipe" } }
-      }
-    },
-    "Romanesco plant …" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Romanesco plant …" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Romanesco is planning…" } }
-      }
-    },
-    "Stoppen" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Stoppen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Stop" } }
-      }
-    },
-    "Unter der Woche schnell, am Wochenende etwas Besonderes." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Unter der Woche schnell, am Wochenende etwas Besonderes." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Keep weekdays quick and make the weekend special." } }
-      }
-    },
-    "Vorschlag bearbeiten" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Vorschlag bearbeiten" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Edit Suggestion" } }
-      }
-    },
-    "Vorschlag entfernen" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Vorschlag entfernen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Remove Suggestion" } }
-      }
-    },
-    "Wie soll eure nächste Woche aussehen?" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Wie soll eure nächste Woche aussehen?" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "What should your next week look like?" } }
-      }
-    },
-    "Auf den Parkplatz legen" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Auf den Parkplatz legen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Move to Parking" } }
-      }
-    },
-    "Apple Intelligence hat keinen gültigen Entwurf erstellt. Versuche es bitte erneut." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence hat keinen gültigen Entwurf erstellt. Versuche es bitte erneut." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence did not create a valid draft. Please try again." } }
-      }
-    },
-    "Für einen Tag einplanen" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Für einen Tag einplanen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Schedule for a Day" } }
-      }
-    },
-    "Geparkte Mahlzeit bearbeiten" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Geparkte Mahlzeit bearbeiten" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Edit Parked Meal" } }
-      }
-    },
-    "Mahlzeiten hier zwischenparken" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Mahlzeiten hier zwischenparken" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Park meals here" } }
-      }
-    },
-    "Parkplatz" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Parkplatz" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Parking" } }
-      }
-    },
-    "Parkplatz für Mahlzeiten" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Parkplatz für Mahlzeiten" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Meal Parking" } }
-      }
-    },
-    "Rezept öffnen" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Rezept öffnen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open Recipe" } }
-      }
-    },
-    "Von Apple Intelligence aus Zutaten und Zubereitung geschätzt." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Von Apple Intelligence aus Zutaten und Zubereitung geschätzt." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Estimated by Apple Intelligence from the ingredients and directions." } }
-      }
-    },
-    "Apple Intelligence analysiert dieses Rezept" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence analysiert dieses Rezept" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence is analyzing this recipe" } }
-      }
-    },
-    "Rezeptzeiten analysiert" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Rezeptzeiten analysiert" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Recipe times analyzed" } }
-      }
-    },
-    "Rezeptzeiten werden analysiert …" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Rezeptzeiten werden analysiert …" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Analyzing recipe times…" } }
-      }
-    },
-    "Wird analysiert …" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Wird analysiert …" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Analyzing…" } }
-      }
-    },
-    "Ohne iCloud fortfahren" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Ohne iCloud fortfahren" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Continue Without iCloud" } }
-      }
-    },
-    "Zur geteilten Sammlung wechseln?" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zur geteilten Sammlung wechseln?"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Switch to Shared Collection?"
-          }
-        }
-      }
-    },
-    "LLM-Kommunikation" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "LLM-Kommunikation" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "LLM Communication" } }
-      }
-    },
-    "Verlauf löschen" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Verlauf löschen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Clear Traces" } }
-      }
-    },
-    "Kommunikationsverlauf löschen?" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Kommunikationsverlauf löschen?" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Clear Communication History?" } }
-      }
-    },
-    "Die Diagnosedaten sind nur im Arbeitsspeicher vorhanden und können nicht wiederhergestellt werden." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Die Diagnosedaten sind nur im Arbeitsspeicher vorhanden und können nicht wiederhergestellt werden." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "The diagnostic data exists only in memory and cannot be recovered." } }
-      }
-    },
-    "Kann Rezepttexte und persönliche Planungsangaben enthalten. Wird nur bis zum Beenden von Romanesco gespeichert." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Kann Rezepttexte und persönliche Planungsangaben enthalten. Wird nur bis zum Beenden von Romanesco gespeichert." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "May contain recipe text and personal planning details. Stored only until Romanesco quits." } }
-      }
-    },
-    "Noch keine Kommunikation" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Noch keine Kommunikation" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "No Communication Yet" } }
-      }
-    },
-    "ChatGPT-Anfragen aus dem KI-Planer erscheinen hier." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "ChatGPT-Anfragen aus dem KI-Planer erscheinen hier." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "ChatGPT requests from AI Planner appear here." } }
-      }
-    },
-    "Ansicht" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Ansicht" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "View" } }
-      }
-    },
-    "Anfrage" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Anfrage" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Request" } }
-      }
-    },
-    "Rohantwort" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Rohantwort" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Raw Response" } }
-      }
-    },
-    "Extrahierte Ausgabe" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Extrahierte Ausgabe" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Extracted Output" } }
-      }
-    },
-    "Auswertung" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Auswertung" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Parsing" } }
-      }
-    },
-    "Keine Kommunikation ausgewählt" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Keine Kommunikation ausgewählt" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "No Communication Selected" } }
-      }
-    },
-    "Endpunkt" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Endpunkt" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Endpoint" } }
-      }
-    },
-    "Status" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Status" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Status" } }
-      }
-    },
-    "Dauer" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Dauer" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Duration" } }
-      }
-    },
-    "Noch keine HTTP-Antwort" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Noch keine HTTP-Antwort" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "No HTTP Response Yet" } }
-      }
-    },
-    "HTTP-Header" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "HTTP-Header" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "HTTP Headers" } }
-      }
-    },
-    "Exakter JSON-Body" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Exakter JSON-Body" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Exact JSON Body" } }
-      }
-    },
-    "HTTP-Status und Header" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "HTTP-Status und Header" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "HTTP Status and Headers" } }
-      }
-    },
-    "Exakter SSE-Datenstrom" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Exakter SSE-Datenstrom" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Exact SSE Stream" } }
-      }
-    },
-    "An den Meal-Plan-Parser übergebener Text" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "An den Meal-Plan-Parser übergebener Text" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Text Passed to the Meal-Plan Parser" } }
-      }
-    },
-    "Dekodierte strukturierte Antwort" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Dekodierte strukturierte Antwort" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Decoded Structured Response" } }
-      }
-    },
-    "Kopieren" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Kopieren" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Copy" } }
-      }
-    },
-    "Inhalt kopieren" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Inhalt kopieren" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Copy Content" } }
-      }
-    },
-    "Keine Daten" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Keine Daten" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "No Data" } }
-      }
-    },
-    "Läuft" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Läuft" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Running" } }
-      }
-    },
-    "Erfolgreich" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Erfolgreich" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Succeeded" } }
-      }
-    },
-    "Fehlgeschlagen" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Fehlgeschlagen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Failed" } }
-      }
-    },
-    "Kommunikation" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Kommunikation" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Communication" } }
-      }
-    },
-    "Details anzeigen …" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Details anzeigen …" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Show Details…" } }
-      }
-    },
-    "%lld Mahlzeitenvorschläge geprüft und übernommen." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "%lld Mahlzeitenvorschläge geprüft und übernommen." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld meal suggestions validated and accepted." } }
-      }
-    },
-    "Berücksichtigte vorherige Nachrichten: %lld" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Berücksichtigte vorherige Nachrichten: %lld" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Previous messages considered: %lld" } }
-      }
-    },
-    "Geschützte Mahlzeiten: %lld" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Geschützte Mahlzeiten: %lld" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Protected meals: %lld" } }
-      }
-    },
-    "Offene Abendessen: %lld" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Offene Abendessen: %lld" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open dinners: %lld" } }
-      }
-    },
-    "Planungsregeln: berücksichtigt" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Planungsregeln: berücksichtigt" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Planning rules: included" } }
-      }
-    },
-    "Planungsregeln: keine" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Planungsregeln: keine" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Planning rules: none" } }
-      }
-    },
-    "Woche: %@ bis %@" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Woche: %@ bis %@" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Week: %@ to %@" } }
-      }
-    },
-    "Übergebene geeignete Rezepte: %lld" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Übergebene geeignete Rezepte: %lld" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Eligible recipes included: %lld" } }
-      }
-    },
-    "Anfrage nicht aufgezeichnet" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Anfrage nicht aufgezeichnet" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Request not recorded" } }
-      }
-    },
-    "Kontextzusammenfassung nicht verfügbar" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Kontextzusammenfassung nicht verfügbar" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Context summary unavailable" } }
-      }
-    },
-    "Noch nicht ausgewertet" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Noch nicht ausgewertet" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Not parsed yet" } }
-      }
-    },
-    "Gespräch" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Gespräch" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Conversation" } }
-      }
-    },
-    "Enthält möglicherweise Rezepttexte und persönliche Planungsangaben. Nur bis zum Beenden von Romanesco gespeichert." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Enthält möglicherweise Rezepttexte und persönliche Planungsangaben. Nur bis zum Beenden von Romanesco gespeichert." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "May contain recipe text and personal planning details. Stored only until Romanesco quits." } }
-      }
-    },
-    "Exakte Anfrage" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Exakte Anfrage" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Exact Request" } }
-      }
-    },
-    "Anfrage-JSON kopieren" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Anfrage-JSON kopieren" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Copy Request JSON" } }
-      }
-    },
-    "Exakte Rohantwort" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Exakte Rohantwort" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Exact Raw Response" } }
-      }
-    },
-    "Rohantwort kopieren" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Rohantwort kopieren" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Copy Raw Response" } }
-      }
-    },
-    "Technische Auswertung" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Technische Auswertung" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Technical Parsing" } }
-      }
-    },
-    "Auswertung kopieren" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Auswertung kopieren" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Copy Parsing Details" } }
-      }
-    },
-    "Du → Romanesco" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Du → Romanesco" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "You → Romanesco" } }
-      }
-    },
-    "Romanesco → ChatGPT" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Romanesco → ChatGPT" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Romanesco → ChatGPT" } }
-      }
-    },
-    "ChatGPT → Romanesco" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "ChatGPT → Romanesco" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "ChatGPT → Romanesco" } }
-      }
-    },
-    "Einladung zurückziehen" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Einladung zurückziehen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Revoke Invitation" } }
-      }
-    },
-    "Einladung zurückziehen?" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Einladung zurückziehen?" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Revoke Invitation?" } }
-      }
-    },
-    "Zurückziehen" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Zurückziehen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Revoke" } }
-      }
-    },
-    "Diese ausstehende Einladung wird ungültig." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Diese ausstehende Einladung wird ungültig." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "This pending invitation will no longer be valid." } }
-      }
-    },
-    "Dein Name" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Dein Name" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your Name" } }
-      }
-    },
-    "Dieser Name wird den anderen Personen im Haushalt angezeigt und über iCloud synchronisiert." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Dieser Name wird den anderen Personen im Haushalt angezeigt und über iCloud synchronisiert." } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "This name is shown to the other people in your household and synced through iCloud." } }
-      }
-    },
-    "Romanesco hat verstanden" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Romanesco hat verstanden" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Romanesco Interpreted" } }
       }
     }
   },

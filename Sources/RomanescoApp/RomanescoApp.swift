@@ -792,9 +792,25 @@ final class AppModel: ObservableObject {
             await refreshShoppingItemsAfterMutation()
         } catch { show(error) }
     }
-    func move(_ items: [ShoppingItem], to aisle: Aisle) async {
+    func moveShoppingItems(ids: Set<EntityID>, to aisle: Aisle) async {
         do {
-            let updated = items.map { item in var value = item; value.aisle = aisle; return value }
+            let updated = shoppingItems.filter { ids.contains($0.id) }.map { item in
+                var value = item
+                value.aisle = aisle
+                return value
+            }
+            _ = try await repository.saveShoppingItems(updated)
+            await refreshShoppingItemsAfterMutation()
+        } catch { show(error) }
+    }
+    func updateShoppingItems(ids: Set<EntityID>, aisle: Aisle, purchased: Bool) async {
+        do {
+            let updated = shoppingItems.filter { ids.contains($0.id) }.map { item in
+                var value = item
+                value.aisle = aisle
+                value.purchased = purchased
+                return value
+            }
             _ = try await repository.saveShoppingItems(updated)
             await refreshShoppingItemsAfterMutation()
         } catch { show(error) }
