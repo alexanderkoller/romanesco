@@ -42,6 +42,8 @@ public protocol RecipeRepository: Sendable {
     func saveCategory(_ category: RecipeCategory) async throws -> RecipeCategory
     func deleteCategory(id: EntityID) async throws
     func fetchShoppingItems() async throws -> [ShoppingItem]
+    func fetchShoppingListSettings() async throws -> ShoppingListSettings
+    func saveShoppingListSettings(_ settings: ShoppingListSettings) async throws -> ShoppingListSettings
     func fetchAisleOrder() async throws -> [Aisle]
     func saveAisleOrder(_ order: [Aisle]) async throws -> [Aisle]
     func fetchMeasurementDecisions() async throws -> [String: CupWeightDecision]
@@ -117,6 +119,10 @@ public actor InMemoryRepository: RecipeRepository {
         return store.shoppingItems.values
             .filter { $0.listID == listID && !$0.isDeleted }
             .sorted { $0.createdAt == $1.createdAt ? $0.id.uuidString < $1.id.uuidString : $0.createdAt < $1.createdAt }
+    }
+    public func fetchShoppingListSettings() async throws -> ShoppingListSettings { store.shoppingListSettings }
+    public func saveShoppingListSettings(_ settings: ShoppingListSettings) async throws -> ShoppingListSettings {
+        try store.saveShoppingListSettings(settings)
     }
     public func fetchAisleOrder() async throws -> [Aisle] { store.aisleOrder }
     public func saveAisleOrder(_ order: [Aisle]) async throws -> [Aisle] { try store.saveAisleOrder(order) }
@@ -297,6 +303,12 @@ public actor LocalRepository: RecipeRepository {
     public func saveCategory(_ category: RecipeCategory) async throws -> RecipeCategory { try storage.saveCategory(category) }
     public func deleteCategory(id: EntityID) async throws { try storage.deleteCategory(id: id) }
     public func fetchShoppingItems() async throws -> [ShoppingItem] { try storage.fetchShoppingItems() }
+    public func fetchShoppingListSettings() async throws -> ShoppingListSettings {
+        try storage.fetchShoppingListSettings()
+    }
+    public func saveShoppingListSettings(_ settings: ShoppingListSettings) async throws -> ShoppingListSettings {
+        try storage.saveShoppingListSettings(settings)
+    }
     public func fetchAisleOrder() async throws -> [Aisle] { try storage.fetchAisleOrder() }
     public func saveAisleOrder(_ order: [Aisle]) async throws -> [Aisle] { try storage.saveAisleOrder(order) }
     public func fetchMeasurementDecisions() async throws -> [String: CupWeightDecision] {
@@ -367,6 +379,7 @@ public struct StoreState: Codable, Sendable {
     public var categories: [EntityID: RecipeCategory]
     public var shoppingItems: [EntityID: ShoppingItem]
     public var aisleOrder: [Aisle]
+    public var aisleCustomizations: [Aisle: AisleCustomization]
     public var measurementDecisions: [String: CupWeightDecision]
     public var meals: [EntityID: MealEntry]
     public var recipeRevisions: [EntityID: [RecipeRevision]]
@@ -383,6 +396,7 @@ public struct StoreState: Codable, Sendable {
                 recipePlanningAnalyses: [EntityID: RecipePlanningAnalysis] = [:],
                 shoppingItems: [EntityID: ShoppingItem], meals: [EntityID: MealEntry] = [:],
                 aisleOrder: [Aisle] = Aisle.defaultOrder,
+                aisleCustomizations: [Aisle: AisleCustomization] = [:],
                 measurementDecisions: [String: CupWeightDecision] = [:],
                 recipeRevisions: [EntityID: [RecipeRevision]] = [:], conflictingRecipeIDs: Set<EntityID> = [],
                 batchIDs: Set<EntityID>, importRunIDs: Set<EntityID>, outbox: [Mutation],
@@ -391,6 +405,7 @@ public struct StoreState: Codable, Sendable {
         self.household = household; self.members = members; self.recipes = recipes
         self.recipePlanningAnalyses = recipePlanningAnalyses; self.categories = categories
         self.shoppingItems = shoppingItems; self.aisleOrder = Aisle.normalizedOrder(aisleOrder)
+        self.aisleCustomizations = aisleCustomizations
         self.measurementDecisions = measurementDecisions
         self.meals = meals; self.recipeRevisions = recipeRevisions
         self.conflictingRecipeIDs = conflictingRecipeIDs; self.batchIDs = batchIDs; self.importRunIDs = importRunIDs
@@ -398,7 +413,7 @@ public struct StoreState: Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, deviceID, logicalCounter, household, members, recipes, recipePlanningAnalyses, categories, shoppingItems, aisleOrder, measurementDecisions, meals
+        case schemaVersion, deviceID, logicalCounter, household, members, recipes, recipePlanningAnalyses, categories, shoppingItems, aisleOrder, aisleCustomizations, measurementDecisions, meals
         case recipeRevisions, conflictingRecipeIDs, batchIDs, importRunIDs, outbox, appliedMutationIDs, winningVersions
     }
 
@@ -417,7 +432,17 @@ public struct StoreState: Codable, Sendable {
         recipePlanningAnalyses = try values.decodeIfPresent([EntityID: RecipePlanningAnalysis].self, forKey: .recipePlanningAnalyses) ?? [:]
         categories = try values.decodeIfPresent([EntityID: RecipeCategory].self, forKey: .categories) ?? [:]
         shoppingItems = try values.decodeIfPresent([EntityID: ShoppingItem].self, forKey: .shoppingItems) ?? [:]
-        aisleOrder = Aisle.normalizedOrder(try values.decodeIfPresent([Aisle].self, forKey: .aisleOrder) ?? Aisle.defaultOrder)
+        let decodedAisleOrder = try values.decodeIfPresent([Aisle].self, forKey: .aisleOrder) ?? Aisle.defaultOrder
+        let decodedAisleCustomizations = try values.decodeIfPresent(
+            [Aisle: AisleCustomization].self,
+            forKey: .aisleCustomizations
+        ) ?? [:]
+        let settings = try ShoppingListSettings(
+            aisleOrder: decodedAisleOrder,
+            aisleCustomizations: decodedAisleCustomizations
+        ).validated()
+        aisleOrder = settings.aisleOrder
+        aisleCustomizations = settings.aisleCustomizations
         measurementDecisions = try values.decodeIfPresent([String: CupWeightDecision].self, forKey: .measurementDecisions) ?? [:]
         meals = try values.decodeIfPresent([EntityID: MealEntry].self, forKey: .meals) ?? [:]
         recipeRevisions = try values.decodeIfPresent([EntityID: [RecipeRevision]].self, forKey: .recipeRevisions) ?? [:]
@@ -437,7 +462,7 @@ public struct StoreState: Codable, Sendable {
     }
 
     public static func empty(deviceID: EntityID = UUID()) -> StoreState {
-        StoreState(schemaVersion: currentSchemaVersion, deviceID: deviceID, logicalCounter: 0, household: nil, recipes: [:], categories: [:], shoppingItems: [:], meals: [:], aisleOrder: Aisle.defaultOrder, recipeRevisions: [:], conflictingRecipeIDs: [], batchIDs: [], importRunIDs: [], outbox: [], appliedMutationIDs: [], winningVersions: [:])
+        StoreState(schemaVersion: currentSchemaVersion, deviceID: deviceID, logicalCounter: 0, household: nil, recipes: [:], categories: [:], shoppingItems: [:], meals: [:], aisleOrder: Aisle.defaultOrder, aisleCustomizations: [:], recipeRevisions: [:], conflictingRecipeIDs: [], batchIDs: [], importRunIDs: [], outbox: [], appliedMutationIDs: [], winningVersions: [:])
     }
 
     mutating func createHousehold(name: String) throws -> Household {
@@ -543,12 +568,28 @@ public struct StoreState: Codable, Sendable {
         try enqueue(value, kind: .category, id: id, field: "deleted")
     }
 
-    mutating func saveAisleOrder(_ input: [Aisle]) throws -> [Aisle] {
+    var shoppingListSettings: ShoppingListSettings {
+        ShoppingListSettings(aisleOrder: aisleOrder, aisleCustomizations: aisleCustomizations)
+    }
+
+    mutating func saveShoppingListSettings(_ input: ShoppingListSettings) throws -> ShoppingListSettings {
         guard let household else { throw DomainError.notFound }
-        let normalized = Aisle.normalizedOrder(input)
-        aisleOrder = normalized
-        try enqueue(normalized, kind: .shoppingListSettings, id: household.defaultListID, field: "aisleOrder")
+        let normalized = try Self.validatedShoppingListSettings(input)
+        aisleOrder = normalized.aisleOrder
+        aisleCustomizations = normalized.aisleCustomizations
+        try enqueue(normalized, kind: .shoppingListSettings, id: household.defaultListID, field: "settings")
         return normalized
+    }
+
+    mutating func saveAisleOrder(_ input: [Aisle]) throws -> [Aisle] {
+        try saveShoppingListSettings(ShoppingListSettings(
+            aisleOrder: input,
+            aisleCustomizations: aisleCustomizations
+        )).aisleOrder
+    }
+
+    private static func validatedShoppingListSettings(_ input: ShoppingListSettings) throws -> ShoppingListSettings {
+        try input.validated()
     }
 
     mutating func saveMeasurementDecision(_ input: CupWeightDecision) throws -> CupWeightDecision {
@@ -711,6 +752,7 @@ public struct StoreState: Codable, Sendable {
         return PortableHousehold(household: household, recipes: Array(recipes.values), categories: Array(categories.values),
                                  shoppingItems: Array(shoppingItems.values), members: Array(members.values),
                                  meals: Array(meals.values), aisleOrder: aisleOrder,
+                                 aisleCustomizations: aisleCustomizations,
                                  measurementDecisions: measurementDecisions)
     }
 
@@ -736,7 +778,12 @@ public struct StoreState: Codable, Sendable {
             recipePlanningAnalyses = [:]
             categories = Dictionary(uniqueKeysWithValues: portable.categories.map { ($0.id, $0) })
             shoppingItems = Dictionary(uniqueKeysWithValues: portable.shoppingItems.map { ($0.id, $0) })
-            aisleOrder = Aisle.normalizedOrder(portable.aisleOrder)
+            let settings = try ShoppingListSettings(
+                aisleOrder: portable.aisleOrder,
+                aisleCustomizations: portable.aisleCustomizations
+            ).validated()
+            aisleOrder = settings.aisleOrder
+            aisleCustomizations = settings.aisleCustomizations
             measurementDecisions = portable.measurementDecisions
             meals = Dictionary(uniqueKeysWithValues: portable.meals.map { ($0.id, $0) })
             recipeRevisions = Dictionary(uniqueKeysWithValues: portable.recipes.map {
@@ -746,7 +793,8 @@ public struct StoreState: Codable, Sendable {
             batchIDs.formUnion(portable.shoppingItems.map(\.batchID))
             try enqueue(portable.household, kind: .household, id: portable.household.id, field: "content")
             for member in portable.members { try enqueue(member, kind: .householdMember, id: member.id, field: member.isDeleted ? "deleted" : "content") }
-            try enqueue(aisleOrder, kind: .shoppingListSettings, id: portable.household.defaultListID, field: "aisleOrder")
+            try enqueue(shoppingListSettings, kind: .shoppingListSettings,
+                        id: portable.household.defaultListID, field: "settings")
             for decision in portable.measurementDecisions.values { _ = try saveMeasurementDecision(decision) }
             for category in portable.categories { try enqueue(category, kind: .category, id: category.id, field: category.isDeleted ? "deleted" : "content") }
             for recipe in portable.recipes { try enqueue(recipe, kind: .recipe, id: recipe.id, field: recipe.isDeleted ? "deleted" : "content") }
@@ -756,7 +804,10 @@ public struct StoreState: Codable, Sendable {
         }
         guard let target = household else { throw DomainError.storage("Household could not be restored.") }
         for var member in portable.members { member.householdID = target.id; _ = try saveHouseholdMember(member) }
-        _ = try saveAisleOrder(portable.aisleOrder)
+        _ = try saveShoppingListSettings(ShoppingListSettings(
+            aisleOrder: portable.aisleOrder,
+            aisleCustomizations: portable.aisleCustomizations
+        ))
         for decision in portable.measurementDecisions.values { _ = try saveMeasurementDecision(decision) }
         for var category in portable.categories { category.householdID = target.id; _ = try saveCategory(category) }
         for var recipe in portable.recipes { recipe.householdID = target.id; _ = try saveRecipe(recipe, expectedRevision: recipes[recipe.id]?.revisionID) }
@@ -890,7 +941,17 @@ public struct StoreState: Codable, Sendable {
                 shoppingItems[value.id] = value
             case .shoppingBatch: break
             case .shoppingListSettings:
-                aisleOrder = Aisle.normalizedOrder(try JSONDecoder.storage.decode([Aisle].self, from: mutation.payload))
+                if mutation.fieldGroup == "aisleOrder" {
+                    aisleOrder = Aisle.normalizedOrder(
+                        try JSONDecoder.storage.decode([Aisle].self, from: mutation.payload)
+                    )
+                } else {
+                    let settings = try Self.validatedShoppingListSettings(
+                        JSONDecoder.storage.decode(ShoppingListSettings.self, from: mutation.payload)
+                    )
+                    aisleOrder = settings.aisleOrder
+                    aisleCustomizations = settings.aisleCustomizations
+                }
             case .measurementDecision:
                 if mutation.fieldGroup == "deleted" {
                     let value = try JSONDecoder.storage.decode(MeasurementDecisionDeletion.self, from: mutation.payload)

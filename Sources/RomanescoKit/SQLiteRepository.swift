@@ -344,14 +344,38 @@ final class SQLiteRepositoryStorage {
         return Aisle.normalizedOrder(values)
     }
 
-    func saveAisleOrder(_ input: [Aisle]) throws -> [Aisle] {
+    func fetchShoppingListSettings() throws -> ShoppingListSettings {
+        var customizations: [Aisle: AisleCustomization] = [:]
+        try database.query("SELECT aisle, custom_name, color FROM aisle_customizations") { statement in
+            guard let rawAisle = statement.text(at: 0), let aisle = Aisle(rawValue: rawAisle),
+                  let rawColor = statement.text(at: 2), let color = AisleColor(rawValue: rawColor) else {
+                throw DomainError.storage("A saved shopping category customization is invalid.")
+            }
+            customizations[aisle] = AisleCustomization(customName: statement.text(at: 1), color: color)
+        }
+        return ShoppingListSettings(
+            aisleOrder: try fetchAisleOrder(),
+            aisleCustomizations: customizations
+        )
+    }
+
+    func saveShoppingListSettings(_ input: ShoppingListSettings) throws -> ShoppingListSettings {
         try database.transaction {
             guard let household = try currentHousehold() else { throw DomainError.notFound }
-            let normalized = Aisle.normalizedOrder(input)
-            try replaceAisleOrder(normalized)
-            try enqueue(normalized, kind: .shoppingListSettings, id: household.defaultListID, field: "aisleOrder")
+            let normalized = try input.validated()
+            try replaceShoppingListSettings(normalized)
+            try enqueue(normalized, kind: .shoppingListSettings,
+                        id: household.defaultListID, field: "settings")
             return normalized
         }
+    }
+
+    func saveAisleOrder(_ input: [Aisle]) throws -> [Aisle] {
+        let current = try fetchShoppingListSettings()
+        return try saveShoppingListSettings(ShoppingListSettings(
+            aisleOrder: input,
+            aisleCustomizations: current.aisleCustomizations
+        )).aisleOrder
     }
 
     func fetchMeasurementDecisions() throws -> [String: CupWeightDecision] {
@@ -817,9 +841,15 @@ final class SQLiteRepositoryStorage {
         case .shoppingBatch:
             break
         case .shoppingListSettings:
-            try replaceAisleOrder(Aisle.normalizedOrder(
-                try JSONDecoder.storage.decode([Aisle].self, from: mutation.payload)
-            ))
+            if mutation.fieldGroup == "aisleOrder" {
+                try replaceAisleOrder(Aisle.normalizedOrder(
+                    try JSONDecoder.storage.decode([Aisle].self, from: mutation.payload)
+                ))
+            } else {
+                try replaceShoppingListSettings(
+                    JSONDecoder.storage.decode(ShoppingListSettings.self, from: mutation.payload).validated()
+                )
+            }
         case .measurementDecision:
             if mutation.fieldGroup == "deleted" {
                 let deletion = try JSONDecoder.storage.decode(
@@ -1087,6 +1117,21 @@ final class SQLiteRepositoryStorage {
                 bind: { statement in
                     try statement.bind(Int64(position), at: 1)
                     try statement.bind(aisle.rawValue, at: 2)
+                }
+            )
+        }
+    }
+
+    private func replaceShoppingListSettings(_ settings: ShoppingListSettings) throws {
+        try replaceAisleOrder(settings.aisleOrder)
+        try database.execute("DELETE FROM aisle_customizations")
+        for (aisle, customization) in settings.aisleCustomizations {
+            try database.execute(
+                "INSERT INTO aisle_customizations(aisle, custom_name, color) VALUES(?, ?, ?)",
+                bind: { statement in
+                    try statement.bind(aisle.rawValue, at: 1)
+                    try Self.bindOptional(customization.customName, to: statement, at: 2)
+                    try statement.bind(customization.color.rawValue, at: 3)
                 }
             )
         }
@@ -1423,6 +1468,7 @@ final class SQLiteRepositoryStorage {
             shoppingItems: Dictionary(uniqueKeysWithValues: shoppingItems.map { ($0.id, $0) }),
             meals: Dictionary(uniqueKeysWithValues: meals.map { ($0.id, $0) }),
             aisleOrder: try fetchAisleOrder(),
+            aisleCustomizations: try fetchShoppingListSettings().aisleCustomizations,
             measurementDecisions: try fetchMeasurementDecisions(),
             recipeRevisions: revisions,
             conflictingRecipeIDs: conflicts,
@@ -1443,7 +1489,7 @@ final class SQLiteRepositoryStorage {
             "recipe_search", "recipe_search_short", "recipe_categories", "recipe_photos", "recipe_revisions",
             "recipe_original_documents", "recipe_planning_analyses",
             "conflicting_recipes", "shopping_batch_ids", "import_run_ids", "outbox",
-            "applied_mutations", "winning_versions", "measurement_decisions", "aisle_order",
+            "applied_mutations", "winning_versions", "measurement_decisions", "aisle_customizations", "aisle_order",
             "meals", "shopping_items", "recipes", "categories", "household_members", "household", "metadata"
         ] {
             try database.execute("DELETE FROM \(table)")
@@ -1465,7 +1511,10 @@ final class SQLiteRepositoryStorage {
         for analysis in state.recipePlanningAnalyses.values { try upsertRecipePlanningAnalysis(analysis) }
         for item in state.shoppingItems.values { try upsertShoppingItem(item) }
         for meal in state.meals.values { try upsertMeal(meal) }
-        try replaceAisleOrder(state.aisleOrder)
+        try replaceShoppingListSettings(ShoppingListSettings(
+            aisleOrder: state.aisleOrder,
+            aisleCustomizations: state.aisleCustomizations
+        ))
         for decision in state.measurementDecisions.values { try upsertMeasurementDecision(decision) }
         for values in state.recipeRevisions.values { for revision in values { try insertRevision(revision) } }
         for id in state.conflictingRecipeIDs { try insertID(table: "conflicting_recipes", column: "recipe_id", id: id) }

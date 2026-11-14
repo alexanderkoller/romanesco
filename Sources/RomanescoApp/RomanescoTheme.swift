@@ -27,18 +27,22 @@ enum RomanescoTheme {
     static let information = adaptive(light: 0x2F67B2, dark: 0x72A7EC)
 
     static func category(_ aisle: Aisle) -> Color {
-        switch aisle {
-        case .produce: adaptive(light: 0x5F7851, dark: 0x91AD80)
-        case .bakery: adaptive(light: 0xA66A3F, dark: 0xD69A70)
-        case .dairy: adaptive(light: 0x54748B, dark: 0x8EB0C8)
-        case .meatFish: adaptive(light: 0xA35B54, dark: 0xD88C84)
-        case .frozen: adaptive(light: 0x587C9F, dark: 0x8CB1D5)
-        case .pantry: adaptive(light: 0x7C617D, dark: 0xB193B2)
-        case .chilled: adaptive(light: 0x4F7F83, dark: 0x86B5B8)
-        case .beverages: adaptive(light: 0x80653F, dark: 0xB99A6C)
-        case .drugstore: adaptive(light: 0x76658A, dark: 0xAA96C0)
-        case .household: adaptive(light: 0x657078, dark: 0x9AA5AC)
-        case .other: adaptive(light: 0x877A6D, dark: 0xB8AA9C)
+        category(aisle.defaultColor)
+    }
+
+    static func category(_ color: AisleColor) -> Color {
+        switch color {
+        case .leaf: adaptive(light: 0x5F7851, dark: 0x91AD80)
+        case .clay: adaptive(light: 0xA66A3F, dark: 0xD69A70)
+        case .blue: adaptive(light: 0x54748B, dark: 0x8EB0C8)
+        case .coral: adaptive(light: 0xA35B54, dark: 0xD88C84)
+        case .ice: adaptive(light: 0x587C9F, dark: 0x8CB1D5)
+        case .plum: adaptive(light: 0x7C617D, dark: 0xB193B2)
+        case .teal: adaptive(light: 0x4F7F83, dark: 0x86B5B8)
+        case .ochre: adaptive(light: 0x80653F, dark: 0xB99A6C)
+        case .violet: adaptive(light: 0x76658A, dark: 0xAA96C0)
+        case .slate: adaptive(light: 0x657078, dark: 0x9AA5AC)
+        case .taupe: adaptive(light: 0x877A6D, dark: 0xB8AA9C)
         }
     }
 

@@ -6,7 +6,7 @@ import Foundation
 /// decode or replace an aggregate snapshot. Codable payloads are reserved for
 /// immutable history and synchronization records that are consumed whole.
 enum SQLiteSchema {
-    static let currentVersion = 5
+    static let currentVersion = 6
 
     static func prepare(in database: SQLiteDatabase) throws {
         let storedVersion = try database.userVersion
@@ -34,6 +34,10 @@ enum SQLiteSchema {
             }
             if version == 4 {
                 try migrateVersionFourToVersionFive(in: database)
+                version = 5
+            }
+            if version == 5 {
+                try migrateVersionFiveToVersionSix(in: database)
             }
         }
 
@@ -182,6 +186,12 @@ enum SQLiteSchema {
                 CREATE TABLE aisle_order (
                     position INTEGER PRIMARY KEY CHECK (position >= 0),
                     aisle TEXT NOT NULL UNIQUE
+                );
+
+                CREATE TABLE aisle_customizations (
+                    aisle TEXT PRIMARY KEY,
+                    custom_name TEXT,
+                    color TEXT NOT NULL
                 );
 
                 CREATE TABLE measurement_decisions (
@@ -366,6 +376,22 @@ enum SQLiteSchema {
         }
     }
 
+    private static func migrateVersionFiveToVersionSix(in database: SQLiteDatabase) throws {
+        try database.transaction {
+            try database.execute(
+                """
+                CREATE TABLE IF NOT EXISTS aisle_customizations (
+                    aisle TEXT PRIMARY KEY,
+                    custom_name TEXT,
+                    color TEXT NOT NULL
+                )
+                """
+            )
+            try database.execute("UPDATE metadata SET schema_version = 6")
+            try database.setUserVersion(6)
+        }
+    }
+
     private static func migrateVersionOneToVersionTwo(in database: SQLiteDatabase) throws {
         try database.transaction {
             var recipes: [(id: String, name: String, isDeleted: Bool)] = []
@@ -454,6 +480,7 @@ enum SQLiteSchema {
                 "updated_at", "is_deleted"
             ],
             "aisle_order": ["position", "aisle"],
+            "aisle_customizations": ["aisle", "custom_name", "color"],
             "measurement_decisions": [
                 "ingredient_identity", "kind", "grams_per_cup_text", "conversion_kind",
                 "milliliters_per_cup_text", "profile_id"

@@ -22,13 +22,20 @@ public enum PortableHouseholdCodec {
                 recipes: legacy.recipes ?? [],
                 categories: legacy.categories ?? [],
                 shoppingItems: legacy.shoppingItems ?? [],
+                members: legacy.members ?? [],
                 meals: legacy.meals ?? [],
                 aisleOrder: legacy.aisleOrder ?? Aisle.defaultOrder,
+                aisleCustomizations: legacy.aisleCustomizations ?? [:],
                 measurementDecisions: legacy.measurementDecisions ?? [:],
                 assets: legacy.assets ?? [:]
             )
         }
-        value.aisleOrder = Aisle.normalizedOrder(value.aisleOrder)
+        let settings = try ShoppingListSettings(
+            aisleOrder: value.aisleOrder,
+            aisleCustomizations: value.aisleCustomizations
+        ).validated()
+        value.aisleOrder = settings.aisleOrder
+        value.aisleCustomizations = settings.aisleCustomizations
         try validate(value)
         return value
     }
@@ -58,6 +65,15 @@ public enum PortableHouseholdCodec {
         let householdName = value.household.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !householdName.isEmpty, householdName.count <= 80 else {
             throw DomainError.validation("The household export has an invalid household name.")
+        }
+
+        for customization in value.aisleCustomizations.values {
+            if let name = customization.customName {
+                let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty, trimmed.count <= 80 else {
+                    throw DomainError.validation("Backup contains an invalid shopping category name.")
+                }
+            }
         }
 
         try validateUniqueIDs(value)
@@ -193,8 +209,10 @@ private struct LegacyPortableHousehold: Decodable {
     var recipes: [Recipe]?
     var categories: [RecipeCategory]?
     var shoppingItems: [ShoppingItem]?
+    var members: [HouseholdMember]?
     var meals: [MealEntry]?
     var aisleOrder: [Aisle]?
+    var aisleCustomizations: [Aisle: AisleCustomization]?
     var measurementDecisions: [String: CupWeightDecision]?
     var assets: [String: Data]?
 }

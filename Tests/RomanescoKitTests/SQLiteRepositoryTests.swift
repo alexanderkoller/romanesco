@@ -105,6 +105,43 @@ final class SQLiteRepositoryTests: XCTestCase {
         await migrated.closeSQLiteForTesting()
     }
 
+    func testVersionFiveStoreAddsAisleCustomizationsWithoutChangingOrder() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let databaseURL = directory.appendingPathComponent("store.sqlite")
+        var repository: LocalRepository? = try LocalRepository(fileURL: databaseURL)
+        _ = try await repository!.createHousehold(name: "Aisle migration")
+        let customOrder = Array(Aisle.defaultOrder.reversed())
+        _ = try await repository!.saveAisleOrder(customOrder)
+        await repository!.closeSQLiteForTesting()
+        repository = nil
+
+        let database = try SQLiteDatabase(url: databaseURL)
+        try database.transaction {
+            try database.execute("DROP TABLE aisle_customizations")
+            try database.execute("UPDATE metadata SET schema_version = 5")
+            try database.setUserVersion(5)
+        }
+        database.close()
+
+        var migrated: LocalRepository? = try LocalRepository(fileURL: databaseURL)
+        let settings = try await migrated!.fetchShoppingListSettings()
+        XCTAssertEqual(settings.aisleOrder, customOrder)
+        XCTAssertTrue(settings.aisleCustomizations.isEmpty)
+        _ = try await migrated!.saveShoppingListSettings(ShoppingListSettings(
+            aisleOrder: customOrder,
+            aisleCustomizations: [.produce: AisleCustomization(customName: "Markt", color: .violet)]
+        ))
+        await migrated!.closeSQLiteForTesting()
+        migrated = nil
+
+        let reopened = try LocalRepository(fileURL: databaseURL)
+        let reopenedSettings = try await reopened.fetchShoppingListSettings()
+        XCTAssertEqual(reopenedSettings.aisleCustomizations[.produce]?.customName, "Markt")
+        XCTAssertEqual(reopenedSettings.aisleCustomizations[.produce]?.color, .violet)
+        await reopened.closeSQLiteForTesting()
+    }
+
     func testSearchIndexTracksUpdateDeleteRestoreAndRestart() async throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

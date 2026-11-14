@@ -79,6 +79,9 @@ struct ShoppingView: View {
         }
         .romanescoScrollableBackground()
         .romanescoPrimaryListPresentation()
+#if os(iOS)
+        .listSectionSpacing(12)
+#endif
 #if os(macOS)
         .frame(maxWidth: 900)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -104,10 +107,10 @@ struct ShoppingView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { showAisleOrder = true } label: {
-                    Label("Kategorien ordnen", systemImage: "arrow.up.arrow.down")
+                    Label("Einkaufskategorien verwalten", systemImage: "slider.horizontal.3")
                 }
                 .tint(RomanescoTheme.primaryInk)
-                .help("Kategorien ordnen")
+                .help("Einkaufskategorien verwalten")
                 .accessibilityIdentifier("shopping.reorderAisles")
             }
             ToolbarItemGroup(placement: .keyboard) {
@@ -120,7 +123,7 @@ struct ShoppingView: View {
         .sheet(item: $choosingAisle, onDismiss: showPendingDetails) { selection in
             ShoppingAisleQuickPicker(
                 selection: selection,
-                aisles: alphabeticalAisles,
+                aisles: model.aislePickerOrder,
                 showDetails: {
                     pendingDetails = selection
                     choosingAisle = nil
@@ -162,8 +165,8 @@ struct ShoppingView: View {
     }
     private func categoryHeader(_ aisle: Aisle) -> some View {
         HStack(spacing: 8) {
-            Capsule().fill(RomanescoTheme.category(aisle)).frame(width: 4, height: 14)
-            Text(aisle.localizedDisplayName).foregroundStyle(RomanescoTheme.primaryInk)
+            Capsule().fill(RomanescoTheme.category(model.aisleColor(aisle))).frame(width: 4, height: 14)
+            Text(model.aisleName(aisle)).foregroundStyle(RomanescoTheme.primaryInk)
         }
         .textCase(nil)
         .accessibilityElement(children: .combine)
@@ -230,7 +233,7 @@ struct ShoppingView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .listRowInsets(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 12))
+        .listRowInsets(EdgeInsets(top: 3, leading: 8, bottom: 3, trailing: 12))
         .listRowBackground(RomanescoTheme.surface)
         .accessibilityElement(children: .contain)
         .swipeActions {
@@ -292,7 +295,7 @@ struct ShoppingView: View {
             .accessibilityIdentifier("shopping.item.\(item.id.uuidString)")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .listRowInsets(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 12))
+        .listRowInsets(EdgeInsets(top: 3, leading: 8, bottom: 3, trailing: 12))
         .listRowBackground(RomanescoTheme.surface)
         .accessibilityElement(children: .contain)
         .contextMenu {
@@ -317,12 +320,6 @@ struct ShoppingView: View {
     private func move(_ selection: ShoppingRowSelection, to aisle: Aisle) {
         let ids = Set(selection.itemIDs)
         Task { await model.moveShoppingItems(ids: ids, to: aisle) }
-    }
-
-    private var alphabeticalAisles: [Aisle] {
-        model.aisleOrder.sorted {
-            $0.localizedDisplayName.localizedStandardCompare($1.localizedDisplayName) == .orderedAscending
-        }
     }
 
     private func showPendingDetails() {
@@ -353,6 +350,7 @@ struct ShoppingView: View {
 }
 
 private struct ShoppingAisleQuickPicker: View {
+    @EnvironmentObject private var model: AppModel
     let selection: ShoppingRowSelection
     let aisles: [Aisle]
     let showDetails: () -> Void
@@ -363,20 +361,25 @@ private struct ShoppingAisleQuickPicker: View {
             List {
                 Section {
                     Button(action: showDetails) {
-                        Label("Details", systemImage: "info.circle")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 34)
+                        HStack(spacing: 12) {
+                            Label("Details", systemImage: "info.circle")
+                                .foregroundStyle(RomanescoTheme.information)
+                            Spacer(minLength: 12)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(RomanescoTheme.secondaryInk)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.bordered)
-                    .tint(RomanescoTheme.secondaryInk)
-                    .listRowSeparator(.hidden)
-                }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("shopping.quickPicker.details")
 
-                Section {
                     ForEach(aisles, id: \.self) { aisle in
                         Button { move(aisle) } label: {
                             HStack {
-                                Text(aisle.localizedDisplayName)
+                                Text(model.aisleName(aisle))
                                     .foregroundStyle(RomanescoTheme.primaryInk)
                                 Spacer(minLength: 12)
                                 if selection.currentAisle == aisle {
@@ -469,8 +472,8 @@ private struct ShoppingRowDetailView: View {
             Form {
                 Section {
                     Picker("Einkaufskategorie", selection: $aisle) {
-                        ForEach(model.aisleOrder, id: \.self) { aisle in
-                            Text(aisle.localizedDisplayName).tag(aisle)
+                        ForEach(model.aislePickerOrder, id: \.self) { aisle in
+                            Text(model.aisleName(aisle)).tag(aisle)
                         }
                     }
                     .accessibilityIdentifier("shoppingDetail.aisle")
@@ -536,8 +539,20 @@ private struct ShoppingRowDetailView: View {
     private func save() {
         if selection.isAggregate {
             let ids = Set(selection.itemIDs)
+            let initialAisle = selection.initialItems.first?.aisle
+            let initialPurchased = selection.initialItems.allSatisfy(\.purchased)
+            let aisleUpdate = aisle == initialAisle ? nil : aisle
+            let purchasedUpdate = purchased == initialPurchased ? nil : purchased
+            guard aisleUpdate != nil || purchasedUpdate != nil else {
+                dismiss()
+                return
+            }
             Task {
-                await model.updateShoppingItems(ids: ids, aisle: aisle, purchased: purchased)
+                await model.updateShoppingItems(
+                    ids: ids,
+                    aisle: aisleUpdate,
+                    purchased: purchasedUpdate
+                )
                 dismiss()
             }
         } else if var item {
@@ -559,6 +574,8 @@ private struct ShoppingAisleOrderView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var order: [Aisle]
+    @State private var customizations: [Aisle: AisleCustomization] = [:]
+    @State private var editingAisle: Aisle?
 
     init(order: [Aisle] = []) {
         _order = State(initialValue: order)
@@ -570,12 +587,33 @@ private struct ShoppingAisleOrderView: View {
                 Section {
                     ForEach(order, id: \.self) { aisle in
                         HStack(spacing: 10) {
-                            Capsule().fill(RomanescoTheme.category(aisle)).frame(width: 4, height: 20)
-                            Text(aisle.localizedDisplayName)
-                            Spacer()
-                            Text("\(activeCount(for: aisle))")
-                                .foregroundStyle(RomanescoTheme.secondaryInk)
-                                .monospacedDigit()
+                            HStack(spacing: 10) {
+                                Capsule()
+                                    .fill(RomanescoTheme.category(color(for: aisle)))
+                                    .frame(width: 4, height: 20)
+                                Text(name(for: aisle))
+                                Spacer()
+                                Text("\(activeCount(for: aisle))")
+                                    .foregroundStyle(RomanescoTheme.secondaryInk)
+                                    .monospacedDigit()
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityLabel(RomanescoLocalization.format(
+                                "shopping.aisleOpenCount",
+                                table: "Generated",
+                                name(for: aisle),
+                                activeCount(for: aisle)
+                            ))
+                            .accessibilityAction(named: "Nach oben") { move(aisle, offset: -1) }
+                            .accessibilityAction(named: "Nach unten") { move(aisle, offset: 1) }
+                            Button {
+                                editingAisle = aisle
+                            } label: {
+                                Image(systemName: "pencil")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Kategorie bearbeiten")
+                            .accessibilityIdentifier("shopping.editAisle.\(aisle.rawValue)")
 #if os(macOS)
                             Menu {
                                 Button("Nach oben", systemImage: "arrow.up") { move(aisle, offset: -1) }
@@ -588,46 +626,73 @@ private struct ShoppingAisleOrderView: View {
                             .menuStyle(.borderlessButton)
 #endif
                         }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel(RomanescoLocalization.format(
-                            "shopping.aisleOpenCount",
-                            table: "Generated",
-                            aisle.localizedDisplayName,
-                            activeCount(for: aisle)
-                        ))
-                        .accessibilityAction(named: "Nach oben") { move(aisle, offset: -1) }
-                        .accessibilityAction(named: "Nach unten") { move(aisle, offset: 1) }
                     }
                     .onMove(perform: move)
                 } footer: {
-                    Text("Ordne die Kategorien so, wie du durch deinen Supermarkt gehst. Leere Kategorien bleiben hier sichtbar.")
+                    Text("Passe Namen und Farben an und ordne die Kategorien so, wie du durch deinen Supermarkt gehst. Leere Kategorien bleiben hier sichtbar.")
                 }
                 Section {
                     Button("Standardreihenfolge wiederherstellen", role: .destructive) {
                         order = Aisle.defaultOrder
                     }
+                    Button("Namen und Farben zurücksetzen", role: .destructive) {
+                        customizations = [:]
+                    }
                 }
             }
             .romanescoScrollableBackground()
             .romanescoAlwaysEditing()
-            .navigationTitle("Reihenfolge im Supermarkt")
+            .navigationTitle("Kategorien")
             .romanescoInlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Sichern") {
-                        let value = order
+                        let savedOrder = order
+                        let savedCustomizations = customizations
                         Task {
-                            await model.saveAisleOrder(value)
+                            guard await model.saveShoppingListSettings(
+                                order: savedOrder,
+                                customizations: savedCustomizations
+                            ) else { return }
                             dismiss()
                         }
                     }
-                    .disabled(order == model.aisleOrder)
+                    .disabled(order == model.aisleOrder && customizations == model.aisleCustomizations)
                     .accessibilityIdentifier("shopping.saveAisleOrder")
                 }
             }
-            .onAppear { if order.isEmpty { order = model.aisleOrder } }
+            .onAppear {
+                if order.isEmpty { order = model.aisleOrder }
+                customizations = model.aisleCustomizations
+            }
+            .sheet(isPresented: Binding(
+                get: { editingAisle != nil },
+                set: { if !$0 { editingAisle = nil } }
+            )) {
+                if let aisle = editingAisle {
+                    ShoppingAisleEditor(
+                        aisle: aisle,
+                        customization: customizations[aisle]
+                    ) { customization in
+                        if let customization {
+                            customizations[aisle] = customization
+                        } else {
+                            customizations.removeValue(forKey: aisle)
+                        }
+                        editingAisle = nil
+                    }
+                }
+            }
         }
+    }
+
+    private func name(for aisle: Aisle) -> String {
+        customizations[aisle]?.customName ?? aisle.localizedDisplayName
+    }
+
+    private func color(for aisle: Aisle) -> AisleColor {
+        customizations[aisle]?.color ?? aisle.defaultColor
     }
 
     private func activeCount(for aisle: Aisle) -> Int {
@@ -646,6 +711,89 @@ private struct ShoppingAisleOrderView: View {
     }
 }
 
+private struct ShoppingAisleEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let aisle: Aisle
+    let onSave: (AisleCustomization?) -> Void
+    @State private var customName: String
+    @State private var color: AisleColor
+
+    init(
+        aisle: Aisle,
+        customization: AisleCustomization?,
+        onSave: @escaping (AisleCustomization?) -> Void
+    ) {
+        self.aisle = aisle
+        self.onSave = onSave
+        _customName = State(initialValue: customization?.customName ?? "")
+        _color = State(initialValue: customization?.color ?? aisle.defaultColor)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField(aisle.localizedDisplayName, text: $customName)
+                        .accessibilityLabel("Eigener Kategoriename")
+                        .accessibilityIdentifier("shopping.aisleName")
+                } header: {
+                    Text("Name")
+                } footer: {
+                    Text("Leer lassen, um den Standardnamen zu verwenden.")
+                }
+
+                Section("Farbe") {
+                    ForEach(AisleColor.allCases, id: \.self) { choice in
+                        Button {
+                            color = choice
+                        } label: {
+                            HStack(spacing: 12) {
+                                Circle()
+                                    .fill(RomanescoTheme.category(choice))
+                                    .frame(width: 22, height: 22)
+                                Text(choice.localizedDisplayName)
+                                    .foregroundStyle(RomanescoTheme.primaryInk)
+                                Spacer()
+                                if color == choice {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(RomanescoTheme.accent)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("shopping.aisleColor.\(choice.rawValue)")
+                        .accessibilityAddTraits(color == choice ? .isSelected : [])
+                    }
+                }
+            }
+            .romanescoScrollableBackground()
+            .navigationTitle("Kategorie")
+            .romanescoInlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Sichern") { save() }
+                        .disabled(customName.trimmingCharacters(in: .whitespacesAndNewlines).count > 80)
+                        .accessibilityIdentifier("shopping.saveAisleCustomization")
+                }
+            }
+        }
+    }
+
+    private func save() {
+        let customization = AisleCustomization(customName: customName, color: color)
+        if customization.customName == nil, customization.color == aisle.defaultColor {
+            onSave(nil)
+        } else {
+            onSave(customization)
+        }
+        dismiss()
+    }
+}
+
 struct ShoppingItemEditor: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -657,7 +805,21 @@ struct ShoppingItemEditor: View {
     }
     var body: some View {
         NavigationStack {
-            Form { TextField("Artikel", text: $item.displayText).accessibilityIdentifier("shoppingEditor.name"); Picker("Einkaufskategorie", selection: $item.aisle) { ForEach(model.aisleOrder, id: \.self) { Text($0.localizedDisplayName).tag($0) } }; Toggle("Gekauft", isOn: $item.purchased); if let source = item.recipeNameSnapshot { LabeledContent("Rezept", value: source) } }
+            Form {
+                TextField("Artikel", text: $item.displayText)
+                    .accessibilityIdentifier("shoppingEditor.name")
+                Picker("Einkaufskategorie", selection: $item.aisle) {
+                    ForEach(model.aislePickerOrder, id: \.self) {
+                        Text(model.aisleName($0)).tag($0)
+                    }
+                }
+                .accessibilityIdentifier("shoppingEditor.aisle")
+                Toggle("Gekauft", isOn: $item.purchased)
+                    .accessibilityIdentifier("shoppingEditor.purchased")
+                if let source = item.recipeNameSnapshot {
+                    LabeledContent("Rezept", value: source)
+                }
+            }
                 .romanescoScrollableBackground()
                 .navigationTitle("Artikel bearbeiten")
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("Sichern") { save() } } }

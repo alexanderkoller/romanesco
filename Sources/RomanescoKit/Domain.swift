@@ -262,6 +262,71 @@ public enum Aisle: String, Codable, CaseIterable, Hashable, Sendable {
         let known = order.filter { seen.insert($0).inserted }
         return known + defaultOrder.filter { seen.insert($0).inserted }
     }
+
+    public var defaultColor: AisleColor {
+        switch self {
+        case .produce: .leaf
+        case .bakery: .clay
+        case .dairy: .blue
+        case .meatFish: .coral
+        case .chilled: .teal
+        case .frozen: .ice
+        case .pantry: .plum
+        case .beverages: .ochre
+        case .drugstore: .violet
+        case .household: .slate
+        case .other: .taupe
+        }
+    }
+}
+
+/// A curated categorical color with deliberate light- and dark-mode values in
+/// the app theme. Persisting the semantic choice instead of a platform color
+/// keeps shared aisle settings portable and accessible across appearances.
+public enum AisleColor: String, Codable, CaseIterable, Hashable, Sendable {
+    case leaf, clay, blue, coral, teal, ice, plum, ochre, violet, slate, taupe
+}
+
+public struct AisleCustomization: Codable, Hashable, Sendable {
+    public var customName: String?
+    public var color: AisleColor
+
+    public init(customName: String? = nil, color: AisleColor) {
+        let trimmed = customName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.customName = trimmed?.isEmpty == false ? trimmed : nil
+        self.color = color
+    }
+}
+
+public struct ShoppingListSettings: Codable, Hashable, Sendable {
+    public var aisleOrder: [Aisle]
+    public var aisleCustomizations: [Aisle: AisleCustomization]
+
+    public init(
+        aisleOrder: [Aisle] = Aisle.defaultOrder,
+        aisleCustomizations: [Aisle: AisleCustomization] = [:]
+    ) {
+        self.aisleOrder = Aisle.normalizedOrder(aisleOrder)
+        self.aisleCustomizations = aisleCustomizations
+    }
+
+    public func validated() throws -> ShoppingListSettings {
+        var normalizedCustomizations: [Aisle: AisleCustomization] = [:]
+        for (aisle, customization) in aisleCustomizations {
+            let normalized = AisleCustomization(
+                customName: customization.customName,
+                color: customization.color
+            )
+            if let name = normalized.customName, name.count > 80 {
+                throw DomainError.validation("Shopping category names must contain at most 80 characters.")
+            }
+            normalizedCustomizations[aisle] = normalized
+        }
+        return ShoppingListSettings(
+            aisleOrder: aisleOrder,
+            aisleCustomizations: normalizedCustomizations
+        )
+    }
 }
 
 public struct ShoppingItem: Codable, Hashable, Sendable, Identifiable {
@@ -419,20 +484,58 @@ public struct PortableHousehold: Codable, Sendable {
     public var members: [HouseholdMember]
     public var meals: [MealEntry]
     public var aisleOrder: [Aisle]
+    public var aisleCustomizations: [Aisle: AisleCustomization]
     public var measurementDecisions: [String: CupWeightDecision]
     public var assets: [String: Data]
     public init(formatVersion: Int = 1, exportedAt: Date = .now, household: Household,
                 recipes: [Recipe], categories: [RecipeCategory], shoppingItems: [ShoppingItem],
                 members: [HouseholdMember] = [], meals: [MealEntry],
                 aisleOrder: [Aisle] = Aisle.defaultOrder,
+                aisleCustomizations: [Aisle: AisleCustomization] = [:],
                 measurementDecisions: [String: CupWeightDecision] = [:],
                 assets: [String: Data] = [:]) {
         self.formatVersion = formatVersion; self.exportedAt = exportedAt; self.household = household
         self.recipes = recipes; self.categories = categories; self.shoppingItems = shoppingItems
         self.members = members; self.meals = meals
         self.aisleOrder = Aisle.normalizedOrder(aisleOrder)
+        self.aisleCustomizations = aisleCustomizations
         self.measurementDecisions = measurementDecisions
         self.assets = assets
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case formatVersion, exportedAt, household, recipes, categories, shoppingItems, members, meals
+        case aisleOrder, aisleCustomizations, measurementDecisions, assets
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        formatVersion = try values.decode(Int.self, forKey: .formatVersion)
+        exportedAt = try values.decode(Date.self, forKey: .exportedAt)
+        household = try values.decode(Household.self, forKey: .household)
+        recipes = try values.decode([Recipe].self, forKey: .recipes)
+        categories = try values.decode([RecipeCategory].self, forKey: .categories)
+        shoppingItems = try values.decode([ShoppingItem].self, forKey: .shoppingItems)
+        members = try values.decodeIfPresent([HouseholdMember].self, forKey: .members) ?? []
+        meals = try values.decode([MealEntry].self, forKey: .meals)
+        aisleOrder = Aisle.normalizedOrder(
+            try values.decodeIfPresent([Aisle].self, forKey: .aisleOrder) ?? Aisle.defaultOrder
+        )
+        aisleCustomizations = try values.decodeIfPresent(
+            [Aisle: AisleCustomization].self,
+            forKey: .aisleCustomizations
+        ) ?? [:]
+        let settings = try ShoppingListSettings(
+            aisleOrder: aisleOrder,
+            aisleCustomizations: aisleCustomizations
+        ).validated()
+        aisleOrder = settings.aisleOrder
+        aisleCustomizations = settings.aisleCustomizations
+        measurementDecisions = try values.decodeIfPresent(
+            [String: CupWeightDecision].self,
+            forKey: .measurementDecisions
+        ) ?? [:]
+        assets = try values.decodeIfPresent([String: Data].self, forKey: .assets) ?? [:]
     }
 }
 

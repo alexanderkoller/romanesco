@@ -63,6 +63,24 @@ extension Aisle {
     }
 }
 
+extension AisleColor {
+    var localizedDisplayName: String {
+        switch self {
+        case .leaf: String(localized: "Blattgrün")
+        case .clay: String(localized: "Terrakotta")
+        case .blue: String(localized: "Blau")
+        case .coral: String(localized: "Koralle")
+        case .teal: String(localized: "Petrol")
+        case .ice: String(localized: "Eisblau")
+        case .plum: String(localized: "Pflaume")
+        case .ochre: String(localized: "Ocker")
+        case .violet: String(localized: "Violett")
+        case .slate: String(localized: "Schiefer")
+        case .taupe: String(localized: "Taupe")
+        }
+    }
+}
+
 extension MealSlot {
     var localizedDisplayName: String {
         let key = switch self {

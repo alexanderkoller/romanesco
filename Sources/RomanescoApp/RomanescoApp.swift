@@ -236,6 +236,7 @@ final class AppModel: ObservableObject {
     @Published var categories: [RecipeCategory] = []
     @Published var shoppingItems: [ShoppingItem] = []
     @Published var aisleOrder: [Aisle] = Aisle.defaultOrder
+    @Published var aisleCustomizations: [Aisle: AisleCustomization] = [:]
     @Published var measurementDecisions: [String: CupWeightDecision] = [:]
     @Published var cupWeightInferences: [String: IngredientCupWeightInference] = [:]
     @Published private(set) var cupInferenceDiagnostics: [CupInferenceDiagnosticRecord] = []
@@ -494,7 +495,9 @@ final class AppModel: ObservableObject {
             )
             categories = try await repository.fetchCategories()
             shoppingItems = try await repository.fetchShoppingItems()
-            aisleOrder = try await repository.fetchAisleOrder()
+            let shoppingListSettings = try await repository.fetchShoppingListSettings()
+            aisleOrder = shoppingListSettings.aisleOrder
+            aisleCustomizations = shoppingListSettings.aisleCustomizations
             measurementDecisions = try await repository.fetchMeasurementDecisions()
             let today = LocalDate(Date())
             let calendar = Calendar(identifier: .iso8601)
@@ -803,12 +806,12 @@ final class AppModel: ObservableObject {
             await refreshShoppingItemsAfterMutation()
         } catch { show(error) }
     }
-    func updateShoppingItems(ids: Set<EntityID>, aisle: Aisle, purchased: Bool) async {
+    func updateShoppingItems(ids: Set<EntityID>, aisle: Aisle?, purchased: Bool?) async {
         do {
             let updated = shoppingItems.filter { ids.contains($0.id) }.map { item in
                 var value = item
-                value.aisle = aisle
-                value.purchased = purchased
+                if let aisle { value.aisle = aisle }
+                if let purchased { value.purchased = purchased }
                 return value
             }
             _ = try await repository.saveShoppingItems(updated)
@@ -840,11 +843,35 @@ final class AppModel: ObservableObject {
         } catch { show(error); return false }
     }
     func saveAisleOrder(_ order: [Aisle]) async {
+        _ = await saveShoppingListSettings(order: order, customizations: aisleCustomizations)
+    }
+    @discardableResult
+    func saveShoppingListSettings(
+        order: [Aisle],
+        customizations: [Aisle: AisleCustomization]
+    ) async -> Bool {
         do {
-            aisleOrder = try await repository.saveAisleOrder(order)
+            let saved = try await repository.saveShoppingListSettings(ShoppingListSettings(
+                aisleOrder: order,
+                aisleCustomizations: customizations
+            ))
+            aisleOrder = saved.aisleOrder
+            aisleCustomizations = saved.aisleCustomizations
             scheduleBackgroundRefresh()
+            return true
         }
-        catch { show(error) }
+        catch { show(error); return false }
+    }
+    func aisleName(_ aisle: Aisle) -> String {
+        aisleCustomizations[aisle]?.customName ?? aisle.localizedDisplayName
+    }
+    func aisleColor(_ aisle: Aisle) -> AisleColor {
+        aisleCustomizations[aisle]?.color ?? aisle.defaultColor
+    }
+    var aislePickerOrder: [Aisle] {
+        aisleOrder.sorted {
+            aisleName($0).localizedStandardCompare(aisleName($1)) == .orderedAscending
+        }
     }
     func saveMeasurementDecision(_ decision: CupWeightDecision) async {
         do {
@@ -2345,6 +2372,8 @@ private actor UnavailableRepository: RecipeRepository {
     func saveCategory(_ category: RecipeCategory) async throws -> RecipeCategory { throw failure() }
     func deleteCategory(id: EntityID) async throws { throw failure() }
     func fetchShoppingItems() async throws -> [ShoppingItem] { throw failure() }
+    func fetchShoppingListSettings() async throws -> ShoppingListSettings { throw failure() }
+    func saveShoppingListSettings(_ settings: ShoppingListSettings) async throws -> ShoppingListSettings { throw failure() }
     func fetchAisleOrder() async throws -> [Aisle] { throw failure() }
     func saveAisleOrder(_ order: [Aisle]) async throws -> [Aisle] { throw failure() }
     func fetchMeasurementDecisions() async throws -> [String: CupWeightDecision] { throw failure() }

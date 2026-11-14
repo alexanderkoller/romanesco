@@ -1359,6 +1359,38 @@
         }
       }
     },
+    "Blattgrün" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blattgrün"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leaf Green"
+          }
+        }
+      }
+    },
+    "Blau" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blau"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blue"
+          }
+        }
+      }
+    },
     "ChatGPT" : {
       "localizations" : {
         "de" : {
@@ -2647,6 +2679,22 @@
         }
       }
     },
+    "Eigener Kategoriename" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigener Kategoriename"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom Category Name"
+          }
+        }
+      }
+    },
     "Eigenes Gewicht in Gramm pro Cup" : {
       "localizations" : {
         "de" : {
@@ -2806,6 +2854,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Shopping Category"
+          }
+        }
+      }
+    },
+    "Einkaufskategorien" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einkaufskategorien"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shopping Categories"
+          }
+        }
+      }
+    },
+    "Einkaufskategorien verwalten" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einkaufskategorien verwalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage Shopping Categories"
           }
         }
       }
@@ -3033,6 +3114,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete Entry"
+          }
+        }
+      }
+    },
+    "Eisblau" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eisblau"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ice Blue"
           }
         }
       }
@@ -3390,6 +3487,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invite Family"
+          }
+        }
+      }
+    },
+    "Farbe" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Farbe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Color"
           }
         }
       }
@@ -4668,6 +4781,38 @@
         }
       }
     },
+    "Kategorie" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kategorie"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Category"
+          }
+        }
+      }
+    },
+    "Kategorie bearbeiten" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kategorie bearbeiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Category"
+          }
+        }
+      }
+    },
     "Kategorie löschen" : {
       "localizations" : {
         "de" : {
@@ -4749,6 +4894,7 @@
       }
     },
     "Kategorien ordnen" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5197,6 +5343,22 @@
         }
       }
     },
+    "Koralle" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koralle"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coral"
+          }
+        }
+      }
+    },
     "Läuft" : {
       "localizations" : {
         "de" : {
@@ -5209,6 +5371,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Running"
+          }
+        }
+      }
+    },
+    "Leer lassen, um den Standardnamen zu verwenden." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer lassen, um den Standardnamen zu verwenden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave blank to use the default name."
           }
         }
       }
@@ -5970,6 +6148,22 @@
         }
       }
     },
+    "Namen und Farben zurücksetzen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Namen und Farben zurücksetzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset Names and Colors"
+          }
+        }
+      }
+    },
     "Neue Kategorie" : {
       "localizations" : {
         "de" : {
@@ -6294,6 +6488,22 @@
         }
       }
     },
+    "Ocker" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocker"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ochre"
+          }
+        }
+      }
+    },
     "Oder Rezepttext" : {
       "localizations" : {
         "de" : {
@@ -6472,6 +6682,7 @@
       }
     },
     "Ordne die Kategorien so, wie du durch deinen Supermarkt gehst. Leere Kategorien bleiben hier sichtbar." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6648,6 +6859,22 @@
         }
       }
     },
+    "Passe Namen und Farben an und ordne die Kategorien so, wie du durch deinen Supermarkt gehst. Leere Kategorien bleiben hier sichtbar." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passe Namen und Farben an und ordne die Kategorien so, wie du durch deinen Supermarkt gehst. Leere Kategorien bleiben hier sichtbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Customize names and colors, and arrange categories in the order you walk through your supermarket. Empty categories remain visible here."
+          }
+        }
+      }
+    },
     "Passt zu deinen Vorgaben und bringt Abwechslung in die Woche." : {
       "localizations" : {
         "de" : {
@@ -6708,6 +6935,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "People"
+          }
+        }
+      }
+    },
+    "Petrol" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Petrol"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teal"
+          }
+        }
+      }
+    },
+    "Pflaume" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pflaume"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plum"
           }
         }
       }
@@ -6825,6 +7084,7 @@
       }
     },
     "Reihenfolge im Supermarkt" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7467,6 +7727,22 @@
         }
       }
     },
+    "Schiefer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schiefer"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slate"
+          }
+        }
+      }
+    },
     "Schließen" : {
       "localizations" : {
         "de" : {
@@ -7921,6 +8197,22 @@
         }
       }
     },
+    "Taupe" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taupe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taupe"
+          }
+        }
+      }
+    },
     "Technische Auswertung" : {
       "localizations" : {
         "de" : {
@@ -7965,6 +8257,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sharing & Sync"
+          }
+        }
+      }
+    },
+    "Terrakotta" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terrakotta"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terracotta"
           }
         }
       }
@@ -8047,6 +8355,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eligible recipes included: %lld"
+          }
+        }
+      }
+    },
+    "Übernehmen" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übernehmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply"
           }
         }
       }
@@ -8513,6 +8838,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uses this iCloud collection on this device"
+          }
+        }
+      }
+    },
+    "Violett" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Violett"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Violet"
           }
         }
       }

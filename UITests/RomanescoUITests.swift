@@ -878,6 +878,34 @@ final class RomanescoUITests: XCTestCase {
         XCTAssertTrue(merged.waitForExistence(timeout: 3))
         XCTAssertTrue(merged.label.contains("3 kg Äpfel"), "Moving a merged row must not overwrite a newer contribution edit")
         attachScreenshot(named: "shopping-merged-row-actions")
+
+        merged.tap()
+        XCTAssertTrue(app.buttons["Details"].waitForExistence(timeout: 3))
+        app.buttons["Details"].tap()
+        XCTAssertTrue(app.navigationBars["Zusammengefasster Artikel"].waitForExistence(timeout: 3))
+        let editedContribution = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
+            "shoppingDetail.contribution.", "2 kg Äpfel"
+        )).firstMatch
+        XCTAssertTrue(editedContribution.waitForExistence(timeout: 3))
+        editedContribution.tap()
+        let purchased = app.switches["shoppingEditor.purchased"]
+        XCTAssertTrue(purchased.waitForExistence(timeout: 3))
+        XCTAssertEqual(purchased.value as? String, "0")
+        purchased.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(purchased.value as? String, "1")
+        app.navigationBars["Artikel bearbeiten"].buttons["Sichern"].tap()
+        XCTAssertTrue(app.navigationBars["Zusammengefasster Artikel"].waitForExistence(timeout: 3))
+        app.buttons["shoppingDetail.save"].tap()
+
+        let purchasedContribution = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
+            "shopping.item.", "2 kg Äpfel"
+        )).firstMatch
+        XCTAssertTrue(purchasedContribution.waitForExistence(timeout: 5),
+                      "Purchasing one contribution must move it to the purchased section")
+        XCTAssertTrue(app.staticTexts["Gekauft"].exists)
+        attachScreenshot(named: "shopping-individual-contribution-purchased")
     }
 
     func testRecipeDetailShoppingSheetPreservesScaleAndMetricSelection() throws {
@@ -1034,12 +1062,52 @@ final class RomanescoUITests: XCTestCase {
         let reorder = app.buttons["shopping.reorderAisles"]
         XCTAssertTrue(reorder.waitForExistence(timeout: 3))
         reorder.tap()
-        XCTAssertTrue(app.navigationBars["Reihenfolge im Supermarkt"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Kategorien"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Obst & Gemüse"].exists)
         XCTAssertTrue(app.staticTexts["Verschiedenes"].exists)
         XCTAssertTrue(app.buttons["Standardreihenfolge wiederherstellen"].exists)
         XCTAssertTrue(app.buttons["shopping.saveAisleOrder"].exists)
         attachScreenshot(named: "measurement-and-aisle-controls")
+    }
+
+    func testShoppingAisleNameAndColorPersistAcrossRelaunch() throws {
+        if #available(iOS 15.0, *) { XCUIDevice.shared.appearance = .light }
+        launch(reset: true, seed: "empty")
+        createHouseholdIfNeeded()
+
+        tab("Einkauf", id: "tab.shopping").tap()
+        let field = app.textFields["shopping.newItem"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap(); field.typeText("Äpfel")
+        app.buttons["shopping.add"].tap()
+
+        app.buttons["shopping.reorderAisles"].tap()
+        XCTAssertTrue(app.navigationBars["Kategorien"].waitForExistence(timeout: 3))
+        let editProduce = app.buttons["shopping.editAisle.Obst & Gemüse"]
+        XCTAssertTrue(editProduce.waitForExistence(timeout: 3))
+        editProduce.tap()
+
+        XCTAssertTrue(app.navigationBars["Kategorie"].waitForExistence(timeout: 3))
+        let name = app.textFields["shopping.aisleName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        name.tap(); name.typeText("Frischetheke")
+        app.buttons["shopping.aisleColor.violet"].tap()
+        attachScreenshot(named: "aisle-name-and-color-editor")
+        app.buttons["shopping.saveAisleCustomization"].tap()
+
+        XCTAssertTrue(app.staticTexts["Frischetheke"].waitForExistence(timeout: 3))
+        attachScreenshot(named: "aisle-management-customized")
+        app.buttons["shopping.saveAisleOrder"].tap()
+        XCTAssertTrue(app.navigationBars["Einkauf"].waitForExistence(timeout: 3))
+
+        appearance = "dark"
+        relaunch()
+        tab("Einkauf", id: "tab.shopping").tap()
+        app.buttons["shopping.reorderAisles"].tap()
+        XCTAssertTrue(app.navigationBars["Kategorien"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Frischetheke"].waitForExistence(timeout: 5),
+                      "A customized aisle name must survive relaunch")
+        attachScreenshot(named: "aisle-management-customized-dark")
     }
 
     func testCategoryAssignmentRenameAndRelaunch() throws {

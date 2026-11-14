@@ -1,6 +1,168 @@
 {
   "sourceLanguage" : "de",
   "strings" : {
+    "aiPlanner.applyCount" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Mahlzeiten übernehmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply %lld Meals"
+          }
+        }
+      }
+    },
+    "aiPlanner.committedAccessibility" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, bereits im Wochenplan"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, already in the meal plan"
+          }
+        }
+      }
+    },
+    "aiPlanner.estimatedTimes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "✦ ca. %@ vorbereiten · ca. %@ kochen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "✦ about %@ prep · about %@ cook"
+          }
+        }
+      }
+    },
+    "aiPlanner.estimatedTimesAccessibility" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von Apple Intelligence geschätzt: %@ Vorbereitung, %@ Kochen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimated by Apple Intelligence: %@ preparation, %@ cooking"
+          }
+        }
+      }
+    },
+    "aiPlanner.parkedAccessibility" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, geparkt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, parked"
+          }
+        }
+      }
+    },
+    "aiPlanner.parkedCount" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld geparkt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld parked"
+          }
+        }
+      }
+    },
+    "aiPlanner.recipeAnalysisCount" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld von %lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld of %lld"
+          }
+        }
+      }
+    },
+    "aiPlanner.suggestionAccessibility" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, KI-Vorschlag"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, AI suggestion"
+          }
+        }
+      }
+    },
+    "aiPlanner.suggestionLockedAccessibility" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, KI-Vorschlag, gesperrt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, AI suggestion, locked"
+          }
+        }
+      }
+    },
+    "aiPlanner.unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence ist nicht verfügbar: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence is unavailable: %@"
+          }
+        }
+      }
+    },
     "aisle.bakery" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -290,23 +452,6 @@
         }
       }
     },
-    "error.cloudSync" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud-Synchronisierung: %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud sync: %@"
-          }
-        }
-      }
-    },
     "error.cloudBootstrapUnavailable" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -320,6 +465,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The saved iCloud collection could not be identified unambiguously on this Mac. Check that this Mac uses the same iCloud account, then try again."
+          }
+        }
+      }
+    },
+    "error.cloudSync" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud-Synchronisierung: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud sync: %@"
           }
         }
       }
@@ -358,23 +520,6 @@
         }
       }
     },
-    "error.photoStore" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fotospeicher: %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photo storage: %@"
-          }
-        }
-      }
-    },
     "error.photoMissingCloud" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -388,6 +533,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld referenced recipe photos are not available in iCloud yet. Synchronize a device that still has those photos, then try again."
+          }
+        }
+      }
+    },
+    "error.photoStore" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotospeicher: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo storage: %@"
           }
         }
       }
@@ -473,23 +635,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Check required fields, quantities, and URLs. For an import, choose an unchanged Romanesco or Paprika file and try again."
-          }
-        }
-      }
-    },
-    "import.error.accessibility" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Importfehler: %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Import error: %@"
           }
         }
       }
@@ -626,6 +771,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restore %@"
+          }
+        }
+      }
+    },
+    "import.error.accessibility" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importfehler: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import error: %@"
           }
         }
       }
@@ -1293,6 +1455,23 @@
         }
       }
     },
+    "recipe.appleEstimatedTime" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence: ca. %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence: about %@"
+          }
+        }
+      }
+    },
     "recipe.copySuffix" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1903,72 +2082,6 @@
             "value" : "Manual Entry"
           }
         }
-      }
-    },
-    "aiPlanner.applyCount" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "%lld Mahlzeiten übernehmen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apply %lld Meals" } }
-      }
-    },
-    "aiPlanner.estimatedTimes" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "✦ ca. %@ vorbereiten · ca. %@ kochen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "✦ about %@ prep · about %@ cook" } }
-      }
-    },
-    "aiPlanner.estimatedTimesAccessibility" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Von Apple Intelligence geschätzt: %@ Vorbereitung, %@ Kochen" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Estimated by Apple Intelligence: %@ preparation, %@ cooking" } }
-      }
-    },
-    "aiPlanner.parkedCount" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "%lld geparkt" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld parked" } }
-      }
-    },
-    "aiPlanner.recipeAnalysisCount" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "%lld von %lld" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld of %lld" } }
-      }
-    },
-    "aiPlanner.committedAccessibility" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "%@, bereits im Wochenplan" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "%@, already in the meal plan" } }
-      }
-    },
-    "aiPlanner.parkedAccessibility" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "%@, geparkt" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "%@, parked" } }
-      }
-    },
-    "aiPlanner.suggestionAccessibility" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "%@, KI-Vorschlag" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "%@, AI suggestion" } }
-      }
-    },
-    "aiPlanner.suggestionLockedAccessibility" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "%@, KI-Vorschlag, gesperrt" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "%@, AI suggestion, locked" } }
-      }
-    },
-    "aiPlanner.unavailable" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence ist nicht verfügbar: %@" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence is unavailable: %@" } }
-      }
-    },
-    "recipe.appleEstimatedTime" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence: ca. %@" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence: about %@" } }
       }
     },
     "shopping.source.recipeCount" : {
