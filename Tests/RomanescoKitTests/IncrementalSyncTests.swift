@@ -74,6 +74,29 @@ final class IncrementalSyncTests: XCTestCase {
         XCTAssertNil(CloudKitMutationTransport.householdID(fromZoneName: "household-not-a-uuid"))
     }
 
+    func testCloudKitDatabaseChangeSubscriptionIDsSeparateEnvironmentAndDatabase() {
+        let privateID = CloudKitMutationTransport.databaseChangeSubscriptionID(
+            checkpointNamespace: "Production Candidate",
+            database: .privateDatabase
+        )
+        let sharedID = CloudKitMutationTransport.databaseChangeSubscriptionID(
+            checkpointNamespace: "Production Candidate",
+            database: .sharedDatabase
+        )
+
+        XCTAssertEqual(
+            privateID,
+            "romanesco-database-changes-v1-production-candidate-privateDatabase"
+        )
+        XCTAssertNotEqual(privateID, sharedID)
+        XCTAssertTrue(CloudKitMutationTransport.isDatabaseChangeSubscriptionID(privateID))
+        XCTAssertTrue(CloudKitMutationTransport.isDatabaseChangeSubscriptionID(sharedID))
+        XCTAssertFalse(CloudKitMutationTransport.isDatabaseChangeSubscriptionID(nil))
+        XCTAssertFalse(CloudKitMutationTransport.isDatabaseChangeSubscriptionID(
+            "romanesco-database-changes-v10-production-privateDatabase"
+        ))
+    }
+
     func testCheckpointResumesAcrossRepositoryAndTransportRestart() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("RomanescoIncrementalSync-\(UUID().uuidString)", isDirectory: true)

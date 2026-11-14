@@ -21,4 +21,37 @@ final class MacEntitlementsTests: XCTestCase {
             "ChatGPT OAuth needs a loopback callback listener inside the Mac sandbox."
         )
     }
+
+    func testCloudKitPushConfigurationIsPresentOnBothApps() throws {
+        let repositoryRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let iosEntitlements = try propertyList(
+            at: repositoryRoot.appendingPathComponent("Sources/RomanescoApp/Romanesco.entitlements")
+        )
+        let macEntitlements = try propertyList(
+            at: repositoryRoot.appendingPathComponent("Sources/RomanescoMac/RomanescoMac.entitlements")
+        )
+        let iosInfo = try propertyList(
+            at: repositoryRoot.appendingPathComponent("Sources/RomanescoApp/Info.plist")
+        )
+
+        XCTAssertEqual(iosEntitlements["aps-environment"] as? String, "$(APS_ENVIRONMENT)")
+        XCTAssertEqual(
+            macEntitlements["com.apple.developer.aps-environment"] as? String,
+            "$(APS_ENVIRONMENT)"
+        )
+        XCTAssertEqual(
+            Set(iosInfo["UIBackgroundModes"] as? [String] ?? []),
+            ["fetch", "remote-notification"]
+        )
+    }
+
+    private func propertyList(at url: URL) throws -> [String: Any] {
+        let data = try Data(contentsOf: url)
+        return try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        )
+    }
 }

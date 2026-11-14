@@ -100,8 +100,18 @@ struct RomanescoApp: App {
 #else
     @NSApplicationDelegateAdaptor(RomanescoAppDelegate.self) private var appDelegate
 #endif
-    @StateObject private var model = AppModel()
+    @StateObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        let model = AppModel()
+        _model = StateObject(wrappedValue: model)
+        CloudRemoteChangeBridge.handler = { [weak model] in
+            guard let model else { return false }
+            await model.start()
+            return await model.receiveRemoteCloudChange()
+        }
+    }
 
 #if os(macOS)
     var body: some Scene {
@@ -144,23 +154,14 @@ struct RomanescoApp: App {
 
     private var appRoot: some View {
         RootView().environmentObject(model).task {
-            await model.start()
             CloudShareAcceptanceBridge.handler = { metadata in
                 Task { await model.receiveCloudShareInvitation(metadata) }
             }
+            await model.start()
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             model.scheduleAutomaticCloudRefresh()
-            while !Task.isCancelled {
-                do {
-                    try await Task.sleep(for: .seconds(60))
-                } catch {
-                    return
-                }
-                guard !Task.isCancelled else { return }
-                model.scheduleAutomaticCloudRefresh()
-            }
         }
     }
 }
@@ -277,6 +278,7 @@ final class AppModel: ObservableObject {
     private var hasStarted = false
     private var backgroundRefreshTask: Task<Void, Never>?
     private var backgroundRefreshRequested = false
+    private var lastBackgroundRefreshSucceeded = true
     private var mealRefreshGeneration = 0
     private let cupWeightInferrer: any CupWeightInferring
     private let recipeTimeAnalyzer: any RecipeTimeAnalyzing
@@ -2008,20 +2010,27 @@ final class AppModel: ObservableObject {
         guard backgroundRefreshTask == nil else { return }
         backgroundRefreshTask = Task { [weak self] in
             guard let self else { return }
+            var succeeded = true
             repeat {
                 self.backgroundRefreshRequested = false
-                await self.performBackgroundRefresh()
+                succeeded = await self.performBackgroundRefresh() && succeeded
             } while self.backgroundRefreshRequested && !Task.isCancelled
+            self.lastBackgroundRefreshSucceeded = succeeded
             self.backgroundRefreshTask = nil
         }
     }
 
-    /// Pushes local mutations and fetches remote changes while the app is in
-    /// active use. CloudKit does not update this custom mutation log by itself,
-    /// so foreground polling complements mutation-triggered uploads and the
-    /// explicit manual refresh action.
+    /// Pushes local mutations and fetches remote changes after foreground,
+    /// local-mutation, and CloudKit push-notification invalidations.
     func scheduleAutomaticCloudRefresh() {
         scheduleBackgroundRefresh()
+    }
+
+    func receiveRemoteCloudChange() async -> Bool {
+        scheduleBackgroundRefresh()
+        guard let task = backgroundRefreshTask else { return false }
+        await task.value
+        return lastBackgroundRefreshSucceeded
     }
 
     private func resetUITestPreferencesIfNeeded() {
@@ -2046,8 +2055,8 @@ final class AppModel: ObservableObject {
         defaults.removeObject(forKey: cloudReplacementAttemptDefaultsKey)
     }
 
-    private func performBackgroundRefresh() async {
-        _ = await synchronizeNow(presentErrors: false)
+    private func performBackgroundRefresh() async -> Bool {
+        await synchronizeNow(presentErrors: false)
     }
 
     func synchronizeNow(presentErrors: Bool = true) async -> Bool {
@@ -2175,8 +2184,43 @@ private enum CloudShareAcceptanceBridge {
     }
 }
 
+@MainActor
+private enum CloudRemoteChangeBridge {
+    static var handler: (() async -> Bool)? {
+        didSet {
+            guard let handler, pendingChange else { return }
+            pendingChange = false
+            Task { _ = await handler() }
+        }
+    }
+    private static var pendingChange = false
+
+    static func receive() async -> Bool? {
+        guard let handler else {
+            pendingChange = true
+            return nil
+        }
+        return await handler()
+    }
+
+    nonisolated static func recognizes(_ userInfo: [AnyHashable: Any]) -> Bool {
+        guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo) else {
+            return false
+        }
+        return CloudKitMutationTransport.isDatabaseChangeSubscriptionID(notification.subscriptionID)
+    }
+}
+
 #if canImport(UIKit)
 final class RomanescoAppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        application.registerForRemoteNotifications()
+        return true
+    }
+
     func application(
         _ application: UIApplication,
         configurationForConnecting connectingSceneSession: UISceneSession,
@@ -2192,6 +2236,18 @@ final class RomanescoAppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication, userDidAcceptCloudKitShareWith metadata: CKShare.Metadata) {
         Task { @MainActor in CloudShareAcceptanceBridge.receive(metadata) }
+    }
+
+    func application(
+        _ application: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any]
+    ) async -> UIBackgroundFetchResult {
+        guard CloudRemoteChangeBridge.recognizes(userInfo) else { return .noData }
+        switch await CloudRemoteChangeBridge.receive() {
+        case true: return .newData
+        case false: return .failed
+        case nil: return .noData
+        }
     }
 }
 
@@ -2219,8 +2275,18 @@ final class RomanescoSceneDelegate: NSObject, UIWindowSceneDelegate {
 }
 #else
 final class RomanescoAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApplication.shared.registerForRemoteNotifications()
+    }
+
     func application(_ application: NSApplication, userDidAcceptCloudKitShareWith metadata: CKShare.Metadata) {
         Task { @MainActor in CloudShareAcceptanceBridge.receive(metadata) }
+    }
+
+
+    func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
+        guard CloudRemoteChangeBridge.recognizes(userInfo) else { return }
+        Task { @MainActor in _ = await CloudRemoteChangeBridge.receive() }
     }
 }
 #endif

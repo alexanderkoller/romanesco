@@ -149,6 +149,7 @@ public actor CloudKitMutationTransport: MutationTransport {
     }
 
     private static let activeCollectionRecordName = "romanesco-active-collection-v1"
+    public static let databaseChangeSubscriptionPrefix = "romanesco-database-changes-v1"
     public static let maximumInlineMutationBytes = 750_000
     private static let uploadBatchSize = 200
     private let container: CKContainer
@@ -195,11 +196,54 @@ public actor CloudKitMutationTransport: MutationTransport {
         return mutation
     }
 
+    public nonisolated static func databaseChangeSubscriptionID(
+        checkpointNamespace: String,
+        database: HouseholdCloudDatabase
+    ) -> CKSubscription.ID {
+        let namespace = checkpointNamespace
+            .lowercased()
+            .map { $0.isLetter || $0.isNumber ? $0 : "-" }
+        return "\(databaseChangeSubscriptionPrefix)-\(String(namespace))-\(database.rawValue)"
+    }
+
+    public nonisolated static func isDatabaseChangeSubscriptionID(_ value: String?) -> Bool {
+        value?.hasPrefix("\(databaseChangeSubscriptionPrefix)-") == true
+    }
+
     public func prepare(householdID: EntityID) async throws {
         let route = try await routes.route(for: householdID)
         if route.role == .owner {
             let zone = CKRecordZone(zoneID: route.zoneID)
             _ = try await database(for: route.database).modifyRecordZones(saving: [zone], deleting: [])
+        }
+        try await ensureDatabaseChangeSubscription(for: route.database)
+    }
+
+    private func ensureDatabaseChangeSubscription(for target: HouseholdCloudDatabase) async throws {
+        let database = database(for: target)
+        let subscriptionID = Self.databaseChangeSubscriptionID(
+            checkpointNamespace: checkpointNamespace,
+            database: target
+        )
+        do {
+            _ = try await database.subscription(for: subscriptionID)
+            return
+        } catch let error as CKError where error.code == .unknownItem {
+            // The subscription is per iCloud account and database. Create it
+            // lazily after the active route is known.
+        }
+
+        let subscription = CKDatabaseSubscription(subscriptionID: subscriptionID)
+        let notificationInfo = CKSubscription.NotificationInfo()
+        notificationInfo.shouldSendContentAvailable = true
+        subscription.notificationInfo = notificationInfo
+        do {
+            _ = try await database.save(subscription)
+        } catch {
+            // Another device using the same iCloud account may have created
+            // the deterministic subscription concurrently.
+            if (try? await database.subscription(for: subscriptionID)) != nil { return }
+            throw error
         }
     }
 
