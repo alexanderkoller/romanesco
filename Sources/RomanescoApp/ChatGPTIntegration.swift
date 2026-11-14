@@ -2,6 +2,7 @@ import CryptoKit
 import Combine
 import Darwin
 import Foundation
+import RomanescoKit
 import Security
 
 struct ChatGPTMessage: Codable, Hashable, Sendable, Identifiable {
@@ -26,6 +27,45 @@ struct ChatGPTModel: Codable, Hashable, Sendable, Identifiable {
     var id: String { slug }
     let slug: String
     let displayName: String
+}
+
+struct ChatGPTCommunicationTrace: Identifiable, Hashable, Sendable {
+    enum Outcome: Hashable, Sendable {
+        case running
+        case succeeded
+        case failed
+    }
+
+    let id: UUID
+    let startedAt: Date
+    var finishedAt: Date?
+    let endpoint: String
+    let method: String
+    let model: String
+    let requestHeaders: String
+    let requestBody: String
+    var responseStatus: String?
+    var responseHeaders: String?
+    var rawResponseBody = ""
+    var extractedOutput = ""
+    var parsedOutput: String?
+    var errorDescription: String?
+    var humanRequest: String?
+    var humanContextSummary: String?
+    var humanResponse: String?
+    var humanAssignments: [String] = []
+    var interpretation: String?
+    var outcome: Outcome = .running
+}
+
+struct ChatGPTTracePresentation: Sendable {
+    let userRequest: String
+    let contextSummary: String
+}
+
+struct ChatGPTSendResult: Sendable {
+    let text: String
+    let traceID: UUID?
 }
 
 enum ChatGPTConnectionStatus: Equatable, Sendable {
@@ -86,10 +126,12 @@ final class ChatGPTConnectionController: ObservableObject {
     @Published private(set) var authorizationURL: URL?
     @Published private(set) var streamedResponse = ""
     @Published private(set) var connectionWarning: String?
+    @Published private(set) var communicationTraces: [ChatGPTCommunicationTrace] = []
 
     static let manageUsageURL = URL(string: "https://chatgpt.com/settings/usage")!
 
     private let mockMode: Bool
+    private let mockModelLoadingFailure: Bool
     private let session: URLSession
     private let credentialsStore = ChatGPTCredentialStore()
     private let defaults: UserDefaults
@@ -117,6 +159,7 @@ final class ChatGPTConnectionController: ObservableObject {
         defaults: UserDefaults = .standard
     ) {
         self.mockMode = mockMode
+        self.mockModelLoadingFailure = mockModelLoadingFailure
         self.session = session
         self.defaults = defaults
         selectedModel = defaults.string(forKey: Self.selectedModelKey)
@@ -197,6 +240,9 @@ final class ChatGPTConnectionController: ObservableObject {
 
     func refreshModels() async throws {
         if mockMode {
+            if mockModelLoadingFailure {
+                throw ChatGPTIntegrationError.noModelAvailable
+            }
             if models.isEmpty {
                 models = [ChatGPTModel(slug: "romanesco-mock", displayName: "ChatGPT (Vorschau)")]
                 selectedModel = "romanesco-mock"
@@ -240,7 +286,24 @@ final class ChatGPTConnectionController: ObservableObject {
     /// Sends the complete Romanesco-owned conversation. The OAuth preview does
     /// not persist server-side conversation state, so every required turn is
     /// included in `messages` on every request.
-    func send(messages: [ChatGPTMessage], instructions: String) async throws -> String {
+    func send(
+        messages: [ChatGPTMessage],
+        instructions: String,
+        jsonSchema: [String: Any]? = nil
+    ) async throws -> String {
+        try await sendWithTrace(
+            messages: messages,
+            instructions: instructions,
+            jsonSchema: jsonSchema
+        ).text
+    }
+
+    func sendWithTrace(
+        messages: [ChatGPTMessage],
+        instructions: String,
+        jsonSchema: [String: Any]? = nil,
+        tracePresentation: ChatGPTTracePresentation? = nil
+    ) async throws -> ChatGPTSendResult {
         streamedResponse = ""
         if mockMode {
             let latest = messages.last(where: { $0.role == .user })?.text ?? ""
@@ -256,7 +319,7 @@ final class ChatGPTConnectionController: ObservableObject {
                 streamedResponse.append(contentsOf: word)
                 try await Task.sleep(for: .milliseconds(18))
             }
-            return streamedResponse
+            return ChatGPTSendResult(text: streamedResponse, traceID: nil)
         }
 
         let token = try await validAccessToken()
@@ -267,36 +330,173 @@ final class ChatGPTConnectionController: ObservableObject {
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: [
+        var body: [String: Any] = [
             "model": selectedModel,
             "instructions": instructions,
             "input": messages.map { ["role": $0.role.rawValue, "content": $0.text] },
             "store": false,
             "stream": true
-        ])
-
-        let (bytes, response) = try await session.bytes(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw ChatGPTIntegrationError.requestFailed("HTTP \((response as? HTTPURLResponse)?.statusCode ?? -1)")
+        ]
+        if let jsonSchema {
+            body["text"] = [
+                "format": [
+                    "type": "json_schema",
+                    "name": "romanesco_meal_plan",
+                    "strict": true,
+                    "schema": jsonSchema
+                ]
+            ]
         }
+        let bodyData = try JSONSerialization.data(withJSONObject: body)
+        request.httpBody = bodyData
+        let traceID = beginCommunicationTrace(
+            model: selectedModel,
+            requestBody: String(decoding: bodyData, as: UTF8.self),
+            presentation: tracePresentation
+        )
+        var responseText = ""
 
-        var eventData: [String] = []
-        var completed = false
-        for try await line in bytes.lines {
-            try Task.checkCancellation()
-            if line.isEmpty {
-                if !eventData.isEmpty {
-                    let event = eventData.joined(separator: "\n")
-                    eventData.removeAll(keepingCapacity: true)
-                    if try consumeServerEvent(event) { completed = true }
+        do {
+            let (bytes, response) = try await session.bytes(for: request)
+            let http = response as? HTTPURLResponse
+            updateCommunicationTrace(traceID) { trace in
+                trace.responseStatus = http.map { "HTTP \($0.statusCode)" } ?? "Not an HTTP response"
+                trace.responseHeaders = Self.safeResponseHeaders(http)
+            }
+            guard let http else {
+                throw ChatGPTIntegrationError.requestFailed("The response was not HTTP.")
+            }
+            guard (200..<300).contains(http.statusCode) else {
+                var errorBody = Data()
+                for try await byte in bytes { errorBody.append(byte) }
+                updateCommunicationTrace(traceID) { trace in
+                    trace.rawResponseBody = String(decoding: errorBody, as: UTF8.self)
                 }
-            } else if line.hasPrefix("data:") {
-                eventData.append(String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces))
+                throw ChatGPTIntegrationError.requestFailed("HTTP \(http.statusCode)")
+            }
+
+            var decoder = ChatGPTSSEDecoder()
+            var chunk = Data()
+            var rawResponse = Data()
+            for try await byte in bytes {
+                try Task.checkCancellation()
+                chunk.append(byte)
+                rawResponse.append(byte)
+                if chunk.count >= 4_096 {
+                    updateCommunicationTrace(traceID) { trace in
+                        trace.rawResponseBody = String(decoding: rawResponse, as: UTF8.self)
+                        trace.extractedOutput = responseText
+                    }
+                    try consume(decoder.append(chunk), into: &responseText)
+                    chunk.removeAll(keepingCapacity: true)
+                }
+            }
+            if !chunk.isEmpty {
+                updateCommunicationTrace(traceID) { trace in
+                    trace.rawResponseBody = String(decoding: rawResponse, as: UTF8.self)
+                    trace.extractedOutput = responseText
+                }
+                try consume(decoder.append(chunk), into: &responseText)
+            }
+            try decoder.finish()
+            streamedResponse = responseText
+            updateCommunicationTrace(traceID) { trace in
+                trace.rawResponseBody = String(decoding: rawResponse, as: UTF8.self)
+                trace.extractedOutput = responseText
+                trace.finishedAt = Date()
+                trace.outcome = .succeeded
+            }
+            return ChatGPTSendResult(text: responseText, traceID: traceID)
+        } catch {
+            streamedResponse = responseText
+            updateCommunicationTrace(traceID) { trace in
+                trace.extractedOutput = responseText
+                trace.finishedAt = Date()
+                trace.errorDescription = "Transport/SSE: \(String(reflecting: error))"
+                trace.outcome = .failed
+            }
+            throw Self.mappedStreamingError(error)
+        }
+    }
+
+    func recordMealPlanParsing(
+        traceID: UUID?,
+        parsedOutput: String?,
+        humanResponse: String? = nil,
+        assignments: [String] = [],
+        interpretation: String? = nil,
+        error: Error?
+    ) {
+        guard let traceID else { return }
+        updateCommunicationTrace(traceID) { trace in
+            trace.parsedOutput = parsedOutput
+            trace.humanResponse = humanResponse
+            trace.humanAssignments = assignments
+            trace.interpretation = interpretation
+            if let error {
+                trace.errorDescription = "Meal-plan parsing: \(String(reflecting: error))"
+                trace.finishedAt = trace.finishedAt ?? Date()
+                trace.outcome = .failed
             }
         }
-        if !eventData.isEmpty, try consumeServerEvent(eventData.joined(separator: "\n")) { completed = true }
-        guard completed else { throw ChatGPTIntegrationError.incompleteResponse }
-        return streamedResponse
+    }
+
+    func clearCommunicationTraces() {
+        communicationTraces.removeAll()
+    }
+
+    func recordMockMealPlanCommunication(
+        prompt: String,
+        response: MealPlanIndexedResponse,
+        candidateCount: Int,
+        presentation: ChatGPTTracePresentation
+    ) throws {
+        let responseData = try JSONEncoder().encode(response)
+        let responseText = String(decoding: responseData, as: UTF8.self)
+        let body: [String: Any] = [
+            "model": selectedModel ?? "mock-chatgpt-plan",
+            "instructions": MealPlanGenerationContract.chatGPTOutputInstructions,
+            "input": [["role": "user", "content": prompt]],
+            "store": false,
+            "stream": true,
+            "text": [
+                "format": [
+                    "type": "json_schema",
+                    "name": "romanesco_meal_plan",
+                    "strict": true,
+                    "schema": MealPlanGenerationContract.chatGPTJSONSchema(
+                        maximumCandidateCount: candidateCount
+                    )
+                ]
+            ]
+        ]
+        let requestData = try JSONSerialization.data(withJSONObject: body)
+        let traceID = beginCommunicationTrace(
+            model: selectedModel ?? "mock-chatgpt-plan",
+            requestBody: String(decoding: requestData, as: UTF8.self),
+            presentation: presentation
+        )
+        let deltaData = try JSONSerialization.data(withJSONObject: [
+            "type": "response.output_text.delta",
+            "delta": responseText
+        ])
+        let completedData = try JSONSerialization.data(withJSONObject: [
+            "type": "response.completed",
+            "response": [:]
+        ])
+        let raw = "data: \(String(decoding: deltaData, as: UTF8.self))\n\n"
+            + "data: \(String(decoding: completedData, as: UTF8.self))\n\n"
+        updateCommunicationTrace(traceID) { trace in
+            trace.responseStatus = "HTTP 200"
+            trace.responseHeaders = "Content-Type: text/event-stream"
+            trace.rawResponseBody = raw
+            trace.extractedOutput = responseText
+            trace.parsedOutput = responseText
+            trace.humanResponse = response.message
+            trace.interpretation = "Accepted \(response.suggestions.count) meal suggestions."
+            trace.finishedAt = Date()
+            trace.outcome = .succeeded
+        }
     }
 
     func disconnect() async {
@@ -322,6 +522,13 @@ final class ChatGPTConnectionController: ObservableObject {
         defaults.removeObject(forKey: Self.pendingClientIDKey)
         status = .disconnected
     }
+
+    var isConnectedForPlanUsage: Bool {
+        if case .connected = status { return true }
+        return false
+    }
+
+    var usesMockPlanResponses: Bool { mockMode }
 
     // MARK: Authorization
 
@@ -647,24 +854,71 @@ final class ChatGPTConnectionController: ObservableObject {
 
     // MARK: Streaming
 
-    private func consumeServerEvent(_ data: String) throws -> Bool {
-        guard data != "[DONE]", let jsonData = data.data(using: .utf8),
-              let object = try JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
-              let type = object["type"] as? String else { return false }
-        switch type {
-        case "response.output_text.delta":
-            if let delta = object["delta"] as? String { streamedResponse.append(delta) }
-            return false
-        case "response.completed":
-            return true
-        case "response.failed":
-            let response = object["response"] as? [String: Any]
-            let error = response?["error"] as? [String: Any]
-            throw ChatGPTIntegrationError.requestFailed(error?["message"] as? String ?? error?["code"] as? String ?? "response.failed")
-        case "response.incomplete":
-            throw ChatGPTIntegrationError.incompleteResponse
+    private func consume(_ updates: [ChatGPTStreamUpdate], into output: inout String) throws {
+        for update in updates {
+            switch update {
+            case .textDelta(let delta):
+                output.append(delta)
+                streamedResponse = output
+            case .completed:
+                break
+            case .failed(let message):
+                throw ChatGPTIntegrationError.requestFailed(message)
+            }
+        }
+    }
+
+    private func beginCommunicationTrace(
+        model: String,
+        requestBody: String,
+        presentation: ChatGPTTracePresentation? = nil
+    ) -> UUID {
+        var trace = ChatGPTCommunicationTrace(
+            id: UUID(),
+            startedAt: Date(),
+            endpoint: Self.responsesEndpoint.absoluteString,
+            method: "POST",
+            model: model,
+            requestHeaders: "Authorization: Bearer ••• REDACTED •••\nContent-Type: application/json",
+            requestBody: requestBody
+        )
+        trace.humanRequest = presentation?.userRequest
+        trace.humanContextSummary = presentation?.contextSummary
+        communicationTraces.insert(trace, at: 0)
+        if communicationTraces.count > 20 {
+            communicationTraces.removeLast(communicationTraces.count - 20)
+        }
+        return trace.id
+    }
+
+    private func updateCommunicationTrace(
+        _ id: UUID,
+        update: (inout ChatGPTCommunicationTrace) -> Void
+    ) {
+        guard let index = communicationTraces.firstIndex(where: { $0.id == id }) else { return }
+        update(&communicationTraces[index])
+    }
+
+    private static func safeResponseHeaders(_ response: HTTPURLResponse?) -> String? {
+        guard let response else { return nil }
+        let allowed = ["Content-Type", "OpenAI-Request-ID", "X-Request-ID", "OpenAI-Processing-Ms"]
+        let values = allowed.compactMap { name -> String? in
+            response.value(forHTTPHeaderField: name).map { "\(name): \($0)" }
+        }
+        return values.isEmpty ? nil : values.joined(separator: "\n")
+    }
+
+    private static func mappedStreamingError(_ error: Error) -> Error {
+        guard let error = error as? MealPlanningAIError else { return error }
+        switch error {
+        case .streamFailed(let message):
+            return ChatGPTIntegrationError.requestFailed(message)
+        case .streamEndedBeforeCompletion:
+            return ChatGPTIntegrationError.incompleteResponse
+        case .invalidResponse(let message):
+            return ChatGPTIntegrationError.requestFailed(message)
         default:
-            return false
+            return ChatGPTIntegrationError.requestFailed(String(describing: error))
         }
     }
 
@@ -702,6 +956,140 @@ final class ChatGPTConnectionController: ObservableObject {
             let requestID = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "openai-request-id")
             throw ChatGPTIntegrationError.requestFailed("HTTP \(status)\(requestID.map { " (\($0))" } ?? "")")
         }
+    }
+}
+
+actor ChatGPTMealPlanGenerator: MealPlanGenerating {
+    private let connection: ChatGPTConnectionController
+
+    init(connection: ChatGPTConnectionController) {
+        self.connection = connection
+    }
+
+    func availability() async -> AppleIntelligenceAvailabilityStatus {
+        guard await connection.isConnectedForPlanUsage else {
+            return .unavailable(String(localized: "ChatGPT ist nicht verbunden."))
+        }
+        do {
+            if await connection.models.isEmpty {
+                try await connection.refreshModels()
+            }
+            return .available
+        } catch {
+            return .unavailable(error.localizedDescription)
+        }
+    }
+
+    func generate(_ request: MealPlanGenerationRequest) async throws -> MealPlanGenerationResult {
+        let status = await availability()
+        guard status == .available else {
+            throw MealPlanGenerationError.unavailable(status)
+        }
+        let prompt = MealPlanGenerationContract.prompt(for: request, includeConversation: true)
+        let presentation = tracePresentation(for: request)
+
+        if await connection.usesMockPlanResponses {
+            let suggestions = request.openDinnerDates.indices.compactMap { index -> MealPlanIndexedSuggestion? in
+                guard request.candidateRecipes.indices.contains(index) else { return nil }
+                return MealPlanIndexedSuggestion(
+                    openDateIndex: index,
+                    candidateIndex: index,
+                    rationale: String(localized: "Für diese Woche ausgewählt")
+                )
+            }
+            let indexedResponse = MealPlanIndexedResponse(
+                updatesDraft: true,
+                message: String(localized: "Hier ist ein Entwurf aus deinen Romanesco-Rezepten."),
+                suggestions: suggestions
+            )
+            try await connection.recordMockMealPlanCommunication(
+                prompt: prompt,
+                response: indexedResponse,
+                candidateCount: request.candidateRecipes.count,
+                presentation: presentation
+            )
+            return try MealPlanGenerationContract.result(
+                updatesDraft: indexedResponse.updatesDraft,
+                message: indexedResponse.message,
+                suggestions: indexedResponse.suggestions,
+                request: request
+            )
+        }
+
+        let response = try await connection.sendWithTrace(
+            messages: [ChatGPTMessage(role: .user, text: prompt)],
+            instructions: MealPlanGenerationContract.chatGPTOutputInstructions,
+            jsonSchema: MealPlanGenerationContract.chatGPTJSONSchema(
+                maximumCandidateCount: request.candidateRecipes.count
+            ),
+            tracePresentation: presentation
+        )
+        do {
+            let decoded = try MealPlanIndexedResponseParser.parse(
+                Data(response.text.utf8),
+                maximumCandidateCount: request.candidateRecipes.count
+            )
+            let result = try MealPlanGenerationContract.result(
+                updatesDraft: decoded.updatesDraft,
+                message: decoded.message,
+                suggestions: decoded.suggestions,
+                request: request
+            )
+            let encoded = try JSONEncoder().encode(decoded)
+            let assignments = decoded.suggestions.compactMap { suggestion -> String? in
+                guard request.openDinnerDates.indices.contains(suggestion.openDateIndex),
+                      request.candidateRecipes.indices.contains(suggestion.candidateIndex) else { return nil }
+                let date = request.openDinnerDates[suggestion.openDateIndex]
+                let recipe = request.candidateRecipes[suggestion.candidateIndex]
+                return "\(date.description): \(recipe.name) — \(suggestion.rationale)"
+            }
+            await connection.recordMealPlanParsing(
+                traceID: response.traceID,
+                parsedOutput: String(decoding: encoded, as: UTF8.self),
+                humanResponse: decoded.message,
+                assignments: assignments,
+                interpretation: String.localizedStringWithFormat(
+                    String(localized: "%lld Mahlzeitenvorschläge geprüft und übernommen."),
+                    assignments.count
+                ),
+                error: nil
+            )
+            return result
+        } catch {
+            await connection.recordMealPlanParsing(
+                traceID: response.traceID,
+                parsedOutput: nil,
+                error: error
+            )
+            throw MealPlanGenerationError.generationFailed("ChatGPT returned invalid meal-plan JSON.")
+        }
+    }
+
+    func reset() async {}
+
+    private func tracePresentation(for request: MealPlanGenerationRequest) -> ChatGPTTracePresentation {
+        let protectedCount = request.protectedMeals.filter { !$0.isDeleted }.count
+        let lines = [
+            String.localizedStringWithFormat(
+                String(localized: "Woche: %@ bis %@"),
+                request.weekStart.description,
+                MealPlanGenerationContract.adding(days: 6, to: request.weekStart).description
+            ),
+            String.localizedStringWithFormat(String(localized: "Offene Abendessen: %lld"), request.openDinnerDates.count),
+            String.localizedStringWithFormat(String(localized: "Geschützte Mahlzeiten: %lld"), protectedCount),
+            String.localizedStringWithFormat(String(localized: "Übergebene geeignete Rezepte: %lld"), request.candidateRecipes.count),
+            String.localizedStringWithFormat(
+                String(localized: "Berücksichtigte vorherige Nachrichten: %lld"),
+                request.conversationHistory.count
+            ),
+            request.standingInstructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? String(localized: "Planungsregeln: keine")
+                : String(localized: "Planungsregeln: berücksichtigt")
+        ]
+        return ChatGPTTracePresentation(
+            userRequest: request.userRequest,
+            contextSummary: lines.joined(separator: "\n")
+        )
     }
 }
 

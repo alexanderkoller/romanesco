@@ -110,6 +110,56 @@ public struct HouseholdCloudParticipant: Sendable, Equatable, Identifiable {
         self.state = state
         self.isCurrentUser = isCurrentUser
     }
+
+    /// Share participant IDs are stable across every account viewing the same
+    /// share. User record names are not: CloudKit may expose the current user
+    /// as `CKCurrentUserDefaultName` on multiple devices, which would make two
+    /// different people overwrite the same synchronized household alias.
+    public static func stableCloudIdentity(participantID: CKShare.Participant.ID) -> String {
+        "ck-share-participant-v1:\(participantID)"
+    }
+
+    /// CloudKit commonly omits the current user's name from the participant
+    /// object. A recipient's share metadata separately carries the owner's
+    /// identity, so use that only for the owner when the participant itself
+    /// has no displayable name.
+    public static func suggestedName(
+        participantNameComponents: PersonNameComponents?,
+        ownerMetadataNameComponents: PersonNameComponents?,
+        role: Role
+    ) -> String? {
+        let components = participantNameComponents
+            ?? (role == .owner ? ownerMetadataNameComponents : nil)
+        guard let components else { return nil }
+        let value = PersonNameComponentsFormatter().string(from: components)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
+    }
+}
+
+public enum HouseholdParticipantAliasReconciler {
+    /// A CloudKit name is safe to synchronize only when the participant is the
+    /// current account. Each person therefore publishes their own suggested
+    /// name, while names explicitly assigned in Romanesco remain authoritative.
+    public static func inferredCurrentUserMembers(
+        householdID: EntityID,
+        participants: [HouseholdCloudParticipant],
+        existingMembers: [HouseholdMember]
+    ) -> [HouseholdMember] {
+        let existingIdentities = Set(existingMembers.map(\.cloudIdentity))
+        return participants.compactMap { participant in
+            guard participant.isCurrentUser,
+                  !existingIdentities.contains(participant.cloudIdentity),
+                  let suggestedName = participant.suggestedName?
+                    .trimmingCharacters(in: .whitespacesAndNewlines),
+                  !suggestedName.isEmpty else { return nil }
+            return HouseholdMember(
+                householdID: householdID,
+                cloudIdentity: participant.cloudIdentity,
+                name: suggestedName
+            )
+        }
+    }
 }
 
 public protocol HouseholdCloudRouteProvider: Sendable {
@@ -124,6 +174,7 @@ public protocol HouseholdSharingService: HouseholdCloudRouteProvider {
     func restore(route: HouseholdCloudRoute) async
     func status(for householdID: EntityID) async throws -> HouseholdShareStatus
     func participants(for householdID: EntityID) async throws -> [HouseholdCloudParticipant]
+    func revokePendingInvitation(householdID: EntityID, cloudIdentity: String) async throws
 }
 
 public actor InMemoryHouseholdSharingService: HouseholdSharingService {
@@ -191,6 +242,11 @@ public actor InMemoryHouseholdSharingService: HouseholdSharingService {
     }
 
     public func participants(for householdID: EntityID) -> [HouseholdCloudParticipant] { [] }
+
+    public func revokePendingInvitation(householdID: EntityID, cloudIdentity: String) throws {
+        guard routes[householdID]?.role == .owner else { throw DomainError.accessDenied }
+        throw DomainError.validation("The pending CloudKit invitation was not found.")
+    }
 
     public static func zoneName(for householdID: EntityID) -> String {
         "household-\(householdID.uuidString.lowercased())"
@@ -359,13 +415,22 @@ public actor CloudKitHouseholdSharingService: HouseholdSharingService {
         guard let share = try await existingShare(for: route) ?? shares[householdID] else { return [] }
         shares[householdID] = share
         let currentRecordName = (try? await container.userRecordID())?.recordName
-        let formatter = PersonNameComponentsFormatter()
-        return share.participants.compactMap { participant in
-            guard let identity = participant.userIdentity.userRecordID?.recordName else { return nil }
-            let suggestedName = participant.userIdentity.nameComponents.flatMap { components in
-                let value = formatter.string(from: components).trimmingCharacters(in: .whitespacesAndNewlines)
-                return value.isEmpty ? nil : value
-            }
+        let currentParticipantID = share.currentUserParticipant?.participantID
+        var ownerMetadataNameComponents: PersonNameComponents?
+        if route.role == .participant, let shareURL = share.url,
+           let metadata = try? await container.shareMetadata(for: shareURL) {
+            ownerMetadataNameComponents = metadata.ownerIdentity.nameComponents
+        }
+        return share.participants.map { participant in
+            let identity = HouseholdCloudParticipant.stableCloudIdentity(
+                participantID: participant.participantID
+            )
+            let role: HouseholdCloudParticipant.Role = participant.role == .owner ? .owner : .member
+            let suggestedName = HouseholdCloudParticipant.suggestedName(
+                participantNameComponents: participant.userIdentity.nameComponents,
+                ownerMetadataNameComponents: ownerMetadataNameComponents,
+                role: role
+            )
             let state: HouseholdCloudParticipant.State = switch participant.acceptanceStatus {
             case .pending: .pending
             case .accepted: .accepted
@@ -376,9 +441,11 @@ public actor CloudKitHouseholdSharingService: HouseholdSharingService {
             return HouseholdCloudParticipant(
                 cloudIdentity: identity,
                 suggestedName: suggestedName,
-                role: participant.role == .owner ? .owner : .member,
+                role: role,
                 state: state,
-                isCurrentUser: identity == currentRecordName
+                isCurrentUser: participant.participantID == currentParticipantID
+                    || (currentRecordName != nil
+                        && participant.userIdentity.userRecordID?.recordName == currentRecordName)
             )
         }.sorted {
             if $0.role != $1.role { return $0.role == .owner }
@@ -386,6 +453,52 @@ public actor CloudKitHouseholdSharingService: HouseholdSharingService {
             return ($0.suggestedName ?? $0.cloudIdentity).localizedStandardCompare(
                 $1.suggestedName ?? $1.cloudIdentity
             ) == .orderedAscending
+        }
+    }
+
+    public func revokePendingInvitation(householdID: EntityID, cloudIdentity: String) async throws {
+        let route = try route(for: householdID)
+        guard route.role == .owner else { throw DomainError.accessDenied }
+        guard let share = try await existingShare(for: route) ?? shares[householdID] else {
+            throw DomainError.validation("The pending CloudKit invitation was not found.")
+        }
+        let updated = try await removingPendingParticipant(
+            cloudIdentity: cloudIdentity,
+            from: share,
+            in: privateDatabase
+        )
+        shares[householdID] = updated
+    }
+
+    private func removingPendingParticipant(
+        cloudIdentity: String,
+        from share: CKShare,
+        in database: CKDatabase
+    ) async throws -> CKShare {
+        guard let participant = share.participants.first(where: {
+            HouseholdCloudParticipant.stableCloudIdentity(participantID: $0.participantID) == cloudIdentity
+        }), participant.role != .owner, participant.acceptanceStatus == .pending else {
+            throw DomainError.validation("The pending CloudKit invitation was not found.")
+        }
+        share.removeParticipant(participant)
+        do {
+            guard let saved = try await database.save(share) as? CKShare else {
+                throw DomainError.storage("CloudKit did not return the updated share.")
+            }
+            return saved
+        } catch let error as CKError where error.code == .serverRecordChanged {
+            guard let serverShare = error.serverRecord as? CKShare else { throw error }
+            guard let currentParticipant = serverShare.participants.first(where: {
+                HouseholdCloudParticipant.stableCloudIdentity(participantID: $0.participantID) == cloudIdentity
+            }), currentParticipant.role != .owner,
+               currentParticipant.acceptanceStatus == .pending else {
+                throw DomainError.validation("The pending CloudKit invitation was not found.")
+            }
+            serverShare.removeParticipant(currentParticipant)
+            guard let saved = try await database.save(serverShare) as? CKShare else {
+                throw DomainError.storage("CloudKit did not return the updated share.")
+            }
+            return saved
         }
     }
 }

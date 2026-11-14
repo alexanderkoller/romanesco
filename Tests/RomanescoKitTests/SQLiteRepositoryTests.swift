@@ -135,6 +135,72 @@ final class SQLiteRepositoryTests: XCTestCase {
         await reopened.closeSQLiteForTesting()
     }
 
+    func testRecipePlanningAnalysisIsLocalOnlyAndPersistsAcrossRestart() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let databaseURL = directory.appendingPathComponent("analysis.sqlite")
+        var repository: LocalRepository? = try LocalRepository(fileURL: databaseURL)
+        let household = try await repository!.createHousehold(name: "Local analysis")
+        let recipe = try await repository!.saveRecipe(
+            Recipe(
+                householdID: household.id,
+                name: "Soup",
+                rawIngredients: "1 onion",
+                directions: "Chop and simmer.",
+                prepTimeText: "PT5M",
+                cookTimeText: "PT10M"
+            ),
+            expectedRevision: nil
+        )
+        let mutationsBeforeAnalysis = try await repository!.pendingMutations()
+        let saved = try await repository!.saveRecipePlanningAnalysis(
+            RecipePlanningAnalysis(
+                householdID: household.id,
+                recipeID: recipe.id,
+                inputFingerprint: recipe.planningAnalysisInputFingerprint,
+                preparationMinutes: 12,
+                cookingMinutes: 25,
+                rationale: "Estimated from the recipe steps.",
+                dinnerSuitability: .unsuitable,
+                dinnerSuitabilityRationale: "This is a dessert, not a main meal."
+            ),
+            expectedRevision: nil
+        )
+        var recipeWithChangedAuthoredTime = recipe
+        recipeWithChangedAuthoredTime.prepTimeText = "PT20M"
+        XCTAssertFalse(saved.isFresh(for: recipeWithChangedAuthoredTime))
+
+        let mutationsAfterAnalysis = try await repository!.pendingMutations()
+        let analysesAfterSave = try await repository!.fetchRecipePlanningAnalyses()
+        XCTAssertEqual(mutationsAfterAnalysis, mutationsBeforeAnalysis)
+        let afterSave = try XCTUnwrap(analysesAfterSave.first)
+        XCTAssertEqual(afterSave.id, saved.id)
+        XCTAssertEqual(afterSave.analysisRevisionID, saved.analysisRevisionID)
+        XCTAssertEqual(afterSave.inputFingerprint, saved.inputFingerprint)
+        XCTAssertEqual(afterSave.preparationMinutes, saved.preparationMinutes)
+        XCTAssertEqual(afterSave.cookingMinutes, saved.cookingMinutes)
+        XCTAssertEqual(afterSave.dinnerSuitability, .unsuitable)
+        XCTAssertEqual(afterSave.dinnerSuitabilityRationale, saved.dinnerSuitabilityRationale)
+        XCTAssertEqual(afterSave.analyzedAt.timeIntervalSince1970, saved.analyzedAt.timeIntervalSince1970, accuracy: 0.001)
+        let exportedData = try PortableHouseholdCodec.encode(try await repository!.exportHousehold())
+        XCTAssertFalse(String(decoding: exportedData, as: UTF8.self).contains("recipePlanningAnalyses"))
+        let recipeAfterAnalysis = try await repository!.recipe(id: recipe.id)
+        XCTAssertEqual(recipeAfterAnalysis?.prepTimeText, "PT5M")
+        XCTAssertEqual(recipeAfterAnalysis?.cookTimeText, "PT10M")
+
+        await repository!.closeSQLiteForTesting()
+        repository = nil
+        let reopened = try LocalRepository(fileURL: databaseURL)
+        let analysesAfterRestart = try await reopened.fetchRecipePlanningAnalyses()
+        let afterRestart = try XCTUnwrap(analysesAfterRestart.first)
+        XCTAssertEqual(afterRestart.id, saved.id)
+        XCTAssertEqual(afterRestart.analysisRevisionID, saved.analysisRevisionID)
+        XCTAssertEqual(afterRestart.dinnerSuitability, .unsuitable)
+        XCTAssertEqual(afterRestart.dinnerSuitabilityRationale, saved.dinnerSuitabilityRationale)
+        XCTAssertEqual(afterRestart.analyzedAt.timeIntervalSince1970, saved.analyzedAt.timeIntervalSince1970, accuracy: 0.001)
+        await reopened.closeSQLiteForTesting()
+    }
+
     func testQueryPlansUseFTSAndMealDateIndex() async throws {
         let fixture = try makeFixture()
         defer { fixture.cleanup() }

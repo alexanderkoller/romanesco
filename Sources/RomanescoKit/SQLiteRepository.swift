@@ -207,6 +207,23 @@ final class SQLiteRepositoryStorage {
         try database.transaction { try saveRecipeInTransaction(input, expectedRevision: expectedRevision, source: "local") }
     }
 
+    func fetchRecipePlanningAnalyses() throws -> [RecipePlanningAnalysis] {
+        var values: [RecipePlanningAnalysis] = []
+        try database.query(Self.recipePlanningAnalysisSelect + " ORDER BY recipe_id") {
+            values.append(try Self.readRecipePlanningAnalysis($0))
+        }
+        return values
+    }
+
+    func saveRecipePlanningAnalysis(
+        _ input: RecipePlanningAnalysis,
+        expectedRevision: EntityID?
+    ) throws -> RecipePlanningAnalysis {
+        try database.transaction {
+            try saveRecipePlanningAnalysisInTransaction(input, expectedRevision: expectedRevision)
+        }
+    }
+
     func deleteRecipe(id: EntityID) throws {
         try database.transaction {
             guard var value = try recipeIncludingDeleted(id: id) else { throw DomainError.notFound }
@@ -587,6 +604,25 @@ final class SQLiteRepositoryStorage {
         return value
     }
 
+    private func saveRecipePlanningAnalysisInTransaction(
+        _ input: RecipePlanningAnalysis,
+        expectedRevision: EntityID?
+    ) throws -> RecipePlanningAnalysis {
+        guard try currentHousehold()?.id == input.householdID,
+              let recipe = try recipeIncludingDeleted(id: input.recipeID), !recipe.isDeleted,
+              recipe.householdID == input.householdID else {
+            throw DomainError.accessDenied
+        }
+        let current = try recipePlanningAnalysis(recipeID: input.recipeID)
+        if let expectedRevision, current?.analysisRevisionID != expectedRevision {
+            throw DomainError.conflict
+        }
+        var value = try input.validated(for: recipe)
+        value.analysisRevisionID = UUID()
+        try upsertRecipePlanningAnalysis(value)
+        return value
+    }
+
     private func saveHouseholdMemberInTransaction(_ input: HouseholdMember) throws -> HouseholdMember {
         guard try currentHousehold()?.id == input.householdID else { throw DomainError.accessDenied }
         let identity = input.cloudIdentity.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -840,6 +876,44 @@ final class SQLiteRepositoryStorage {
                 try statement.bind(value.name, at: 4)
                 try statement.bind(value.updatedAt.timeIntervalSince1970, at: 5)
                 try statement.bind(Int64(value.isDeleted ? 1 : 0), at: 6)
+            }
+        )
+    }
+
+    private func upsertRecipePlanningAnalysis(_ value: RecipePlanningAnalysis) throws {
+        try database.execute(
+            """
+            INSERT INTO recipe_planning_analyses(
+                id, household_id, recipe_id, analysis_revision_id, input_fingerprint,
+                analysis_version, preparation_minutes, cooking_minutes, rationale,
+                dinner_suitability, dinner_suitability_rationale, analyzed_at
+            ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                household_id = excluded.household_id,
+                recipe_id = excluded.recipe_id,
+                analysis_revision_id = excluded.analysis_revision_id,
+                input_fingerprint = excluded.input_fingerprint,
+                analysis_version = excluded.analysis_version,
+                preparation_minutes = excluded.preparation_minutes,
+                cooking_minutes = excluded.cooking_minutes,
+                rationale = excluded.rationale,
+                dinner_suitability = excluded.dinner_suitability,
+                dinner_suitability_rationale = excluded.dinner_suitability_rationale,
+                analyzed_at = excluded.analyzed_at
+            """,
+            bind: { statement in
+                try statement.bind(Self.id(value.id), at: 1)
+                try statement.bind(Self.id(value.householdID), at: 2)
+                try statement.bind(Self.id(value.recipeID), at: 3)
+                try statement.bind(Self.id(value.analysisRevisionID), at: 4)
+                try statement.bind(value.inputFingerprint, at: 5)
+                try statement.bind(Int64(value.analysisVersion), at: 6)
+                try statement.bind(Int64(value.preparationMinutes), at: 7)
+                try statement.bind(Int64(value.cookingMinutes), at: 8)
+                try statement.bind(value.rationale, at: 9)
+                try Self.bindOptional(value.dinnerSuitability?.rawValue, to: statement, at: 10)
+                try statement.bind(value.dinnerSuitabilityRationale ?? "", at: 11)
+                try statement.bind(value.analyzedAt.timeIntervalSince1970, at: 12)
             }
         )
     }
@@ -1163,6 +1237,16 @@ final class SQLiteRepositoryStorage {
         return values[0]
     }
 
+    private func recipePlanningAnalysis(recipeID: EntityID) throws -> RecipePlanningAnalysis? {
+        var result: RecipePlanningAnalysis?
+        try database.query(
+            Self.recipePlanningAnalysisSelect + " WHERE recipe_id = ? LIMIT 1",
+            bind: { try $0.bind(Self.id(recipeID), at: 1) },
+            row: { result = try Self.readRecipePlanningAnalysis($0) }
+        )
+        return result
+    }
+
     private func recipe(externalID: String) throws -> Recipe? {
         var result: Recipe?
         try database.query(
@@ -1299,6 +1383,7 @@ final class SQLiteRepositoryStorage {
         try database.query(Self.mealSelect) { meals.append(try Self.readMeal($0)) }
         var members: [HouseholdMember] = []
         try database.query(Self.householdMemberSelect) { members.append(try Self.readHouseholdMember($0)) }
+        let analyses = try fetchRecipePlanningAnalyses()
 
         var revisions: [EntityID: [RecipeRevision]] = [:]
         try database.query("SELECT recipe_id, payload FROM recipe_revisions ORDER BY sequence") { statement in
@@ -1334,6 +1419,7 @@ final class SQLiteRepositoryStorage {
             members: Dictionary(uniqueKeysWithValues: members.map { ($0.id, $0) }),
             recipes: Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0) }),
             categories: Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0) }),
+            recipePlanningAnalyses: Dictionary(uniqueKeysWithValues: analyses.map { ($0.id, $0) }),
             shoppingItems: Dictionary(uniqueKeysWithValues: shoppingItems.map { ($0.id, $0) }),
             meals: Dictionary(uniqueKeysWithValues: meals.map { ($0.id, $0) }),
             aisleOrder: try fetchAisleOrder(),
@@ -1355,7 +1441,7 @@ final class SQLiteRepositoryStorage {
     private func replaceAllInTransaction(with state: StoreState) throws {
         for table in [
             "recipe_search", "recipe_search_short", "recipe_categories", "recipe_photos", "recipe_revisions",
-            "recipe_original_documents",
+            "recipe_original_documents", "recipe_planning_analyses",
             "conflicting_recipes", "shopping_batch_ids", "import_run_ids", "outbox",
             "applied_mutations", "winning_versions", "measurement_decisions", "aisle_order",
             "meals", "shopping_items", "recipes", "categories", "household_members", "household", "metadata"
@@ -1376,6 +1462,7 @@ final class SQLiteRepositoryStorage {
         // remote category mutations can arrive out of order.
         for category in state.categories.values { try upsertCategory(category) }
         for recipe in state.recipes.values { try upsertRecipe(recipe) }
+        for analysis in state.recipePlanningAnalyses.values { try upsertRecipePlanningAnalysis(analysis) }
         for item in state.shoppingItems.values { try upsertShoppingItem(item) }
         for meal in state.meals.values { try upsertMeal(meal) }
         try replaceAisleOrder(state.aisleOrder)
@@ -1408,6 +1495,12 @@ final class SQLiteRepositoryStorage {
                r.prep_time_text, r.cook_time_text, r.total_time_text, r.difficulty_text,
                r.rating, r.source_name, r.source_url, r.created_at, r.updated_at,
                r.is_deleted, r.external_id
+        """
+    private static let recipePlanningAnalysisSelect = """
+        SELECT id, household_id, recipe_id, analysis_revision_id, input_fingerprint,
+               analysis_version, preparation_minutes, cooking_minutes, rationale,
+               dinner_suitability, dinner_suitability_rationale, analyzed_at
+        FROM recipe_planning_analyses
         """
     private static let categorySelect = """
         SELECT id, household_id, revision_id, name, parent_id, sort_position,
@@ -1495,6 +1588,35 @@ final class SQLiteRepositoryStorage {
             isDeleted: statement.int64(at: 19) != 0,
             externalID: statement.text(at: 20)
         )
+    }
+
+    private static func readRecipePlanningAnalysis(
+        _ statement: SQLiteStatement
+    ) throws -> RecipePlanningAnalysis {
+        guard let id = statement.text(at: 0),
+              let householdID = statement.text(at: 1),
+              let recipeID = statement.text(at: 2),
+              let analysisRevisionID = statement.text(at: 3),
+              let inputFingerprint = statement.text(at: 4),
+              let rationale = statement.text(at: 8),
+              let dinnerSuitabilityRationale = statement.text(at: 10) else {
+            throw DomainError.storage("A saved recipe planning analysis is incomplete.")
+        }
+        var value = RecipePlanningAnalysis(
+            householdID: try parseID(householdID),
+            recipeID: try parseID(recipeID),
+            analysisRevisionID: try parseID(analysisRevisionID),
+            inputFingerprint: inputFingerprint,
+            analysisVersion: Int(statement.int64(at: 5)),
+            preparationMinutes: Int(statement.int64(at: 6)),
+            cookingMinutes: Int(statement.int64(at: 7)),
+            rationale: rationale,
+            dinnerSuitability: statement.text(at: 9).flatMap(DinnerSuitability.init(rawValue:)),
+            dinnerSuitabilityRationale: dinnerSuitabilityRationale,
+            analyzedAt: Date(timeIntervalSince1970: statement.double(at: 11))
+        )
+        value.id = try parseID(id)
+        return value
     }
 
     private static func readCategory(_ statement: SQLiteStatement) throws -> RecipeCategory {

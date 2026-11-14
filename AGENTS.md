@@ -150,6 +150,15 @@ and do not quietly replace them with generic recipe-app conventions.
 - Preserve standard iOS behavior, minimum tap targets, Dynamic Type growth,
   VoiceOver labels, keyboard handling, and light/dark appearance. Never impose
   a fixed row height merely to satisfy a density target.
+- The meal-planning week start is a configurable device-local preference that
+  defaults to Saturday. The regular weekly planner and the Apple Intelligence
+  planner must always use the same setting; changing it re-anchors the visible
+  week without moving dated meals.
+- Keep Apple Intelligence meal-planner chat history and draft state in the app,
+  and use a fresh model session for each turn so repeated full recipe context
+  cannot exhaust a hidden transcript. Questions and conversational turns must
+  answer without changing the draft; only explicit planning requests may
+  replace editable suggestions.
 - Recipe categories and shopping categories are separate concepts but should
   use a parallel, understandable metaphor. Recipe category assignment must be
   easy from recipe detail/editing as well as useful for filtering.
@@ -177,6 +186,10 @@ and do not quietly replace them with generic recipe-app conventions.
   Explain the match and provisional grams-per-cup value, then let the user
   confirm, correct, or keep the original unit. Persist that exact-ingredient
   decision and synchronize/export it.
+- Apple Intelligence recipe prep/cook estimates and dinner-suitability judgments are device-local Mac metadata.
+  Persist them in the local repository, but do not synchronize or include them
+  in portable household exports yet. Future TODO: design an explicit migration
+  and convergence policy before enabling estimate synchronization.
 - When shopping-list entries for the same ingredient merge, quantities should
   add using real unit conversion where possible, not merely exact-unit
   compatibility. Preserve an honest non-merged result when conversion is not
@@ -216,6 +229,15 @@ and do not quietly replace them with generic recipe-app conventions.
 
 ### Build, signing, and verification
 
+- Never create, archive, or upload a TestFlight build on the assistant's own
+  initiative. Do so only when the user explicitly requests a TestFlight build
+  or upload in the current turn; completing a fix does not imply release
+  authorization.
+- For TestFlight releases, use `Scripts/testflight.sh --upload` as the canonical
+  archive-and-upload path instead of reconstructing the Xcode export workflow
+  manually. The script also puts Apple's `/usr/bin/rsync` first in `PATH`, which
+  is required because Xcode distribution can otherwise start an incompatible
+  Homebrew rsync server and fail while packaging the IPA.
 - `project.yml` is the source for the generated Xcode project. Run
   `xcodegen generate` after project/configuration changes and review the
   generated `Romanesco.xcodeproj` diff.
@@ -236,6 +258,11 @@ and do not quietly replace them with generic recipe-app conventions.
   iCloud. Inspect the finished bundle with `codesign -d --entitlements :-` and
   verify `iCloud.de.akoller.saffron`, the `CloudKit` service, and the
   `Production` container environment are embedded in the signature.
+- Always put the final signed Mac handoff build at
+  `/private/tmp/romanesco-mac-production-final/Build/Products/Release/Romanesco.app`.
+  Reuse this exact location for every handoff instead of inventing a new
+  task-specific Derived Data path, and include its clickable path in the final
+  response.
 - Run `swift test` for domain changes. Add focused tests that could realistically
   fail, including malformed inputs, persistence across restart, idempotency,
   conflict/convergence ordering, and migration compatibility—not only happy

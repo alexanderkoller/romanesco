@@ -537,6 +537,37 @@ final class RomanescoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Mara Küche"].waitForExistence(timeout: 3))
     }
 
+    func testCurrentUserRowUsesDuWithoutRequestingAName() throws {
+        launch(reset: true, seed: "empty", participantFixtures: true)
+        createHouseholdIfNeeded()
+        tab("Einstellungen", id: "tab.settings").tap()
+        app.buttons["household.sharingAndSync"].tap()
+
+        let owner = app.descendants(matching: .any)["household.participant.ui-owner"]
+        XCTAssertTrue(owner.waitForExistence(timeout: 3))
+        XCTAssertTrue(owner.label.contains("Du"))
+        XCTAssertFalse(app.buttons["household.participant.ui-owner"].exists)
+        attachScreenshot(named: "current-household-participant-uses-du")
+    }
+
+    func testPendingHouseholdInvitationCanBeRevoked() throws {
+        launch(reset: true, seed: "empty", participantFixtures: true)
+        createHouseholdIfNeeded()
+        tab("Einstellungen", id: "tab.settings").tap()
+        app.buttons["household.sharingAndSync"].tap()
+
+        let pending = app.buttons["household.participant.ui-member-2"]
+        XCTAssertTrue(pending.waitForExistence(timeout: 3))
+        pending.tap()
+        app.buttons["household.revokeInvitation"].tap()
+        attachScreenshot(named: "revoke-pending-invitation-confirmation")
+        app.alerts.firstMatch.buttons["Zurückziehen"].tap()
+
+        XCTAssertFalse(pending.waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["household.participant.ui-member-1"].exists)
+        XCTAssertTrue(app.buttons["household.participant.ui-owner"].exists)
+    }
+
     func testSharingInvitationPresentsSystemActivitiesInsteadOfBlankSheet() throws {
         launch(reset: true, seed: "empty", participantFixtures: true)
         createHouseholdIfNeeded()

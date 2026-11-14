@@ -9,6 +9,46 @@ public enum MealPlanningAIProvider: String, Codable, CaseIterable, Sendable {
 
 public enum MealPlanningPreferenceKeys {
     public static let provider = "mealPlanning.aiProvider"
+    public static let weekStart = "mealPlanning.weekStart"
+}
+
+public enum MealPlanningWeekStart: Int, Codable, CaseIterable, Sendable {
+    case sunday = 1
+    case monday = 2
+    case tuesday = 3
+    case wednesday = 4
+    case thursday = 5
+    case friday = 6
+    case saturday = 7
+
+    public static let defaultValue: Self = .saturday
+
+    public static func stored(in defaults: UserDefaults = .standard) -> Self {
+        guard defaults.object(forKey: MealPlanningPreferenceKeys.weekStart) != nil,
+              let value = Self(rawValue: defaults.integer(forKey: MealPlanningPreferenceKeys.weekStart)) else {
+            return defaultValue
+        }
+        return value
+    }
+
+    public func startOfWeek(containing date: LocalDate) -> LocalDate {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let instant = date.date(in: calendar)
+        let weekday = calendar.component(.weekday, from: instant)
+        let daysSinceStart = (weekday - rawValue + 7) % 7
+        let start = calendar.date(byAdding: .day, value: -daysSinceStart, to: instant) ?? instant
+        return LocalDate(start, calendar: calendar)
+    }
+
+    /// Keeps the same conceptual seven-day interval when its first weekday changes.
+    public func reanchoredWeekStart(from visibleWeekStart: LocalDate) -> LocalDate {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let start = visibleWeekStart.date(in: calendar)
+        let midpoint = calendar.date(byAdding: .day, value: 3, to: start) ?? start
+        return startOfWeek(containing: LocalDate(midpoint, calendar: calendar))
+    }
 }
 
 public struct MealPlanningRecipeContext: Codable, Hashable, Sendable, Identifiable {
@@ -21,6 +61,7 @@ public struct MealPlanningRecipeContext: Codable, Hashable, Sendable, Identifiab
     public var rating: Int
     public var categoryIDs: [EntityID]
     public var lastPlannedDate: LocalDate?
+    public var planningSummary: String?
 
     public init(
         id: EntityID,
@@ -31,7 +72,8 @@ public struct MealPlanningRecipeContext: Codable, Hashable, Sendable, Identifiab
         difficulty: String,
         rating: Int,
         categoryIDs: [EntityID],
-        lastPlannedDate: LocalDate?
+        lastPlannedDate: LocalDate?,
+        planningSummary: String? = nil
     ) {
         self.id = id
         self.revisionID = revisionID
@@ -42,15 +84,19 @@ public struct MealPlanningRecipeContext: Codable, Hashable, Sendable, Identifiab
         self.rating = rating
         self.categoryIDs = categoryIDs
         self.lastPlannedDate = lastPlannedDate
+        self.planningSummary = planningSummary
     }
 }
 
 public enum MealPlanningContextBuilder {
     public static let maximumRecipes = 40
+    public static let maximumSupportedRecipes = 10_000
 
     public static func build(
         recipes: [Recipe],
         meals: [MealEntry],
+        analyses: [RecipePlanningAnalysis] = [],
+        requireDinnerSuitable: Bool = false,
         maximumRecipes: Int = maximumRecipes
     ) -> [MealPlanningRecipeContext] {
         let lastPlanned = Dictionary(grouping: meals.compactMap { meal -> (EntityID, LocalDate)? in
@@ -58,26 +104,66 @@ public enum MealPlanningContextBuilder {
             return (recipeID, meal.date)
         }, by: \.0).mapValues { values in values.map(\.1).max() }
 
+        let analysesByRecipe = Dictionary(uniqueKeysWithValues: analyses.map { ($0.recipeID, $0) })
         return recipes.lazy
             .filter { !$0.isDeleted }
-            .prefix(max(0, min(maximumRecipes, Self.maximumRecipes)))
+            .filter { recipe in
+                guard requireDinnerSuitable else { return true }
+                guard let analysis = analysesByRecipe[recipe.id], analysis.isFresh(for: recipe) else {
+                    return false
+                }
+                return analysis.dinnerSuitability == .suitable
+            }
+            .prefix(max(0, min(maximumRecipes, Self.maximumSupportedRecipes)))
             .map { recipe in
-                MealPlanningRecipeContext(
+                let freshAnalysis = analysesByRecipe[recipe.id].flatMap {
+                    $0.isFresh(for: recipe) ? $0 : nil
+                }
+                return MealPlanningRecipeContext(
                     id: recipe.id,
                     revisionID: recipe.revisionID,
                     name: bounded(recipe.name, limit: 160),
                     ingredients: bounded(recipe.rawIngredients, limit: 800),
-                    totalTime: bounded(recipe.totalTimeText, limit: 80),
+                    totalTime: bounded(
+                        freshAnalysis.map { Self.isoDuration(minutes: $0.totalMinutes) }
+                            ?? recipe.totalTimeText,
+                        limit: 80
+                    ),
                     difficulty: bounded(recipe.difficultyText, limit: 80),
                     rating: recipe.rating,
                     categoryIDs: Array(recipe.categoryIDs.prefix(20)),
-                    lastPlannedDate: lastPlanned[recipe.id] ?? nil
+                    lastPlannedDate: lastPlanned[recipe.id] ?? nil,
+                    planningSummary: planningSummary(for: recipe, analysis: freshAnalysis)
                 )
             }
     }
 
+    private static func planningSummary(
+        for recipe: Recipe,
+        analysis: RecipePlanningAnalysis?
+    ) -> String {
+        let suitability = bounded(analysis?.dinnerSuitabilityRationale ?? "", limit: 120)
+        let keyIngredients = recipe.rawIngredients
+            .split(whereSeparator: \.isNewline)
+            .map { bounded(String($0), limit: 52) }
+            .filter { !$0.isEmpty }
+            .prefix(4)
+            .joined(separator: "; ")
+        return [suitability, keyIngredients]
+            .filter { !$0.isEmpty }
+            .joined(separator: " | ")
+    }
+
     private static func bounded(_ value: String, limit: Int) -> String {
         String(value.trimmingCharacters(in: .whitespacesAndNewlines).prefix(limit))
+    }
+
+    private static func isoDuration(minutes: Int) -> String {
+        let hours = minutes / 60
+        let remainingMinutes = minutes % 60
+        if hours == 0 { return "PT\(remainingMinutes)M" }
+        if remainingMinutes == 0 { return "PT\(hours)H" }
+        return "PT\(hours)H\(remainingMinutes)M"
     }
 }
 
@@ -238,6 +324,62 @@ public enum MealPlanProposalParser {
     }
 }
 
+public struct MealPlanIndexedSuggestion: Codable, Hashable, Sendable {
+    public var openDateIndex: Int
+    public var candidateIndex: Int
+    public var rationale: String
+
+    public init(openDateIndex: Int, candidateIndex: Int, rationale: String) {
+        self.openDateIndex = openDateIndex
+        self.candidateIndex = candidateIndex
+        self.rationale = rationale
+    }
+}
+
+public struct MealPlanIndexedResponse: Codable, Hashable, Sendable {
+    public var updatesDraft: Bool
+    public var message: String
+    public var suggestions: [MealPlanIndexedSuggestion]
+
+    public init(updatesDraft: Bool, message: String, suggestions: [MealPlanIndexedSuggestion]) {
+        self.updatesDraft = updatesDraft
+        self.message = message
+        self.suggestions = suggestions
+    }
+}
+
+public enum MealPlanIndexedResponseParser {
+    public static func parse(
+        _ data: Data,
+        maximumCandidateCount: Int = 18
+    ) throws -> MealPlanIndexedResponse {
+        guard data.count <= 64_000 else {
+            throw MealPlanningAIError.invalidResponse("The response is too large.")
+        }
+        guard (0...MealPlanningContextBuilder.maximumSupportedRecipes).contains(maximumCandidateCount) else {
+            throw MealPlanningAIError.invalidResponse("The candidate count exceeds its contract.")
+        }
+        let response: MealPlanIndexedResponse
+        do {
+            response = try JSONDecoder().decode(MealPlanIndexedResponse.self, from: data)
+        } catch {
+            throw MealPlanningAIError.invalidResponse("The response is not valid indexed meal-plan JSON.")
+        }
+        let validCandidateIndices = 0..<maximumCandidateCount
+        guard response.message.count <= 600,
+              response.suggestions.count <= 7,
+              response.suggestions.allSatisfy({
+                  (0...6).contains($0.openDateIndex)
+                      && validCandidateIndices.contains($0.candidateIndex)
+                      && $0.rationale.count <= 180
+              }),
+              response.updatesDraft || response.suggestions.isEmpty else {
+            throw MealPlanningAIError.invalidResponse("The indexed meal-plan response exceeds its contract.")
+        }
+        return response
+    }
+}
+
 public struct MealPlanSlotKey: Hashable, Sendable {
     public var date: LocalDate
     public var slot: MealSlot
@@ -249,7 +391,7 @@ public struct MealPlanSlotKey: Hashable, Sendable {
 }
 
 public struct MealPlanDraftAssignment: Hashable, Sendable, Identifiable {
-    public var id: String { "\(date.description)|\(slot.rawValue)" }
+    public var id: UUID
     public var date: LocalDate
     public var slot: MealSlot
     public var recipeID: EntityID
@@ -257,16 +399,20 @@ public struct MealPlanDraftAssignment: Hashable, Sendable, Identifiable {
     public var recipeTitle: String
     public var multiplier: Decimal
     public var rationale: String
+    public var isLocked: Bool
 
     public init(
+        id: UUID = UUID(),
         date: LocalDate,
         slot: MealSlot,
         recipeID: EntityID,
         recipeRevisionID: EntityID,
         recipeTitle: String,
         multiplier: Decimal,
-        rationale: String
+        rationale: String,
+        isLocked: Bool = false
     ) {
+        self.id = id
         self.date = date
         self.slot = slot
         self.recipeID = recipeID
@@ -274,16 +420,23 @@ public struct MealPlanDraftAssignment: Hashable, Sendable, Identifiable {
         self.recipeTitle = recipeTitle
         self.multiplier = multiplier
         self.rationale = rationale
+        self.isLocked = isLocked
     }
 }
 
 public struct MealPlanDraft: Hashable, Sendable {
     public var message: String
     public var assignments: [MealPlanDraftAssignment]
+    public var parkedAssignments: [MealPlanDraftAssignment]
 
-    public init(message: String, assignments: [MealPlanDraftAssignment]) {
+    public init(
+        message: String,
+        assignments: [MealPlanDraftAssignment],
+        parkedAssignments: [MealPlanDraftAssignment] = []
+    ) {
         self.message = message
         self.assignments = assignments
+        self.parkedAssignments = parkedAssignments
     }
 
     public func mealEntries(householdID: EntityID) -> [MealEntry] {
@@ -296,6 +449,165 @@ public struct MealPlanDraft: Hashable, Sendable {
                 recipeTitleSnapshot: $0.recipeTitle,
                 multiplier: $0.multiplier
             )
+        }
+    }
+
+    public mutating func move(
+        assignmentID: UUID,
+        to date: LocalDate,
+        slot: MealSlot,
+        weekStart: LocalDate,
+        existingMeals: [MealEntry]
+    ) throws {
+        let index = try editableIndex(for: assignmentID)
+        try Self.validate(date: date, weekStart: weekStart)
+        let destination = MealPlanSlotKey(date: date, slot: slot)
+        try Self.validateUnoccupied(destination, existingMeals: existingMeals)
+        guard !assignments.enumerated().contains(where: { offset, assignment in
+            offset != index && assignment.date == date && assignment.slot == slot
+        }) else {
+            throw MealPlanningAIError.duplicateSlot(destination)
+        }
+        assignments[index].date = date
+        assignments[index].slot = slot
+        sortAssignments()
+    }
+
+    public mutating func swap(
+        _ assignmentID: UUID,
+        with otherAssignmentID: UUID,
+        weekStart: LocalDate,
+        existingMeals: [MealEntry]
+    ) throws {
+        guard assignmentID != otherAssignmentID else { return }
+        let firstIndex = try editableIndex(for: assignmentID)
+        let secondIndex = try editableIndex(for: otherAssignmentID)
+        let firstDestination = MealPlanSlotKey(
+            date: assignments[secondIndex].date,
+            slot: assignments[secondIndex].slot
+        )
+        let secondDestination = MealPlanSlotKey(
+            date: assignments[firstIndex].date,
+            slot: assignments[firstIndex].slot
+        )
+        try Self.validate(date: firstDestination.date, weekStart: weekStart)
+        try Self.validate(date: secondDestination.date, weekStart: weekStart)
+        try Self.validateUnoccupied(firstDestination, existingMeals: existingMeals)
+        try Self.validateUnoccupied(secondDestination, existingMeals: existingMeals)
+        let firstDate = assignments[firstIndex].date
+        let firstSlot = assignments[firstIndex].slot
+        assignments[firstIndex].date = assignments[secondIndex].date
+        assignments[firstIndex].slot = assignments[secondIndex].slot
+        assignments[secondIndex].date = firstDate
+        assignments[secondIndex].slot = firstSlot
+        sortAssignments()
+    }
+
+    public mutating func replace(
+        assignmentID: UUID,
+        with recipe: Recipe,
+        rationale: String? = nil
+    ) throws {
+        let index = try editableIndex(for: assignmentID)
+        guard !recipe.isDeleted else { throw MealPlanningAIError.unknownRecipe(recipe.id) }
+        guard !assignments.enumerated().contains(where: { offset, assignment in
+            offset != index && assignment.recipeID == recipe.id
+        }), !parkedAssignments.contains(where: { $0.recipeID == recipe.id }) else {
+            throw MealPlanningAIError.duplicateRecipe(recipe.id)
+        }
+        assignments[index].recipeID = recipe.id
+        assignments[index].recipeRevisionID = recipe.revisionID
+        assignments[index].recipeTitle = recipe.name
+        if let rationale {
+            assignments[index].rationale = String(rationale.prefix(300))
+        }
+    }
+
+    public mutating func remove(assignmentID: UUID) throws {
+        let index = try editableIndex(for: assignmentID)
+        assignments.remove(at: index)
+    }
+
+    public mutating func setLocked(_ isLocked: Bool, assignmentID: UUID) throws {
+        if let index = assignments.firstIndex(where: { $0.id == assignmentID }) {
+            assignments[index].isLocked = isLocked
+            return
+        }
+        if let index = parkedAssignments.firstIndex(where: { $0.id == assignmentID }) {
+            parkedAssignments[index].isLocked = isLocked
+            return
+        }
+        throw MealPlanningAIError.assignmentNotFound(assignmentID)
+    }
+
+    public mutating func park(assignmentID: UUID) throws {
+        let index = try editableIndex(for: assignmentID)
+        let assignment = assignments[index]
+        guard !parkedAssignments.contains(where: { $0.recipeID == assignment.recipeID }) else {
+            throw MealPlanningAIError.duplicateRecipe(assignment.recipeID)
+        }
+        assignments.remove(at: index)
+        parkedAssignments.append(assignment)
+    }
+
+    public mutating func scheduleParked(
+        assignmentID: UUID,
+        to date: LocalDate,
+        slot: MealSlot,
+        weekStart: LocalDate,
+        existingMeals: [MealEntry]
+    ) throws {
+        guard let parkedIndex = parkedAssignments.firstIndex(where: { $0.id == assignmentID }) else {
+            throw MealPlanningAIError.assignmentNotFound(assignmentID)
+        }
+        try Self.validate(date: date, weekStart: weekStart)
+        let destination = MealPlanSlotKey(date: date, slot: slot)
+        try Self.validateUnoccupied(destination, existingMeals: existingMeals)
+        let scheduled = parkedAssignments[parkedIndex]
+        guard !assignments.contains(where: { $0.recipeID == scheduled.recipeID }) else {
+            throw MealPlanningAIError.duplicateRecipe(scheduled.recipeID)
+        }
+
+        if let displacedIndex = assignments.firstIndex(where: { $0.date == date && $0.slot == slot }) {
+            let displaced = assignments.remove(at: displacedIndex)
+            parkedAssignments.append(displaced)
+        }
+        parkedAssignments.remove(at: parkedIndex)
+        var value = scheduled
+        value.date = date
+        value.slot = slot
+        value.isLocked = true
+        assignments.append(value)
+        sortAssignments()
+    }
+
+    private func editableIndex(for assignmentID: UUID) throws -> Int {
+        guard let index = assignments.firstIndex(where: { $0.id == assignmentID }) else {
+            throw MealPlanningAIError.assignmentNotFound(assignmentID)
+        }
+        return index
+    }
+
+    private static func validate(date: LocalDate, weekStart: LocalDate) throws {
+        let validDates = Set((0..<7).map { MealPlanDraftValidator.adding(days: $0, to: weekStart) })
+        guard validDates.contains(date) else { throw MealPlanningAIError.dateOutsideWeek(date) }
+    }
+
+    private static func validateUnoccupied(
+        _ slot: MealPlanSlotKey,
+        existingMeals: [MealEntry]
+    ) throws {
+        guard !existingMeals.contains(where: {
+            !$0.isDeleted && $0.date == slot.date && $0.slot == slot.slot
+        }) else {
+            throw MealPlanningAIError.existingMealCollision(slot)
+        }
+    }
+
+    private mutating func sortAssignments() {
+        assignments.sort {
+            if $0.date != $1.date { return $0.date < $1.date }
+            return $0.slot.sortOrder < $1.slot.sortOrder
         }
     }
 }
@@ -345,7 +657,7 @@ public enum MealPlanDraftValidator {
         })
     }
 
-    private static func adding(days: Int, to date: LocalDate) -> LocalDate {
+    fileprivate static func adding(days: Int, to date: LocalDate) -> LocalDate {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         return LocalDate(calendar.date(byAdding: .day, value: days, to: date.date(in: calendar))!, calendar: calendar)
@@ -371,6 +683,8 @@ public enum MealPlanningAIError: Error, Equatable, Sendable {
     case duplicateRecipe(EntityID)
     case existingMealCollision(MealPlanSlotKey)
     case invalidMultiplier
+    case assignmentNotFound(UUID)
+    case assignmentLocked(UUID)
     case streamFailed(String)
     case streamEndedBeforeCompletion
 }
@@ -442,8 +756,18 @@ public struct ChatGPTSSEDecoder: Sendable {
             }
             .joined(separator: "\n")
         guard !payload.isEmpty, payload != "[DONE]" else { return nil }
-        guard let object = try JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any],
-              let type = object["type"] as? String else {
+        let object: [String: Any]
+        do {
+            guard let decoded = try JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] else {
+                throw MealPlanningAIError.invalidResponse("The streamed event is malformed.")
+            }
+            object = decoded
+        } catch let error as MealPlanningAIError {
+            throw error
+        } catch {
+            throw MealPlanningAIError.invalidResponse("The streamed event is malformed.")
+        }
+        guard let type = object["type"] as? String else {
             throw MealPlanningAIError.invalidResponse("The streamed event is malformed.")
         }
         switch type {

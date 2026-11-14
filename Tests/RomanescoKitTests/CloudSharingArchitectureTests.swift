@@ -3,6 +3,75 @@ import XCTest
 @testable import RomanescoKit
 
 final class CloudSharingArchitectureTests: XCTestCase {
+    func testHouseholdAliasIdentityUsesShareParticipantRatherThanRelativeUserRecordName() {
+        let owner = HouseholdCloudParticipant.stableCloudIdentity(participantID: "owner-participant")
+        let member = HouseholdCloudParticipant.stableCloudIdentity(participantID: "member-participant")
+
+        XCTAssertNotEqual(owner, member)
+        XCTAssertNotEqual(owner, CKCurrentUserDefaultName)
+        XCTAssertEqual(owner, "ck-share-participant-v1:owner-participant")
+    }
+
+    func testOwnerNameFallsBackToRecipientShareMetadata() {
+        var participantName = PersonNameComponents()
+        participantName.givenName = "Mara"
+        var ownerMetadataName = PersonNameComponents()
+        ownerMetadataName.givenName = "Alexander"
+
+        XCTAssertEqual(HouseholdCloudParticipant.suggestedName(
+            participantNameComponents: nil,
+            ownerMetadataNameComponents: ownerMetadataName,
+            role: .owner
+        ), "Alexander")
+        XCTAssertNil(HouseholdCloudParticipant.suggestedName(
+            participantNameComponents: nil,
+            ownerMetadataNameComponents: ownerMetadataName,
+            role: .member
+        ))
+        XCTAssertEqual(HouseholdCloudParticipant.suggestedName(
+            participantNameComponents: participantName,
+            ownerMetadataNameComponents: ownerMetadataName,
+            role: .owner
+        ), "Mara")
+    }
+
+    func testOnlyCurrentUserPublishesOwnSuggestedNameWithoutOverwritingExplicitAlias() {
+        let householdID = UUID()
+        let current = HouseholdCloudParticipant(
+            cloudIdentity: "current",
+            suggestedName: "  Alexander  ",
+            role: .owner,
+            state: .accepted,
+            isCurrentUser: true
+        )
+        let other = HouseholdCloudParticipant(
+            cloudIdentity: "other",
+            suggestedName: "Mara",
+            role: .member,
+            state: .accepted,
+            isCurrentUser: false
+        )
+
+        let inferred = HouseholdParticipantAliasReconciler.inferredCurrentUserMembers(
+            householdID: householdID,
+            participants: [current, other],
+            existingMembers: []
+        )
+        XCTAssertEqual(inferred.map(\.cloudIdentity), ["current"])
+        XCTAssertEqual(inferred.map(\.name), ["Alexander"])
+
+        let explicit = HouseholdMember(
+            householdID: householdID,
+            cloudIdentity: "current",
+            name: "Alex"
+        )
+        XCTAssertTrue(HouseholdParticipantAliasReconciler.inferredCurrentUserMembers(
+            householdID: householdID,
+            participants: [current, other],
+            existingMembers: [explicit]
+        ).isEmpty)
+    }
+
     func testOwnerRegistrationUsesPrivateDatabaseAndStableZone() async throws {
         let service = InMemoryHouseholdSharingService()
         let household = UUID()

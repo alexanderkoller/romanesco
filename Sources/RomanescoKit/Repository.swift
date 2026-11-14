@@ -30,6 +30,8 @@ public protocol RecipeRepository: Sendable {
     func fetchRecipes(query: RecipeQuery) async throws -> [Recipe]
     func recipe(id: EntityID) async throws -> Recipe?
     func saveRecipe(_ recipe: Recipe, expectedRevision: EntityID?) async throws -> Recipe
+    func fetchRecipePlanningAnalyses() async throws -> [RecipePlanningAnalysis]
+    func saveRecipePlanningAnalysis(_ analysis: RecipePlanningAnalysis, expectedRevision: EntityID?) async throws -> RecipePlanningAnalysis
     func deleteRecipe(id: EntityID) async throws
     func fetchDeletedRecipes() async throws -> [Recipe]
     func restoreRecipe(id: EntityID) async throws -> Recipe
@@ -95,6 +97,12 @@ public actor InMemoryRepository: RecipeRepository {
     public func fetchRecipes(query: RecipeQuery) async throws -> [Recipe] { store.filteredRecipes(query) }
     public func recipe(id: EntityID) async throws -> Recipe? { store.recipes[id].flatMap { $0.isDeleted ? nil : $0 } }
     public func saveRecipe(_ recipe: Recipe, expectedRevision: EntityID?) async throws -> Recipe { try store.saveRecipe(recipe, expectedRevision: expectedRevision) }
+    public func fetchRecipePlanningAnalyses() async throws -> [RecipePlanningAnalysis] {
+        store.recipePlanningAnalyses.values.sorted { $0.recipeID.uuidString < $1.recipeID.uuidString }
+    }
+    public func saveRecipePlanningAnalysis(_ analysis: RecipePlanningAnalysis, expectedRevision: EntityID?) async throws -> RecipePlanningAnalysis {
+        try store.saveRecipePlanningAnalysis(analysis, expectedRevision: expectedRevision)
+    }
     public func deleteRecipe(id: EntityID) async throws { try store.deleteRecipe(id: id) }
     public func fetchDeletedRecipes() async throws -> [Recipe] { store.recipes.values.filter(\.isDeleted).sorted { $0.updatedAt > $1.updatedAt } }
     public func restoreRecipe(id: EntityID) async throws -> Recipe { try store.restoreRecipe(id: id) }
@@ -273,6 +281,12 @@ public actor LocalRepository: RecipeRepository {
     public func saveRecipe(_ recipe: Recipe, expectedRevision: EntityID?) async throws -> Recipe {
         try storage.saveRecipe(recipe, expectedRevision: expectedRevision)
     }
+    public func fetchRecipePlanningAnalyses() async throws -> [RecipePlanningAnalysis] {
+        try storage.fetchRecipePlanningAnalyses()
+    }
+    public func saveRecipePlanningAnalysis(_ analysis: RecipePlanningAnalysis, expectedRevision: EntityID?) async throws -> RecipePlanningAnalysis {
+        try storage.saveRecipePlanningAnalysis(analysis, expectedRevision: expectedRevision)
+    }
     public func deleteRecipe(id: EntityID) async throws { try storage.deleteRecipe(id: id) }
     public func fetchDeletedRecipes() async throws -> [Recipe] { try storage.fetchDeletedRecipes() }
     public func restoreRecipe(id: EntityID) async throws -> Recipe { try storage.restoreRecipe(id: id) }
@@ -349,6 +363,7 @@ public struct StoreState: Codable, Sendable {
     public var household: Household?
     public var members: [EntityID: HouseholdMember]
     public var recipes: [EntityID: Recipe]
+    public var recipePlanningAnalyses: [EntityID: RecipePlanningAnalysis]
     public var categories: [EntityID: RecipeCategory]
     public var shoppingItems: [EntityID: ShoppingItem]
     public var aisleOrder: [Aisle]
@@ -365,6 +380,7 @@ public struct StoreState: Codable, Sendable {
     public init(schemaVersion: Int, deviceID: EntityID, logicalCounter: Int64, household: Household?,
                 members: [EntityID: HouseholdMember] = [:],
                 recipes: [EntityID: Recipe], categories: [EntityID: RecipeCategory],
+                recipePlanningAnalyses: [EntityID: RecipePlanningAnalysis] = [:],
                 shoppingItems: [EntityID: ShoppingItem], meals: [EntityID: MealEntry] = [:],
                 aisleOrder: [Aisle] = Aisle.defaultOrder,
                 measurementDecisions: [String: CupWeightDecision] = [:],
@@ -372,7 +388,8 @@ public struct StoreState: Codable, Sendable {
                 batchIDs: Set<EntityID>, importRunIDs: Set<EntityID>, outbox: [Mutation],
                 appliedMutationIDs: Set<EntityID>, winningVersions: [String: MutationVersion]) {
         self.schemaVersion = schemaVersion; self.deviceID = deviceID; self.logicalCounter = logicalCounter
-        self.household = household; self.members = members; self.recipes = recipes; self.categories = categories
+        self.household = household; self.members = members; self.recipes = recipes
+        self.recipePlanningAnalyses = recipePlanningAnalyses; self.categories = categories
         self.shoppingItems = shoppingItems; self.aisleOrder = Aisle.normalizedOrder(aisleOrder)
         self.measurementDecisions = measurementDecisions
         self.meals = meals; self.recipeRevisions = recipeRevisions
@@ -381,7 +398,7 @@ public struct StoreState: Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, deviceID, logicalCounter, household, members, recipes, categories, shoppingItems, aisleOrder, measurementDecisions, meals
+        case schemaVersion, deviceID, logicalCounter, household, members, recipes, recipePlanningAnalyses, categories, shoppingItems, aisleOrder, measurementDecisions, meals
         case recipeRevisions, conflictingRecipeIDs, batchIDs, importRunIDs, outbox, appliedMutationIDs, winningVersions
     }
 
@@ -397,6 +414,7 @@ public struct StoreState: Codable, Sendable {
         household = try values.decodeIfPresent(Household.self, forKey: .household)
         members = try values.decodeIfPresent([EntityID: HouseholdMember].self, forKey: .members) ?? [:]
         recipes = try values.decodeIfPresent([EntityID: Recipe].self, forKey: .recipes) ?? [:]
+        recipePlanningAnalyses = try values.decodeIfPresent([EntityID: RecipePlanningAnalysis].self, forKey: .recipePlanningAnalyses) ?? [:]
         categories = try values.decodeIfPresent([EntityID: RecipeCategory].self, forKey: .categories) ?? [:]
         shoppingItems = try values.decodeIfPresent([EntityID: ShoppingItem].self, forKey: .shoppingItems) ?? [:]
         aisleOrder = Aisle.normalizedOrder(try values.decodeIfPresent([Aisle].self, forKey: .aisleOrder) ?? Aisle.defaultOrder)
@@ -461,6 +479,25 @@ public struct StoreState: Codable, Sendable {
         recipeRevisions[recipe.id, default: []].append(RecipeRevision(recipe: recipe, source: "local"))
         try enqueue(recipe, kind: .recipe, id: recipe.id, field: "content")
         return recipe
+    }
+
+    mutating func saveRecipePlanningAnalysis(
+        _ input: RecipePlanningAnalysis,
+        expectedRevision: EntityID?
+    ) throws -> RecipePlanningAnalysis {
+        guard household?.id == input.householdID,
+              let recipe = recipes[input.recipeID], !recipe.isDeleted,
+              recipe.householdID == input.householdID else {
+            throw DomainError.accessDenied
+        }
+        if let current = recipePlanningAnalyses[input.id], let expectedRevision,
+           current.analysisRevisionID != expectedRevision {
+            throw DomainError.conflict
+        }
+        var value = try input.validated(for: recipe)
+        value.analysisRevisionID = UUID()
+        recipePlanningAnalyses[value.id] = value
+        return value
     }
 
     mutating func deleteRecipe(id: EntityID) throws {
@@ -696,6 +733,7 @@ public struct StoreState: Codable, Sendable {
             household = portable.household
             members = Dictionary(uniqueKeysWithValues: portable.members.map { ($0.id, $0) })
             recipes = Dictionary(uniqueKeysWithValues: portable.recipes.map { ($0.id, $0) })
+            recipePlanningAnalyses = [:]
             categories = Dictionary(uniqueKeysWithValues: portable.categories.map { ($0.id, $0) })
             shoppingItems = Dictionary(uniqueKeysWithValues: portable.shoppingItems.map { ($0.id, $0) })
             aisleOrder = Aisle.normalizedOrder(portable.aisleOrder)

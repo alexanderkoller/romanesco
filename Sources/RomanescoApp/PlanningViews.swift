@@ -3,8 +3,15 @@ import RomanescoKit
 
 struct PlanningView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var weekStart = PlanningCalendar.startOfWeek(containing: LocalDate(Date()))
+    @AppStorage(MealPlanningPreferenceKeys.weekStart)
+    private var weekStartRawValue = MealPlanningWeekStart.defaultValue.rawValue
+    @State private var weekStart: LocalDate
     @State private var editor: MealEditorRequest?
+
+    init() {
+        let preference = MealPlanningWeekStart.stored()
+        _weekStart = State(initialValue: preference.startOfWeek(containing: LocalDate(Date())))
+    }
 
     private var days: [LocalDate] { PlanningCalendar.week(starting: weekStart) }
     private var today: LocalDate { LocalDate(Date()) }
@@ -69,7 +76,10 @@ struct PlanningView: View {
         .romanescoInlineNavigationTitle()
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                Button("Heute") { weekStart = PlanningCalendar.startOfWeek(containing: LocalDate(Date())); refresh() }
+                Button("Heute") {
+                    weekStart = configuredWeekStart.startOfWeek(containing: LocalDate(Date()))
+                    refresh()
+                }
                     .help("Heute")
                     .accessibilityIdentifier("planning.today")
             }
@@ -78,6 +88,14 @@ struct PlanningView: View {
             MealEditorView(day: request.day, meal: request.meal)
         }
         .task { refresh() }
+        .onChange(of: weekStartRawValue) {
+            weekStart = configuredWeekStart.reanchoredWeekStart(from: weekStart)
+            refresh()
+        }
+    }
+
+    private var configuredWeekStart: MealPlanningWeekStart {
+        MealPlanningWeekStart(rawValue: weekStartRawValue) ?? .defaultValue
     }
 
     @ViewBuilder private func mealRow(_ meal: MealEntry) -> some View {
@@ -602,12 +620,9 @@ private enum PlanningCalendar {
         value.timeZone = TimeZone(secondsFromGMT: 0)!
         return value
     }
-    static func startOfWeek(containing date: LocalDate) -> LocalDate {
-        let components = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date.date)
-        return LocalDate(calendar.date(from: components) ?? date.date, calendar: calendar)
-    }
     static func adding(days: Int, to date: LocalDate) -> LocalDate {
-        LocalDate(calendar.date(byAdding: .day, value: days, to: date.date) ?? date.date, calendar: calendar)
+        let instant = date.date(in: calendar)
+        return LocalDate(calendar.date(byAdding: .day, value: days, to: instant) ?? instant, calendar: calendar)
     }
     static func week(starting start: LocalDate) -> [LocalDate] { (0..<7).map { adding(days: $0, to: start) } }
 }

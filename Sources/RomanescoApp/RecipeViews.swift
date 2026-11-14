@@ -292,41 +292,100 @@ struct RecipeDetailView: View {
         Task { _ = await model.save(current, expectedRevision: revision) }
     }
     @ViewBuilder private func metadata(_ recipe: Recipe) -> some View {
-        let values = [
-            (String(localized: "Vorbereitung"), RecipeDurationFormatting.displayText(recipe.prepTimeText, locale: RomanescoLocalization.locale)),
-            (String(localized: "Kochen"), RecipeDurationFormatting.displayText(recipe.cookTimeText, locale: RomanescoLocalization.locale)),
-            (String(localized: "Gesamt"), RecipeDurationFormatting.displayText(recipe.totalTimeText, locale: RomanescoLocalization.locale))
-        ].filter { !$0.1.isEmpty }
+        let analysis = model.recipePlanningAnalysis(for: recipe)
+        let analysisPending = model.isRecipePlanningAnalysisPending(for: recipe)
+        let values: [(String, String, Int?)] = [
+            (
+                String(localized: "Vorbereitung"),
+                RecipeDurationFormatting.displayText(recipe.prepTimeText, locale: RomanescoLocalization.locale),
+                analysis?.preparationMinutes
+            ),
+            (
+                String(localized: "Kochen"),
+                RecipeDurationFormatting.displayText(recipe.cookTimeText, locale: RomanescoLocalization.locale),
+                analysis?.cookingMinutes
+            ),
+            (
+                String(localized: "Gesamt"),
+                RecipeDurationFormatting.displayText(recipe.totalTimeText, locale: RomanescoLocalization.locale),
+                analysis?.totalMinutes
+            )
+        ].filter { !$0.1.isEmpty || $0.2 != nil || analysisPending }
         if !values.isEmpty {
 #if os(macOS)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], alignment: .leading, spacing: 12) {
                 ForEach(values, id: \.0) { value in
-                    VStack(alignment: .leading) {
-                        Text(value.0).font(.caption).foregroundStyle(RomanescoTheme.secondaryInk)
-                        Text(value.1).font(.headline)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
-                    .background(RomanescoTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay { RoundedRectangle(cornerRadius: 12).stroke(RomanescoTheme.divider, lineWidth: 1) }
+                    durationMetadataCard(
+                        title: value.0,
+                        authored: value.1,
+                        estimatedMinutes: value.2,
+                        analysisPending: analysisPending
+                    )
                 }
             }
 #else
             ScrollView(.horizontal) {
                 HStack {
                     ForEach(values, id: \.0) { value in
-                        VStack(alignment: .leading) {
-                            Text(value.0).font(.caption).foregroundStyle(RomanescoTheme.secondaryInk)
-                            Text(value.1).font(.headline)
-                        }
-                        .padding()
-                        .background(RomanescoTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-                        .overlay { RoundedRectangle(cornerRadius: 12).stroke(RomanescoTheme.divider, lineWidth: 1) }
+                        durationMetadataCard(
+                            title: value.0,
+                            authored: value.1,
+                            estimatedMinutes: value.2,
+                            analysisPending: analysisPending
+                        )
                     }
                 }
             }
 #endif
         }
+    }
+
+    private func durationMetadataCard(
+        title: String,
+        authored: String,
+        estimatedMinutes: Int?,
+        analysisPending: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(RomanescoTheme.secondaryInk)
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                if !authored.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Rezept").font(.caption2).foregroundStyle(RomanescoTheme.secondaryInk)
+                        Text(authored).font(.headline)
+                    }
+                }
+                if let estimatedMinutes {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("Apple Intelligence", systemImage: "sparkles")
+                            .font(.caption2)
+                            .foregroundStyle(RomanescoTheme.secondaryInk)
+                        Text(RecipeDurationFormatting.displayText(
+                            "PT\(estimatedMinutes)M",
+                            locale: RomanescoLocalization.locale
+                        ))
+                        .font(.headline)
+                    }
+                    .help("Von Apple Intelligence aus Zutaten und Zubereitung geschätzt.")
+                } else if analysisPending {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("Apple Intelligence", systemImage: "sparkles")
+                            .font(.caption2)
+                            .foregroundStyle(RomanescoTheme.secondaryInk)
+                        HStack(spacing: 5) {
+                            ProgressView().controlSize(.small)
+                            Text("Wird analysiert …").font(.caption)
+                        }
+                    }
+                    .accessibilityLabel("Apple Intelligence analysiert dieses Rezept")
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(RomanescoTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).stroke(RomanescoTheme.divider, lineWidth: 1) }
     }
 }
 

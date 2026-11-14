@@ -517,29 +517,20 @@ private struct SharingAndSyncView: View {
                     }
                 } else {
                     ForEach(model.cloudParticipants) { participant in
-                        Button {
-                            editingParticipant = participant
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: participant.isCurrentUser
-                                      ? "person.crop.circle.fill" : "person.crop.circle")
-                                    .font(.title3)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(displayName(for: participant))
-                                        .foregroundStyle(RomanescoTheme.primaryInk)
-                                    Text(participantDescription(participant))
-                                        .font(.caption)
-                                        .foregroundStyle(RomanescoTheme.secondaryInk)
-                                }
-                                Spacer()
-                                Image(systemName: "pencil")
-                                    .foregroundStyle(RomanescoTheme.secondaryInk)
-                                    .accessibilityHidden(true)
+                        if participant.isCurrentUser {
+                            participantRow(participant, showsEditIndicator: false)
+                                .accessibilityElement(children: .combine)
+                                .accessibilityIdentifier("household.participant.\(participant.cloudIdentity)")
+                        } else {
+                            Button {
+                                editingParticipant = participant
+                            } label: {
+                                participantRow(participant, showsEditIndicator: true)
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Bearbeitet den angezeigten Namen")
+                            .accessibilityIdentifier("household.participant.\(participant.cloudIdentity)")
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Bearbeitet den angezeigten Namen")
-                        .accessibilityIdentifier("household.participant.\(participant.cloudIdentity)")
                     }
                 }
                 if status.state != .participant {
@@ -600,7 +591,11 @@ private struct SharingAndSyncView: View {
         .sheet(item: $editingParticipant) { participant in
             HouseholdMemberNameEditor(
                 participant: participant,
-                initialName: displayName(for: participant)
+                initialName: editableName(for: participant),
+                onRemove: status.state != .participant
+                    && participant.state == .pending && participant.role != .owner
+                    ? { await model.revokePendingHouseholdInvitation(for: participant) }
+                    : nil
             ) { name in
                 await model.saveHouseholdMemberName(for: participant, name: name)
             }
@@ -733,11 +728,43 @@ private struct SharingAndSyncView: View {
     private func displayName(for participant: HouseholdCloudParticipant) -> String {
         model.householdMembers.first(where: { $0.cloudIdentity == participant.cloudIdentity })?.name
             ?? participant.suggestedName
-            ?? (participant.isCurrentUser ? String(localized: "Du") : String(localized: "Person"))
+            ?? (participant.isCurrentUser
+                ? String(localized: "Du")
+                : String(localized: "Person"))
+    }
+
+    private func editableName(for participant: HouseholdCloudParticipant) -> String {
+        model.householdMembers.first(where: { $0.cloudIdentity == participant.cloudIdentity })?.name
+            ?? participant.suggestedName
+            ?? ""
+    }
+
+    private func participantRow(
+        _ participant: HouseholdCloudParticipant,
+        showsEditIndicator: Bool
+    ) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: participant.isCurrentUser
+                  ? "person.crop.circle.fill" : "person.crop.circle")
+                .font(.title3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(displayName(for: participant))
+                    .foregroundStyle(RomanescoTheme.primaryInk)
+                Text(participantDescription(participant))
+                    .font(.caption)
+                    .foregroundStyle(RomanescoTheme.secondaryInk)
+            }
+            Spacer()
+            if showsEditIndicator {
+                Image(systemName: "pencil")
+                    .foregroundStyle(RomanescoTheme.secondaryInk)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 
     private func participantDescription(_ participant: HouseholdCloudParticipant) -> String {
-        if participant.isCurrentUser { return String(localized: "Du") }
+        if participant.isCurrentUser { return String(localized: "Dieses Gerät") }
         if participant.state == .pending { return String(localized: "Einladung ausstehend") }
         if participant.role == .owner { return String(localized: "Eigentümer:in") }
         return String(localized: "Mitglied")
@@ -896,14 +923,19 @@ private enum CloudInvitationActivityPresenter {
 
 private struct HouseholdMemberNameEditor: View {
     let participant: HouseholdCloudParticipant
+    let onRemove: (() async -> Bool)?
     let onSave: (String) async -> Bool
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var isSaving = false
+    @State private var isRemoving = false
+    @State private var confirmsRemoval = false
 
     init(participant: HouseholdCloudParticipant, initialName: String,
+         onRemove: (() async -> Bool)? = nil,
          onSave: @escaping (String) async -> Bool) {
         self.participant = participant
+        self.onRemove = onRemove
         self.onSave = onSave
         _name = State(initialValue: initialName)
     }
@@ -911,18 +943,33 @@ private struct HouseholdMemberNameEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Name", text: $name)
-                    .textContentType(.name)
-                    .accessibilityIdentifier("household.memberName")
-                if let suggestedName = participant.suggestedName, suggestedName != name {
-                    Button {
-                        name = suggestedName
-                    } label: {
-                        LabeledContent("Von iCloud übernehmen", value: suggestedName)
+                Section {
+                    TextField("Name", text: $name)
+                        .textContentType(.name)
+                        .accessibilityIdentifier("household.memberName")
+                    if let suggestedName = participant.suggestedName, suggestedName != name {
+                        Button {
+                            name = suggestedName
+                        } label: {
+                            LabeledContent("Von iCloud übernehmen", value: suggestedName)
+                        }
+                    }
+                } footer: {
+                    if participant.isCurrentUser {
+                        Text("Dieser Name wird den anderen Personen im Haushalt angezeigt und über iCloud synchronisiert.")
                     }
                 }
+                if onRemove != nil {
+                    Button("Einladung zurückziehen", role: .destructive) {
+                        confirmsRemoval = true
+                    }
+                    .disabled(isRemoving)
+                    .accessibilityIdentifier("household.revokeInvitation")
+                }
             }
-            .navigationTitle("Person benennen")
+            .navigationTitle(participant.isCurrentUser
+                ? String(localized: "Dein Name")
+                : String(localized: "Person benennen"))
             .romanescoInlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -939,6 +986,19 @@ private struct HouseholdMemberNameEditor: View {
                     .disabled(isSaving || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .alert("Einladung zurückziehen?", isPresented: $confirmsRemoval) {
+                Button("Abbrechen", role: .cancel) {}
+                Button("Zurückziehen", role: .destructive) {
+                    guard let onRemove else { return }
+                    isRemoving = true
+                    Task {
+                        if await onRemove() { dismiss() }
+                        isRemoving = false
+                    }
+                }
+            } message: {
+                Text("Diese ausstehende Einladung wird ungültig.")
+            }
         }
     }
 }
@@ -948,6 +1008,8 @@ private struct HouseholdPreferencesView: View {
     @AppStorage("cooking.keepAwake") private var keepAwake = true
     @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
     @AppStorage(MeasurementPreferenceDefaults.cupDisplayKey) private var cupDisplay = CupDisplayConvention.convertToMetric
+    @AppStorage(MealPlanningPreferenceKeys.weekStart)
+    private var mealPlanningWeekStart = MealPlanningWeekStart.defaultValue.rawValue
     var body: some View {
         Form {
             Section {
@@ -980,6 +1042,19 @@ private struct HouseholdPreferencesView: View {
                 .accessibilityIdentifier("settings.reviewedConversions")
             }
 #endif
+            Section {
+                Picker("Wochenbeginn", selection: $mealPlanningWeekStart) {
+                    ForEach(MealPlanningWeekStart.localizedPickerOrder, id: \.rawValue) { weekday in
+                        Text(weekday.localizedDisplayName).tag(weekday.rawValue)
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("settings.mealPlanningWeekStart")
+            } header: {
+                Text("Wochenplan")
+            } footer: {
+                Text("Legt den ersten Tag der Woche im Wochenplan und im KI-Planer fest. Diese Einstellung gilt nur auf diesem Gerät.")
+            }
             Section {
                 Picker("Darstellung", selection: $appearance) {
                     Text("Hell (Standard)").tag("light"); Text("System").tag("system"); Text("Dunkel").tag("dark")

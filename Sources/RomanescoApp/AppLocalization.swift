@@ -75,6 +75,21 @@ extension MealSlot {
     }
 }
 
+extension MealPlanningWeekStart {
+    var localizedDisplayName: String {
+        let formatter = DateFormatter()
+        formatter.locale = RomanescoLocalization.locale
+        let symbols = formatter.standaloneWeekdaySymbols ?? formatter.weekdaySymbols ?? []
+        guard symbols.indices.contains(rawValue - 1) else { return String(rawValue) }
+        return symbols[rawValue - 1].capitalized(with: RomanescoLocalization.locale)
+    }
+
+    static var localizedPickerOrder: [Self] {
+        let first = Calendar.autoupdatingCurrent.firstWeekday
+        return (0..<7).compactMap { Self(rawValue: ((first - 1 + $0) % 7) + 1) }
+    }
+}
+
 extension RecipeSort {
     var localizedDisplayName: String {
         let key = switch self {

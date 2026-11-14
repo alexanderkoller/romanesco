@@ -65,6 +65,22 @@ public struct Recipe: Codable, Hashable, Sendable, Identifiable {
 
     public var ingredientLines: [IngredientLine] { IngredientLine.parse(rawIngredients) }
 
+    /// Stable fingerprint for derived planning metadata. Only content that can
+    /// change preparation or cooking effort participates; authored time hints
+    /// are included because they are supplied to the analyzer as evidence.
+    /// Ratings, categories, photos, and analysis results deliberately do not.
+    public var planningAnalysisInputFingerprint: String {
+        let fields = [
+            name, rawIngredients, directions, servingsText,
+            prepTimeText, cookTimeText, totalTimeText
+        ]
+        let canonical = fields.map { value in
+            let bytes = Data(value.utf8)
+            return "\(bytes.count):\(value)"
+        }.joined(separator: "|")
+        return sha256(Data(canonical.utf8))
+    }
+
     public func validated() throws -> Recipe {
         var value = self
         value.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -75,6 +91,113 @@ public struct Recipe: Codable, Hashable, Sendable, Identifiable {
             throw DomainError.validation("Source URL must use HTTP or HTTPS.")
         }
         return value
+    }
+}
+
+public enum DinnerSuitability: String, Codable, Hashable, Sendable {
+    case unknown
+    case suitable
+    case unsuitable
+}
+
+public struct RecipePlanningAnalysis: Codable, Hashable, Sendable, Identifiable {
+    public static let currentAnalysisVersion = 2
+    public static let maximumMinutes = 1_440
+
+    public var id: EntityID
+    public var householdID: EntityID
+    public var recipeID: EntityID
+    public var analysisRevisionID: EntityID
+    public var inputFingerprint: String
+    public var analysisVersion: Int
+    public var preparationMinutes: Int
+    public var cookingMinutes: Int
+    public var rationale: String
+    public var dinnerSuitability: DinnerSuitability?
+    public var dinnerSuitabilityRationale: String?
+    public var analyzedAt: Date
+
+    public init(
+        householdID: EntityID,
+        recipeID: EntityID,
+        analysisRevisionID: EntityID = UUID(),
+        inputFingerprint: String,
+        analysisVersion: Int = currentAnalysisVersion,
+        preparationMinutes: Int,
+        cookingMinutes: Int,
+        rationale: String = "",
+        dinnerSuitability: DinnerSuitability? = nil,
+        dinnerSuitabilityRationale: String? = nil,
+        analyzedAt: Date = .now
+    ) {
+        self.id = Self.stableID(for: recipeID)
+        self.householdID = householdID
+        self.recipeID = recipeID
+        self.analysisRevisionID = analysisRevisionID
+        self.inputFingerprint = inputFingerprint
+        self.analysisVersion = analysisVersion
+        self.preparationMinutes = preparationMinutes
+        self.cookingMinutes = cookingMinutes
+        self.rationale = rationale
+        self.dinnerSuitability = dinnerSuitability
+        self.dinnerSuitabilityRationale = dinnerSuitabilityRationale
+        self.analyzedAt = analyzedAt
+    }
+
+    public var totalMinutes: Int { preparationMinutes + cookingMinutes }
+
+    public func isFresh(
+        for recipe: Recipe,
+        analysisVersion: Int = currentAnalysisVersion
+    ) -> Bool {
+        householdID == recipe.householdID && recipeID == recipe.id
+            && self.analysisVersion == analysisVersion
+            && inputFingerprint == recipe.planningAnalysisInputFingerprint
+    }
+
+    public func validated(for recipe: Recipe? = nil) throws -> RecipePlanningAnalysis {
+        var value = self
+        value.id = Self.stableID(for: recipeID)
+        value.rationale = rationale.trimmingCharacters(in: .whitespacesAndNewlines)
+        value.dinnerSuitabilityRationale = dinnerSuitabilityRationale?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard analysisVersion > 0, analysisVersion <= 1_000 else {
+            throw DomainError.validation("Planning-analysis version is invalid.")
+        }
+        guard Self.isStrictSHA256(inputFingerprint) else {
+            throw DomainError.validation("Planning-analysis fingerprint is invalid.")
+        }
+        guard preparationMinutes >= 0, cookingMinutes >= 0,
+              preparationMinutes <= Self.maximumMinutes,
+              cookingMinutes <= Self.maximumMinutes,
+              totalMinutes > 0, totalMinutes <= Self.maximumMinutes else {
+            throw DomainError.validation("Planning-analysis time must be between 1 minute and 24 hours.")
+        }
+        guard value.rationale.count <= 500 else {
+            throw DomainError.validation("Planning-analysis rationale is limited to 500 characters.")
+        }
+        guard (value.dinnerSuitabilityRationale?.count ?? 0) <= 500 else {
+            throw DomainError.validation("Dinner-suitability rationale is limited to 500 characters.")
+        }
+        if let recipe {
+            guard householdID == recipe.householdID, recipeID == recipe.id else {
+                throw DomainError.accessDenied
+            }
+        }
+        return value
+    }
+
+    public static func stableID(for recipeID: EntityID) -> EntityID {
+        let digest = sha256(Data(("recipe-planning-analysis:" + recipeID.uuidString.lowercased()).utf8))
+        let value = String(digest.prefix(32))
+        let formatted = "\(value.prefix(8))-\(value.dropFirst(8).prefix(4))-\(value.dropFirst(12).prefix(4))-\(value.dropFirst(16).prefix(4))-\(value.dropFirst(20).prefix(12))"
+        return EntityID(uuidString: formatted)!
+    }
+
+    private static func isStrictSHA256(_ value: String) -> Bool {
+        value.utf8.count == 64 && value.utf8.allSatisfy {
+            (48...57).contains($0) || (97...102).contains($0)
+        }
     }
 }
 

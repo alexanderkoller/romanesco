@@ -1905,6 +1905,72 @@
         }
       }
     },
+    "aiPlanner.applyCount" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "%lld Mahlzeiten übernehmen" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apply %lld Meals" } }
+      }
+    },
+    "aiPlanner.estimatedTimes" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "✦ ca. %@ vorbereiten · ca. %@ kochen" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "✦ about %@ prep · about %@ cook" } }
+      }
+    },
+    "aiPlanner.estimatedTimesAccessibility" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Von Apple Intelligence geschätzt: %@ Vorbereitung, %@ Kochen" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Estimated by Apple Intelligence: %@ preparation, %@ cooking" } }
+      }
+    },
+    "aiPlanner.parkedCount" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "%lld geparkt" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld parked" } }
+      }
+    },
+    "aiPlanner.recipeAnalysisCount" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "%lld von %lld" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld of %lld" } }
+      }
+    },
+    "aiPlanner.committedAccessibility" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "%@, bereits im Wochenplan" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%@, already in the meal plan" } }
+      }
+    },
+    "aiPlanner.parkedAccessibility" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "%@, geparkt" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%@, parked" } }
+      }
+    },
+    "aiPlanner.suggestionAccessibility" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "%@, KI-Vorschlag" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%@, AI suggestion" } }
+      }
+    },
+    "aiPlanner.suggestionLockedAccessibility" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "%@, KI-Vorschlag, gesperrt" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%@, AI suggestion, locked" } }
+      }
+    },
+    "aiPlanner.unavailable" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence ist nicht verfügbar: %@" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence is unavailable: %@" } }
+      }
+    },
+    "recipe.appleEstimatedTime" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence: ca. %@" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple Intelligence: about %@" } }
+      }
+    },
     "shopping.source.recipeCount" : {
       "extractionState" : "stale",
       "localizations" : {

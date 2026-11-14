@@ -6,7 +6,7 @@ import Foundation
 /// decode or replace an aggregate snapshot. Codable payloads are reserved for
 /// immutable history and synchronization records that are consumed whole.
 enum SQLiteSchema {
-    static let currentVersion = 3
+    static let currentVersion = 5
 
     static func prepare(in database: SQLiteDatabase) throws {
         let storedVersion = try database.userVersion
@@ -26,6 +26,14 @@ enum SQLiteSchema {
             }
             if version == 2 {
                 try migrateVersionTwoToVersionThree(in: database)
+                version = 3
+            }
+            if version == 3 {
+                try migrateVersionThreeToVersionFour(in: database)
+                version = 4
+            }
+            if version == 4 {
+                try migrateVersionFourToVersionFive(in: database)
             }
         }
 
@@ -82,6 +90,21 @@ enum SQLiteSchema {
                     updated_at REAL NOT NULL,
                     is_deleted INTEGER NOT NULL CHECK (is_deleted IN (0, 1)),
                     external_id TEXT
+                );
+
+                CREATE TABLE recipe_planning_analyses (
+                    id TEXT PRIMARY KEY,
+                    household_id TEXT NOT NULL REFERENCES household(id),
+                    recipe_id TEXT NOT NULL UNIQUE REFERENCES recipes(id) ON DELETE CASCADE,
+                    analysis_revision_id TEXT NOT NULL,
+                    input_fingerprint TEXT NOT NULL,
+                    analysis_version INTEGER NOT NULL CHECK (analysis_version > 0),
+                    preparation_minutes INTEGER NOT NULL CHECK (preparation_minutes >= 0),
+                    cooking_minutes INTEGER NOT NULL CHECK (cooking_minutes >= 0),
+                    rationale TEXT NOT NULL,
+                    dinner_suitability TEXT CHECK (dinner_suitability IN ('unknown', 'suitable', 'unsuitable')),
+                    dinner_suitability_rationale TEXT NOT NULL DEFAULT '',
+                    analyzed_at REAL NOT NULL
                 );
 
                 CREATE TABLE recipe_original_documents (
@@ -295,7 +318,51 @@ enum SQLiteSchema {
                 """
             )
             try database.execute("UPDATE metadata SET schema_version = 3")
-            try database.setUserVersion(currentVersion)
+            try database.setUserVersion(3)
+        }
+    }
+
+    private static func migrateVersionThreeToVersionFour(in database: SQLiteDatabase) throws {
+        try database.transaction {
+            try database.execute(
+                """
+                CREATE TABLE IF NOT EXISTS recipe_planning_analyses (
+                    id TEXT PRIMARY KEY,
+                    household_id TEXT NOT NULL REFERENCES household(id),
+                    recipe_id TEXT NOT NULL UNIQUE REFERENCES recipes(id) ON DELETE CASCADE,
+                    analysis_revision_id TEXT NOT NULL,
+                    input_fingerprint TEXT NOT NULL,
+                    analysis_version INTEGER NOT NULL CHECK (analysis_version > 0),
+                    preparation_minutes INTEGER NOT NULL CHECK (preparation_minutes >= 0),
+                    cooking_minutes INTEGER NOT NULL CHECK (cooking_minutes >= 0),
+                    rationale TEXT NOT NULL,
+                    analyzed_at REAL NOT NULL
+                )
+                """
+            )
+            try database.execute("UPDATE metadata SET schema_version = 4")
+            try database.setUserVersion(4)
+        }
+    }
+
+    private static func migrateVersionFourToVersionFive(in database: SQLiteDatabase) throws {
+        try database.transaction {
+            var columns = Set<String>()
+            try database.query("PRAGMA table_info(recipe_planning_analyses)") { statement in
+                if let name = statement.text(at: 1) { columns.insert(name) }
+            }
+            if !columns.contains("dinner_suitability") {
+                try database.execute(
+                    "ALTER TABLE recipe_planning_analyses ADD COLUMN dinner_suitability TEXT CHECK (dinner_suitability IN ('unknown', 'suitable', 'unsuitable'))"
+                )
+            }
+            if !columns.contains("dinner_suitability_rationale") {
+                try database.execute(
+                    "ALTER TABLE recipe_planning_analyses ADD COLUMN dinner_suitability_rationale TEXT NOT NULL DEFAULT ''"
+                )
+            }
+            try database.execute("UPDATE metadata SET schema_version = 5")
+            try database.setUserVersion(5)
         }
     }
 
@@ -363,6 +430,11 @@ enum SQLiteSchema {
                 "cook_time_text", "total_time_text", "difficulty_text", "rating", "source_name",
                 "source_url", "normalized_search_text", "created_at", "updated_at", "is_deleted",
                 "external_id"
+            ],
+            "recipe_planning_analyses": [
+                "id", "household_id", "recipe_id", "analysis_revision_id", "input_fingerprint",
+                "analysis_version", "preparation_minutes", "cooking_minutes", "rationale",
+                "dinner_suitability", "dinner_suitability_rationale", "analyzed_at"
             ],
             "recipe_original_documents": ["recipe_id", "data"],
             "categories": [

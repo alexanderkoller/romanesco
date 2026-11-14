@@ -104,6 +104,7 @@ private struct MacRootNavigationView: View {
     private enum Destination: String, CaseIterable, Identifiable {
         case recipes
         case planning
+        case aiPlanner
         case shopping
 
         var id: Self { self }
@@ -112,6 +113,7 @@ private struct MacRootNavigationView: View {
             switch self {
             case .recipes: "Rezepte"
             case .planning: "Wochenplan"
+            case .aiPlanner: "KI-Planer"
             case .shopping: "Einkauf"
             }
         }
@@ -120,12 +122,14 @@ private struct MacRootNavigationView: View {
             switch self {
             case .recipes: "book.closed"
             case .planning: "calendar"
+            case .aiPlanner: "sparkles"
             case .shopping: "cart"
             }
         }
     }
 
     @State private var selection: Destination? = .recipes
+    @StateObject private var aiPlannerSession = MacAIPlannerSession()
 
     var body: some View {
         NavigationSplitView {
@@ -184,6 +188,7 @@ private struct MacRootNavigationView: View {
                 switch selection ?? .recipes {
                 case .recipes: RecipeLibraryView()
                 case .planning: PlanningView()
+                case .aiPlanner: MacAIPlannerView(session: aiPlannerSession)
                 case .shopping: ShoppingView()
                 }
             }
