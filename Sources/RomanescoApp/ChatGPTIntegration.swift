@@ -1075,7 +1075,7 @@ actor ChatGPTMealPlanGenerator: MealPlanGenerating {
                 request.weekStart.description,
                 MealPlanGenerationContract.adding(days: 6, to: request.weekStart).description
             ),
-            String.localizedStringWithFormat(String(localized: "Offene Abendessen: %lld"), request.openDinnerDates.count),
+            String.localizedStringWithFormat(String(localized: "Offene Tage: %lld"), request.openDinnerDates.count),
             String.localizedStringWithFormat(String(localized: "Geschützte Mahlzeiten: %lld"), protectedCount),
             String.localizedStringWithFormat(String(localized: "Übergebene geeignete Rezepte: %lld"), request.candidateRecipes.count),
             String.localizedStringWithFormat(

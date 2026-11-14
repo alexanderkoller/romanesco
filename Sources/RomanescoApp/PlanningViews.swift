@@ -1,14 +1,96 @@
 import SwiftUI
 import RomanescoKit
+#if os(iOS)
+import UIKit
+import UniformTypeIdentifiers
+#endif
+
+#if os(iOS)
+private struct MealPlanDayDropTarget: UIViewRepresentable {
+    let targeted: (Bool) -> Void
+    let dropped: (String) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(target: self)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        view.addInteraction(UIDropInteraction(delegate: context.coordinator))
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.target = self
+    }
+
+    final class Coordinator: NSObject, UIDropInteractionDelegate {
+        var target: MealPlanDayDropTarget
+        private var acceptedDrop = false
+
+        init(target: MealPlanDayDropTarget) {
+            self.target = target
+        }
+
+        func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
+            session.hasItemsConforming(toTypeIdentifiers: [UTType.utf8PlainText.identifier])
+        }
+
+        func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnter session: UIDropSession) {
+            acceptedDrop = false
+            target.targeted(true)
+        }
+
+        func dropInteraction(_ interaction: UIDropInteraction, sessionDidExit session: UIDropSession) {
+            if !acceptedDrop { target.targeted(false) }
+        }
+
+        func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnd session: UIDropSession) {
+            if !acceptedDrop { target.targeted(false) }
+            acceptedDrop = false
+        }
+
+        func dropInteraction(
+            _ interaction: UIDropInteraction,
+            sessionDidUpdate session: UIDropSession
+        ) -> UIDropProposal {
+            target.targeted(true)
+            return UIDropProposal(operation: .move)
+        }
+
+        func dropInteraction(_ interaction: UIDropInteraction, performDrop session: UIDropSession) {
+            acceptedDrop = true
+            session.loadObjects(ofClass: NSString.self) { [weak self] objects in
+                guard let self,
+                      let value = objects.first as? NSString else {
+                    self?.target.targeted(false)
+                    return
+                }
+                self.target.dropped(value as String)
+            }
+        }
+    }
+}
+#endif
 
 struct PlanningView: View {
+    private struct MealDrag {
+        let id: UUID
+        let sourceDay: LocalDate
+    }
+
     @EnvironmentObject private var model: AppModel
     @AppStorage(MealPlanningPreferenceKeys.weekStart)
     private var weekStartRawValue = MealPlanningWeekStart.defaultValue.rawValue
     @State private var weekStart: LocalDate
-    @State private var editor: MealEditorRequest?
+    @State private var mealDrag: MealDrag?
+    @State private var dropTargetDay: LocalDate?
+    @State private var pendingDropDay: LocalDate?
+    let openRecipe: (UUID) -> Void
 
-    init() {
+    init(openRecipe: @escaping (UUID) -> Void) {
+        self.openRecipe = openRecipe
         let preference = MealPlanningWeekStart.stored()
         _weekStart = State(initialValue: preference.startOfWeek(containing: LocalDate(Date())))
     }
@@ -25,52 +107,34 @@ struct PlanningView: View {
                         .help("Vorherige Woche")
                         .accessibilityIdentifier("planning.previousWeek")
                     Spacer()
-                    VStack(spacing: 2) {
-                        Text("Wochenübersicht").font(.caption).foregroundStyle(.secondary)
-                        Text(weekRange).font(.headline).multilineTextAlignment(.center)
-                    }
+                    Text(weekRange).font(.headline).multilineTextAlignment(.center)
                     Spacer()
                     Button { moveWeek(1) } label: { Image(systemName: "chevron.right") }
                         .accessibilityLabel("Nächste Woche")
                         .help("Nächste Woche")
                         .accessibilityIdentifier("planning.nextWeek")
                 }
-            }.listRowBackground(RomanescoTheme.surface)
+            }
+            .listRowBackground(RomanescoTheme.surface)
+            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
             ForEach(days, id: \.self) { day in
-                Section {
-                    let dayMeals = model.meals.filter { $0.date == day }
-                    ForEach(MealSlot.allCases, id: \.self) { slot in
-                        let values = dayMeals.filter { $0.slot == slot }
-                        if !values.isEmpty {
-                            ForEach(values) { meal in mealRow(meal) }
-                        }
-                    }
-                    Button { editor = MealEditorRequest(day: day) } label: {
-                        Label("Mahlzeit hinzufügen", systemImage: "plus.circle")
-                    }
-                    .accessibilityLabel(RomanescoLocalization.format(
-                        "planning.addMeal",
-                        table: "Generated",
-                        PlanningCalendar.dayFormatter.string(from: day.date(in: .current))
-                    ))
-                    .accessibilityIdentifier("planning.add.\(day.description)")
-                } header: {
-                    HStack(spacing: 8) {
-                        if day == today { Capsule().fill(RomanescoTheme.accent).frame(width: 4, height: 16) }
-                        Text(PlanningCalendar.dayFormatter.string(from: day.date(in: .current)))
-                    }
-                    .textCase(nil)
-                    .foregroundStyle(day == today ? RomanescoTheme.accent : RomanescoTheme.secondaryInk)
-                    .accessibilityLabel(PlanningCalendar.fullDayFormatter.string(from: day.date(in: .current)))
+                Group {
+                    dayHeader(day)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                    ForEach(orderedMeals(on: day)) { meal in mealRow(meal) }
+                    dayDropZone(day)
                 }
-                .listRowBackground(day == today ? RomanescoTheme.wash : RomanescoTheme.surface)
             }
         }
         .romanescoScrollableBackground()
         .romanescoPrimaryListPresentation()
+        .environment(\.defaultMinListRowHeight, 0)
 #if os(macOS)
         .frame(maxWidth: 1_040)
         .frame(maxWidth: .infinity, alignment: .leading)
+#else
+        .listSectionSpacing(0)
 #endif
         .navigationTitle("Wochenplan")
         .romanescoInlineNavigationTitle()
@@ -84,9 +148,6 @@ struct PlanningView: View {
                     .accessibilityIdentifier("planning.today")
             }
         }
-        .sheet(item: $editor, onDismiss: { refresh() }) { request in
-            MealEditorView(day: request.day, meal: request.meal)
-        }
         .task { refresh() }
         .onChange(of: weekStartRawValue) {
             weekStart = configuredWeekStart.reanchoredWeekStart(from: weekStart)
@@ -99,31 +160,33 @@ struct PlanningView: View {
     }
 
     @ViewBuilder private func mealRow(_ meal: MealEntry) -> some View {
-        let siblings = orderedMeals(on: meal.date, in: meal.slot)
+        let siblings = orderedMeals(on: meal.date)
         let index = siblings.firstIndex(where: { $0.id == meal.id }) ?? 0
-        Button { editor = MealEditorRequest(day: meal.date, meal: meal) } label: {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(meal.slot.localizedDisplayName)
-                        .font(.caption.weight(.semibold)).foregroundStyle(RomanescoTheme.secondaryInk)
-                    Text(meal.recipeTitleSnapshot).foregroundStyle(.primary)
-                    HStack(spacing: 8) {
-                        if meal.multiplier != 1 { Text("× \(meal.multiplier.formatted())") }
-                        if !meal.notes.isEmpty { Text(meal.notes).lineLimit(1) }
-                    }.font(.caption).foregroundStyle(RomanescoTheme.secondaryInk)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-            }
+        let recipeID = meal.recipeID.flatMap { id in model.recipes.contains { $0.id == id } ? id : nil }
+        mealRowLabel(meal, showsDisclosure: recipeID != nil)
+        .onTapGesture {
+            if let recipeID { openRecipe(recipeID) }
         }
+        .accessibilityAddTraits(recipeID == nil ? [] : .isButton)
+        .accessibilityHint(recipeID == nil ? "" : String(localized: "Rezept öffnen"))
         .accessibilityLabel(RomanescoLocalization.format(
             "planning.mealAccessibility",
             table: "Generated",
-            meal.slot.localizedDisplayName,
             meal.recipeTitleSnapshot,
             meal.multiplier.formatted()
         ))
+        .accessibilityValue(PlanningCalendar.fullDayFormatter.string(from: meal.date.date(in: .current)))
         .accessibilityIdentifier("planning.meal.\(meal.id.uuidString)")
+        .accessibilityAction(named: Text("Auf vorherigen Tag verschieben")) {
+            move(meal, to: PlanningCalendar.adding(days: -1, to: meal.date))
+        }
+        .accessibilityAction(named: Text("Auf nächsten Tag verschieben")) {
+            move(meal, to: PlanningCalendar.adding(days: 1, to: meal.date))
+        }
+        .onDrag {
+            mealDrag = MealDrag(id: meal.id, sourceDay: meal.date)
+            return NSItemProvider(object: meal.id.uuidString as NSString)
+        }
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
             if index > 0 {
                 Button { move(meal, by: -1) } label: {
@@ -147,9 +210,6 @@ struct PlanningView: View {
         }
 #if os(macOS)
         .contextMenu {
-            Button("Bearbeiten", systemImage: "pencil") {
-                editor = MealEditorRequest(day: meal.date, meal: meal)
-            }
             if index > 0 {
                 Button("Nach oben", systemImage: "arrow.up") { move(meal, by: -1) }
             }
@@ -162,19 +222,125 @@ struct PlanningView: View {
             }
         }
 #endif
+        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 4, trailing: 16))
+        .listRowBackground(
+            meal.date == today ? RomanescoTheme.wash : RomanescoTheme.surface
+        )
+        .listRowSeparator(.hidden)
     }
 
-    private func orderedMeals(on date: LocalDate, in slot: MealSlot) -> [MealEntry] {
+    private func mealRowLabel(_ meal: MealEntry, showsDisclosure: Bool) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(meal.recipeTitleSnapshot).foregroundStyle(.primary)
+                HStack(spacing: 8) {
+                    if meal.multiplier != 1 { Text("× \(meal.multiplier.formatted())") }
+                    if !meal.notes.isEmpty { Text(meal.notes).lineLimit(1) }
+                }.font(.caption).foregroundStyle(RomanescoTheme.secondaryInk)
+            }
+            Spacer()
+            if showsDisclosure {
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+            }
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+
+    private func dayHeader(_ day: LocalDate) -> some View {
+        HStack(spacing: 8) {
+            if day == today { Capsule().fill(RomanescoTheme.accent).frame(width: 4, height: 16) }
+            Text(PlanningCalendar.dayFormatter.string(from: day.date(in: .current)))
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+        .textCase(nil)
+        .foregroundStyle(day == today ? RomanescoTheme.accent : RomanescoTheme.secondaryInk)
+        .accessibilityLabel(PlanningCalendar.fullDayFormatter.string(from: day.date(in: .current)))
+        .accessibilityIdentifier("planning.dayHeader.\(day.description)")
+        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 16))
+    }
+
+    @ViewBuilder private func dayDropZone(_ day: LocalDate) -> some View {
+        let content = VStack(spacing: 0) {
+            if dropTargetDay == day {
+                dropPlaceholder(day)
+                    .padding(.top, 2)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 4)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+            Color.clear.frame(height: 24)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(PlanningCalendar.fullDayFormatter.string(from: day.date(in: .current)))
+        .accessibilityValue(dropTargetDay == day ? String(localized: "Hier ablegen") : "")
+        .accessibilityIdentifier("planning.dropZone.\(day.description)")
+        .textCase(nil)
+        .environment(\.defaultMinListRowHeight, 0)
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+
+#if os(iOS)
+        content.overlay {
+            MealPlanDayDropTarget(
+                targeted: { updateDropTarget(day, isTargeted: $0) },
+                dropped: { _ = moveDroppedMeal($0, to: day) }
+            )
+            .accessibilityHidden(true)
+        }
+#else
+        content.dropDestination(for: String.self) { items, _ in
+            guard let id = items.first else { return false }
+            return moveDroppedMeal(id, to: day)
+        } isTargeted: { isTargeted in
+            updateDropTarget(day, isTargeted: isTargeted)
+        }
+#endif
+    }
+
+    private func dropPlaceholder(_ day: LocalDate) -> some View {
+        ZStack(alignment: .leading) {
+            if let mealDrag,
+               let meal = model.meals.first(where: { $0.id == mealDrag.id }) {
+                mealRowLabel(meal, showsDisclosure: meal.recipeID != nil)
+                    .hidden()
+                    .accessibilityHidden(true)
+            }
+            HStack(spacing: 8) {
+                Label("Hier ablegen", systemImage: "arrow.down.circle.fill")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(RomanescoTheme.accent)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        }
+        .padding(.horizontal, 12)
+        .background(RomanescoTheme.wash, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(RomanescoTheme.accent, lineWidth: 1.5)
+        }
+        .accessibilityIdentifier("planning.dropPlaceholder.\(day.description)")
+    }
+
+    private func orderedMeals(on date: LocalDate) -> [MealEntry] {
         model.meals
-            .filter { $0.date == date && $0.slot == slot }
+            .filter { $0.date == date }
             .sorted {
                 if $0.position != $1.position { return $0.position < $1.position }
+                if $0.slot != $1.slot {
+                    return MealSlot.allCases.firstIndex(of: $0.slot)! < MealSlot.allCases.firstIndex(of: $1.slot)!
+                }
                 return $0.id.uuidString < $1.id.uuidString
             }
     }
 
     private func move(_ meal: MealEntry, by offset: Int) {
-        var ordered = orderedMeals(on: meal.date, in: meal.slot)
+        var ordered = orderedMeals(on: meal.date)
         guard let source = ordered.firstIndex(where: { $0.id == meal.id }) else { return }
         let destination = source + offset
         guard ordered.indices.contains(destination) else { return }
@@ -194,6 +360,54 @@ struct PlanningView: View {
         }
     }
 
+    private func updateDropTarget(_ day: LocalDate, isTargeted: Bool) {
+        if isTargeted {
+            if mealDrag?.sourceDay == day {
+                return
+            }
+            guard dropTargetDay != day else { return }
+            withAnimation(.easeOut(duration: 0.18)) { dropTargetDay = day }
+        } else if dropTargetDay == day, pendingDropDay != day {
+            withAnimation(.easeOut(duration: 0.12)) { dropTargetDay = nil }
+        }
+    }
+
+    private func moveDroppedMeal(_ id: String, to date: LocalDate) -> Bool {
+        guard let id = UUID(uuidString: id),
+              let meal = model.meals.first(where: { $0.id == id }),
+              meal.date != date else {
+            updateDropTarget(date, isTargeted: false)
+            return false
+        }
+        pendingDropDay = date
+        dropTargetDay = date
+        move(meal, to: date) { finishDrop(on: date) }
+        return true
+    }
+
+    private func move(_ meal: MealEntry, to date: LocalDate, completion: (() -> Void)? = nil) {
+        guard meal.date != date else { completion?(); return }
+        Task {
+            defer { completion?() }
+            var updated = meal
+            updated.date = date
+            updated.position = (orderedMeals(on: date).map(\.position).max() ?? -1_024) + 1_024
+            if await model.save(updated, expectedRevision: meal.revisionID) {
+                refresh()
+            }
+        }
+    }
+
+    private func finishDrop(on day: LocalDate) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            mealDrag = nil
+            if pendingDropDay == day { pendingDropDay = nil }
+            if dropTargetDay == day { dropTargetDay = nil }
+        }
+    }
+
     private func moveWeek(_ delta: Int) {
         weekStart = PlanningCalendar.adding(days: delta * 7, to: weekStart)
         refresh()
@@ -210,19 +424,12 @@ struct PlanningView: View {
     }
 }
 
-private struct MealEditorRequest: Identifiable {
-    let id = UUID()
-    let day: LocalDate
-    var meal: MealEntry?
-}
-
 struct RecipeMealPlanQuickAddView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     let recipe: Recipe
     let multiplier: Decimal
     @State private var date = Date()
-    @State private var slot = MealSlot.dinner
     @State private var isSaving = false
     @State private var visibleMonth = Calendar.current.date(
         from: Calendar.current.dateComponents([.year, .month], from: Date())
@@ -239,15 +446,6 @@ struct RecipeMealPlanQuickAddView: View {
                         visibleMonthChanged: updateVisibleMonth
                     )
                     .frame(minHeight: 340)
-                }
-                Section {
-                    Picker("Mahlzeit", selection: $slot) {
-                        ForEach(MealSlot.allCases, id: \.self) {
-                            Text($0.localizedDisplayName).tag($0)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .accessibilityIdentifier("mealPlanQuickAdd.slot")
                 }
             }
             .romanescoScrollableBackground()
@@ -309,7 +507,7 @@ struct RecipeMealPlanQuickAddView: View {
             let saved = await model.addToMealPlan(
                 recipe: recipe,
                 on: LocalDate(date),
-                slot: slot,
+                slot: .dinner,
                 multiplier: multiplier
             )
             if saved { dismiss() }
@@ -458,147 +656,6 @@ private struct MealPlanCalendarView: View {
         .accessibilityIdentifier("mealPlanQuickAdd.date.\(localDate.description)")
         .frame(minWidth: 44, minHeight: 44)
         .contentShape(Rectangle())
-    }
-}
-
-private struct MealEditorView: View {
-    @EnvironmentObject private var model: AppModel
-    @Environment(\.dismiss) private var dismiss
-    let original: MealEntry?
-    @State private var date: Date
-    @State private var slot: MealSlot
-    @State private var recipeID: UUID?
-    @State private var title: String
-    @State private var multiplier: Double
-    @State private var notes: String
-    @State private var shoppingRecipe: Recipe?
-    @State private var convertShoppingMeasurements = true
-
-    init(day: LocalDate, meal: MealEntry?) {
-        original = meal
-        _date = State(initialValue: (meal?.date ?? day).date)
-        _slot = State(initialValue: meal?.slot ?? .dinner)
-        _recipeID = State(initialValue: meal?.recipeID)
-        _title = State(initialValue: meal?.recipeTitleSnapshot ?? "")
-        _multiplier = State(initialValue: NSDecimalNumber(decimal: meal?.multiplier ?? 1).doubleValue)
-        _notes = State(initialValue: meal?.notes ?? "")
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Mahlzeit") {
-                    NavigationLink {
-                        RecipePickerView(selection: $recipeID, title: $title)
-                    } label: {
-                        LabeledContent("Rezept") {
-                            Text(recipeID.flatMap { id in model.recipes.first { $0.id == id }?.name } ?? String(localized: "Freier Eintrag"))
-                        }
-                    }
-                    .accessibilityIdentifier("mealEditor.recipePicker")
-                    TextField("Bezeichnung", text: $title).accessibilityIdentifier("mealEditor.title")
-                    Picker("Zeit", selection: $slot) {
-                        ForEach(MealSlot.allCases, id: \.self) { Text($0.localizedDisplayName).tag($0) }
-                    }
-                    DatePicker("Tag", selection: $date, displayedComponents: .date).accessibilityIdentifier("mealEditor.date")
-                }
-                Section("Menge") {
-                    Stepper(value: $multiplier, in: 0.25...20, step: 0.25) {
-                        LabeledContent("Faktor", value: multiplier.formatted(.number.precision(.fractionLength(0...2))))
-                    }
-                    .accessibilityValue(multiplier.formatted())
-                    .accessibilityIdentifier("mealEditor.multiplier")
-                }
-                Section("Notizen") { TextField("Optional", text: $notes, axis: .vertical).lineLimit(2...6) }
-                if let recipe = selectedRecipe {
-                    Section {
-                        Button {
-                            shoppingRecipe = recipe
-                        } label: {
-                            Label("Zutaten einkaufen", systemImage: "cart.badge.plus")
-                        }
-                        .accessibilityIdentifier("mealEditor.addIngredients")
-                    } footer: {
-                        Text("Öffnet die Auswahl mit dem Mengenfaktor dieser Mahlzeit. Der Wochenplan fügt nie automatisch etwas hinzu.")
-                    }
-                }
-                if let original {
-                    Section { Button("Eintrag löschen", role: .destructive) { Task { await model.delete(original); dismiss() } } }
-                }
-            }
-            .navigationTitle(original == nil ? String(localized: "Mahlzeit hinzufügen") : String(localized: "Mahlzeit bearbeiten"))
-            .romanescoScrollableBackground()
-            .romanescoInlineNavigationTitle()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Sichern") { Task { await save() } }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).accessibilityIdentifier("mealEditor.save") }
-            }
-            .sheet(item: $shoppingRecipe) { recipe in
-                IngredientSelectionView(
-                    recipe: recipe,
-                    multiplier: multiplier,
-                    convertToDefault: convertShoppingMeasurements
-                )
-            }
-        }
-    }
-
-    private var selectedRecipe: Recipe? {
-        recipeID.flatMap { id in model.recipes.first { $0.id == id } }
-    }
-
-    private func save() async {
-        guard let household = model.household else { return }
-        let linkedRecipe = selectedRecipe
-        var value = original ?? MealEntry(householdID: household.id, date: LocalDate(date), recipeTitleSnapshot: title)
-        value.date = LocalDate(date)
-        value.slot = slot
-        if original == nil || original?.date != value.date || original?.slot != value.slot {
-            guard let position = await model.nextMealPosition(on: value.date, in: value.slot, excluding: value.id) else { return }
-            value.position = position
-        }
-        value.recipeID = linkedRecipe?.id
-        value.recipeTitleSnapshot = title
-        value.multiplier = Decimal(multiplier)
-        value.notes = notes
-        if await model.save(value, expectedRevision: original?.revisionID) { dismiss() }
-    }
-}
-
-private struct RecipePickerView: View {
-    @EnvironmentObject private var model: AppModel
-    @Environment(\.dismiss) private var dismiss
-    @Binding var selection: UUID?
-    @Binding var title: String
-    @State private var query = ""
-
-    private var recipes: [Recipe] {
-        guard !query.isEmpty else { return model.recipes }
-        return model.recipes.filter { $0.name.localizedCaseInsensitiveContains(query) }
-    }
-
-    var body: some View {
-        List {
-            Button("Freier Eintrag") { selection = nil; dismiss() }
-            ForEach(recipes) { recipe in
-                Button {
-                    selection = recipe.id
-                    title = recipe.name
-                    dismiss()
-                } label: {
-                    HStack {
-                        Text(recipe.name).foregroundStyle(.primary)
-                        Spacer()
-                        if selection == recipe.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
-                    }
-                }
-                .accessibilityIdentifier("mealRecipe.\(recipe.id.uuidString)")
-            }
-        }
-        .romanescoScrollableBackground()
-        .searchable(text: $query, prompt: "Rezepte suchen")
-        .navigationTitle("Rezept auswählen")
-        .romanescoInlineNavigationTitle()
     }
 }
 

@@ -397,55 +397,36 @@ final class RomanescoUITests: XCTestCase {
             if done.exists { done.tap() } else { app.keyboards.firstMatch.swipeDown() }
         }
 
-        tab("Wochenplan", id: "tab.planning").tap()
-        let addMeal = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'planning.add.'")).firstMatch
-        XCTAssertTrue(addMeal.waitForExistence(timeout: 3))
-        addMeal.tap()
-        let mealTitle = app.textFields["mealEditor.title"]
-        XCTAssertTrue(mealTitle.waitForExistence(timeout: 3))
-        mealTitle.tap()
-        mealTitle.typeText("Abendbrot")
-        app.buttons["mealEditor.save"].tap()
-        XCTAssertTrue(app.staticTexts["Abendbrot"].waitForExistence(timeout: 5))
+        tab("Rezepte", id: "tab.recipes").tap()
+        let planningRecipe = app.staticTexts["UI Testsuppe bearbeitet"]
+        XCTAssertTrue(planningRecipe.waitForExistence(timeout: 5))
+        planningRecipe.tap()
+        app.buttons["recipe.addToMealPlan"].tap()
+        XCTAssertTrue(app.navigationBars["Mahlzeit hinzufügen"].waitForExistence(timeout: 3))
+        app.buttons["mealPlanQuickAdd.save"].tap()
 
-        let addLinkedMeal = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'planning.add.'")).firstMatch
-        addLinkedMeal.tap()
-        app.buttons["mealEditor.recipePicker"].tap()
-        XCTAssertTrue(app.navigationBars["Rezept auswählen"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["Freier Eintrag"].exists)
-        let plannedRecipe = app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier BEGINSWITH %@",
-            "mealRecipe."
-        )).firstMatch
-        XCTAssertTrue(plannedRecipe.waitForExistence(timeout: 3))
-        XCTAssertTrue(plannedRecipe.label.localizedCaseInsensitiveContains("UI Testsuppe bearbeitet"))
-        plannedRecipe.tap()
-        app.buttons["mealEditor.save"].tap()
-        let linkedMeal = app.staticTexts["UI Testsuppe bearbeitet"]
-        XCTAssertTrue(linkedMeal.waitForExistence(timeout: 5))
-        let freeMeal = app.staticTexts["Abendbrot"]
-        let linkedRow = app.buttons.matching(NSPredicate(
+        tab("Wochenplan", id: "tab.planning").tap()
+        XCTAssertFalse(app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'planning.add.'"
+        )).firstMatch.exists)
+        let linkedRow = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
             "planning.meal.", "UI Testsuppe bearbeitet"
         )).firstMatch
-        XCTAssertTrue(linkedRow.exists)
-        linkedRow.swipeRight()
-        let moveUp = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "planning.moveUp.")).firstMatch
-        XCTAssertTrue(moveUp.waitForExistence(timeout: 3))
-        moveUp.tap()
-        XCTAssertTrue(waitUntil(timeout: 5) { linkedMeal.frame.minY < freeMeal.frame.minY },
-                      "Moving a meal up must update the visible order")
-        linkedMeal.tap()
-        let plannedIngredients = app.buttons["mealEditor.addIngredients"]
-        XCTAssertTrue(plannedIngredients.waitForExistence(timeout: 3))
-        plannedIngredients.tap()
+        XCTAssertTrue(linkedRow.waitForExistence(timeout: 5))
+        linkedRow.tap()
+        XCTAssertTrue(app.buttons["recipe.addToShopping"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.navigationBars["Mahlzeit bearbeiten"].exists)
+        app.buttons["recipe.addToShopping"].tap()
         XCTAssertTrue(app.buttons["ingredients.addSelected"].waitForExistence(timeout: 3))
         app.buttons["ingredients.addSelected"].tap()
-        XCTAssertTrue(app.navigationBars["Mahlzeit bearbeiten"].waitForExistence(timeout: 3))
-        app.buttons["Abbrechen"].tap()
+        XCTAssertTrue(app.buttons["recipe.addToShopping"].waitForExistence(timeout: 3))
 
+        tab("Wochenplan", id: "tab.planning").tap()
         app.buttons["planning.nextWeek"].tap()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'planning.add.'")).firstMatch.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'planning.add.'"
+        )).firstMatch.exists)
         app.buttons["planning.today"].tap()
 
         tab("Einstellungen", id: "tab.settings").tap()
@@ -457,12 +438,11 @@ final class RomanescoUITests: XCTestCase {
 
         relaunch()
         tab("Wochenplan", id: "tab.planning").tap()
-        let persistedLinked = app.staticTexts["UI Testsuppe bearbeitet"]
-        let persistedFree = app.staticTexts["Abendbrot"]
+        let persistedLinked = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
+            "planning.meal.", "UI Testsuppe bearbeitet"
+        )).firstMatch
         XCTAssertTrue(persistedLinked.waitForExistence(timeout: 5))
-        XCTAssertTrue(persistedFree.exists)
-        XCTAssertLessThan(persistedLinked.frame.minY, persistedFree.frame.minY,
-                          "Meal order must survive termination and relaunch")
         tab("Rezepte", id: "tab.recipes").tap()
         XCTAssertTrue(app.staticTexts["UI Testsuppe bearbeitet"].waitForExistence(timeout: 5),
                       "A saved recipe must survive app termination and relaunch")
@@ -719,12 +699,7 @@ final class RomanescoUITests: XCTestCase {
             "mealPlanQuickAdd.date.", "Mahlzeit geplant"
         )).firstMatch
         XCTAssertTrue(plannedDay.waitForExistence(timeout: 3))
-        let slot = app.descendants(matching: .any)["mealPlanQuickAdd.slot"]
-        XCTAssertTrue(slot.exists)
-        XCTAssertTrue(
-            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Abendessen")).firstMatch.exists,
-            "Dinner should be preselected for the frequent quick-add path"
-        )
+        XCTAssertFalse(app.descendants(matching: .any)["mealPlanQuickAdd.slot"].exists)
         XCTAssertFalse(app.textFields["mealEditor.title"].exists)
         XCTAssertFalse(app.steppers["mealEditor.multiplier"].exists)
         attachScreenshot(named: "meal-plan-quick-add")
@@ -732,14 +707,99 @@ final class RomanescoUITests: XCTestCase {
 
         tab("Wochenplan", id: "tab.planning").tap()
         XCTAssertTrue(app.buttons["planning.today"].waitForExistence(timeout: 3))
-        XCTAssertEqual(app.staticTexts.matching(identifier: "Test-Pasta").count, 2,
+        XCTAssertEqual(plannedMealCount(named: "Test-Pasta"), 2,
                        "Adding from recipe detail must append a second linked meal for today")
 
         relaunch()
         tab("Wochenplan", id: "tab.planning").tap()
         XCTAssertTrue(app.buttons["planning.today"].waitForExistence(timeout: 3))
-        XCTAssertEqual(app.staticTexts.matching(identifier: "Test-Pasta").count, 2,
+        XCTAssertEqual(plannedMealCount(named: "Test-Pasta"), 2,
                        "The recipe-detail meal must persist across restart")
+    }
+
+    func testMealPlanEntryOpensRecipeAndDragsToAnotherDay() throws {
+        launch(reset: true, seed: "demo")
+        tab("Wochenplan", id: "tab.planning").tap()
+        XCTAssertFalse(app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'planning.add.'"
+        )).firstMatch.exists)
+
+        let meal = app.buttons.matching(identifier: "planning.meal.30000000-0000-0000-0000-000000000001").firstMatch
+        XCTAssertTrue(meal.waitForExistence(timeout: 3))
+        attachScreenshot(named: "meal-plan-without-inline-add")
+        let initialDate = meal.value as? String
+
+        let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: Date()))
+        let dateFormatter = DateFormatter()
+        dateFormatter.calendar = Calendar(identifier: .gregorian)
+        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
+        dateFormatter.dateFormat = "yyyy-MM-dd"
+        let destinationHeader = app.descendants(matching: .any).matching(
+            identifier: "planning.dayHeader.\(dateFormatter.string(from: tomorrow))"
+        ).firstMatch
+        XCTAssertTrue(destinationHeader.waitForExistence(timeout: 3))
+        let destination = app.descendants(matching: .any).matching(
+            identifier: "planning.dropZone.\(dateFormatter.string(from: tomorrow))"
+        ).firstMatch
+        XCTAssertTrue(destination.waitForExistence(timeout: 3))
+        XCTAssertGreaterThanOrEqual(
+            destination.frame.minY,
+            destinationHeader.frame.maxY,
+            "Hovering the date must not activate the insertion drop zone"
+        )
+        XCTAssertLessThanOrEqual(
+            destination.frame.height,
+            26,
+            "The resting drop target must remain a compact insertion strip"
+        )
+        let dayAfterTomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 2, to: Date()))
+        let followingHeader = app.descendants(matching: .any).matching(
+            identifier: "planning.dayHeader.\(dateFormatter.string(from: dayAfterTomorrow))"
+        ).firstMatch
+        XCTAssertTrue(followingHeader.exists)
+        XCTAssertLessThan(
+            followingHeader.frame.minY - destinationHeader.frame.maxY,
+            80,
+            "The resting insertion strip must remain compact"
+        )
+        let lastDay = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 6, to: Date()))
+        let lastHeader = app.descendants(matching: .any).matching(
+            identifier: "planning.dayHeader.\(dateFormatter.string(from: lastDay))"
+        ).firstMatch
+        XCTAssertTrue(
+            lastHeader.isHittable,
+            "All seven day headers should remain visible without scrolling on a standard phone"
+        )
+        let sourceCoordinate = meal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let destinationCoordinate = destination.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        sourceCoordinate.press(
+            forDuration: 1,
+            thenDragTo: destinationCoordinate,
+            withVelocity: .slow,
+            thenHoldForDuration: 0.5
+        )
+
+        XCTAssertTrue(waitUntil(timeout: 5) {
+            let currentMeal = self.app.buttons
+                .matching(identifier: "planning.meal.30000000-0000-0000-0000-000000000001")
+                .firstMatch
+            return (currentMeal.value as? String) != initialDate
+        }, "Dragging a meal to another day must update its planned date")
+        let movedDate = app.buttons
+            .matching(identifier: "planning.meal.30000000-0000-0000-0000-000000000001")
+            .firstMatch.value as? String
+
+        meal.tap()
+        XCTAssertTrue(app.buttons["recipe.addToShopping"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.navigationBars["Mahlzeit bearbeiten"].exists)
+
+        relaunch()
+        tab("Wochenplan", id: "tab.planning").tap()
+        let persistedMeal = app.buttons.matching(identifier: "planning.meal.30000000-0000-0000-0000-000000000001").firstMatch
+        XCTAssertTrue(persistedMeal.waitForExistence(timeout: 5))
+        XCTAssertEqual(persistedMeal.value as? String, movedDate)
+        persistedMeal.swipeLeft()
+        XCTAssertTrue(app.buttons["Löschen"].waitForExistence(timeout: 3))
     }
 
     func testMealPlanCalendarDarkAppearance() throws {
@@ -1249,6 +1309,14 @@ final class RomanescoUITests: XCTestCase {
     private func tab(_ label: String, id: String) -> XCUIElement {
         let identified = app.buttons[id]
         return identified.exists ? identified : app.tabBars.buttons[label]
+    }
+
+    private func plannedMealCount(named recipeName: String) -> Int {
+        let matches = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+            "planning.meal.", recipeName
+        ))
+        return Set(matches.allElementsBoundByIndex.map(\.identifier)).count
     }
 
     private func replaceText(in element: XCUIElement, with value: String) {

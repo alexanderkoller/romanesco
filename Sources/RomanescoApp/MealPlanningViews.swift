@@ -439,14 +439,11 @@ private struct MealPlanDraftView: View {
                     Text(assignment.recipeTitle)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(RomanescoTheme.primaryInk)
-                    HStack(spacing: 8) {
-                        Text(assignment.slot.localizedDisplayName)
-                        if assignment.multiplier != 1 {
-                            Text("× \(assignment.multiplier.formatted())")
-                        }
+                    if assignment.multiplier != 1 {
+                        Text("× \(assignment.multiplier.formatted())")
+                            .font(.caption)
+                            .foregroundStyle(RomanescoTheme.secondaryInk)
                     }
-                    .font(.caption)
-                    .foregroundStyle(RomanescoTheme.secondaryInk)
                     if !assignment.rationale.isEmpty {
                         Text(assignment.rationale)
                             .font(.subheadline)

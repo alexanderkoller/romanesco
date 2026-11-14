@@ -1070,6 +1070,38 @@
         }
       }
     },
+    "Auf nächsten Tag verschieben" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf nächsten Tag verschieben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Next Day"
+          }
+        }
+      }
+    },
+    "Auf vorherigen Tag verschieben" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf vorherigen Tag verschieben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Previous Day"
+          }
+        }
+      }
+    },
     "Aus Zwischenablage importieren" : {
       "localizations" : {
         "de" : {
@@ -1259,22 +1291,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Existing meals remain unchanged."
-          }
-        }
-      }
-    },
-    "Bezeichnung" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bezeichnung"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Title"
           }
         }
       }
@@ -3102,22 +3118,6 @@
         }
       }
     },
-    "Eintrag löschen" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eintrag löschen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete Entry"
-          }
-        }
-      }
-    },
     "Eisblau" : {
       "localizations" : {
         "de" : {
@@ -3460,6 +3460,7 @@
       }
     },
     "Faktor" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3699,38 +3700,6 @@
         }
       }
     },
-    "Freier Eintrag" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Freier Eintrag"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Custom Entry"
-          }
-        }
-      }
-    },
-    "Freies Abendessen" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Freies Abendessen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open Dinner"
-          }
-        }
-      }
-    },
     "Füge einen Artikel hinzu oder übernimm Zutaten aus einem Rezept." : {
       "localizations" : {
         "de" : {
@@ -3779,18 +3748,18 @@
         }
       }
     },
-    "Für diese Woche sind keine freien Abendessen mehr vorhanden." : {
+    "Für diese Woche sind keine freien Tage mehr vorhanden." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Für diese Woche sind keine freien Abendessen mehr vorhanden."
+            "value" : "Für diese Woche sind keine freien Tage mehr vorhanden."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "There are no open dinners left this week."
+            "value" : "There are no open days left this week."
           }
         }
       }
@@ -4322,6 +4291,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Today"
+          }
+        }
+      }
+    },
+    "Hier ablegen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier ablegen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop here"
           }
         }
       }
@@ -5553,6 +5538,7 @@
       }
     },
     "Mahlzeit" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5564,22 +5550,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Meal"
-          }
-        }
-      }
-    },
-    "Mahlzeit bearbeiten" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mahlzeit bearbeiten"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit Meal"
           }
         }
       }
@@ -6407,6 +6377,22 @@
         }
       }
     },
+    "Noch nichts geplant" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nichts geplant"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing planned yet"
+          }
+        }
+      }
+    },
     "Noch nie" : {
       "localizations" : {
         "de" : {
@@ -6536,18 +6522,18 @@
         }
       }
     },
-    "Offene Abendessen: %lld" : {
+    "Offene Tage: %lld" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Offene Abendessen: %lld"
+            "value" : "Offene Tage: %lld"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open dinners: %lld"
+            "value" : "Open days: %lld"
           }
         }
       }
@@ -6564,22 +6550,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opens the trash and restores recipes"
-          }
-        }
-      }
-    },
-    "Öffnet die Auswahl mit dem Mengenfaktor dieser Mahlzeit. Der Wochenplan fügt nie automatisch etwas hinzu." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Öffnet die Auswahl mit dem Mengenfaktor dieser Mahlzeit. Der Wochenplan fügt nie automatisch etwas hinzu."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opens the selection using this meal's multiplier. The meal plan never adds anything automatically."
           }
         }
       }
@@ -6666,6 +6636,7 @@
       }
     },
     "Optional" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9408,6 +9379,7 @@
       }
     },
     "Wochenübersicht" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9488,6 +9460,7 @@
       }
     },
     "Zeit" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9724,22 +9697,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Select Ingredients"
-          }
-        }
-      }
-    },
-    "Zutaten einkaufen" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zutaten einkaufen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shop for Ingredients"
           }
         }
       }

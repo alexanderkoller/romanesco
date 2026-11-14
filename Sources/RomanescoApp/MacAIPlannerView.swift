@@ -415,7 +415,7 @@ final class MacAIPlannerSession: ObservableObject {
     private static func message(for error: Error, provider: MealPlanningAIProvider = .appleIntelligence) -> String {
         switch error {
         case MealPlanGenerationError.unavailable(let status): availabilityMessage(status)
-        case MealPlanGenerationError.noOpenDinnerDates: String(localized: "Für diese Woche sind keine freien Abendessen mehr vorhanden.")
+        case MealPlanGenerationError.noOpenDinnerDates: String(localized: "Für diese Woche sind keine freien Tage mehr vorhanden.")
         case MealPlanGenerationError.noCandidateRecipes: String(localized: "Es wurden keine passenden Rezepte gefunden.")
         case MealPlanGenerationError.contextLimitExceeded: String(localized: "Die Unterhaltung ist zu lang. Beginne einen neuen Entwurf und versuche es erneut.")
         case MealPlanGenerationError.guardrailViolation: String(localized: "Apple Intelligence konnte diese Anfrage nicht bearbeiten. Formuliere sie bitte anders.")
@@ -847,7 +847,7 @@ struct MacAIPlannerView: View {
                 ForEach(committed) { meal in committedMealCard(meal) }
                 if let suggestion { draftCard(suggestion) }
                 else if !committed.contains(where: { $0.slot == .dinner }) {
-                    Label("Freies Abendessen", systemImage: "plus")
+                    Label("Noch nichts geplant", systemImage: "plus")
                         .foregroundStyle(RomanescoTheme.secondaryInk)
                         .font(.footnote)
                         .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).padding(.horizontal, 10)

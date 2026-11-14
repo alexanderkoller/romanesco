@@ -5,6 +5,8 @@ import RomanescoKit
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage("appearance") private var appearance = "light"
+    @State private var selectedTab = RootTab.recipes
+    @State private var recipePath: [UUID] = []
 
     private var preferredAppearance: ColorScheme? {
         if appearance == "light" { return .light }
@@ -32,11 +34,28 @@ struct RootView: View {
 #if os(macOS)
                 MacRootNavigationView()
 #else
-                TabView {
-                    NavigationStack { RecipeLibraryView() }.tabItem { Label("Rezepte", systemImage: "book.closed") }.accessibilityIdentifier("tab.recipes")
-                    NavigationStack { PlanningView() }.tabItem { Label("Wochenplan", systemImage: "calendar") }.accessibilityIdentifier("tab.planning")
-                    NavigationStack { ShoppingView() }.tabItem { Label("Einkauf", systemImage: "cart") }.accessibilityIdentifier("tab.shopping")
-                    NavigationStack { HouseholdSettingsView() }.tabItem { Label("Einstellungen", systemImage: "gearshape") }.accessibilityIdentifier("tab.settings")
+                TabView(selection: $selectedTab) {
+                    NavigationStack(path: $recipePath) { RecipeLibraryView() }
+                        .tabItem { Label("Rezepte", systemImage: "book.closed") }
+                        .accessibilityIdentifier("tab.recipes")
+                        .tag(RootTab.recipes)
+                    NavigationStack {
+                        PlanningView { recipeID in
+                            selectedTab = .recipes
+                            recipePath = [recipeID]
+                        }
+                    }
+                    .tabItem { Label("Wochenplan", systemImage: "calendar") }
+                    .accessibilityIdentifier("tab.planning")
+                    .tag(RootTab.planning)
+                    NavigationStack { ShoppingView() }
+                        .tabItem { Label("Einkauf", systemImage: "cart") }
+                        .accessibilityIdentifier("tab.shopping")
+                        .tag(RootTab.shopping)
+                    NavigationStack { HouseholdSettingsView() }
+                        .tabItem { Label("Einstellungen", systemImage: "gearshape") }
+                        .accessibilityIdentifier("tab.settings")
+                        .tag(RootTab.settings)
                 }
 #endif
             }
@@ -97,6 +116,13 @@ struct RootView: View {
     }
 }
 
+private enum RootTab: Hashable {
+    case recipes
+    case planning
+    case shopping
+    case settings
+}
+
 #if os(macOS)
 private struct MacRootNavigationView: View {
     @EnvironmentObject private var model: AppModel
@@ -129,6 +155,7 @@ private struct MacRootNavigationView: View {
     }
 
     @State private var selection: Destination? = .recipes
+    @State private var recipePath: [UUID] = []
     @StateObject private var aiPlannerSession = MacAIPlannerSession()
 
     var body: some View {
@@ -184,10 +211,14 @@ private struct MacRootNavigationView: View {
             .background(RomanescoTheme.surface)
             .navigationSplitViewColumnWidth(min: 210, ideal: 232, max: 280)
         } detail: {
-            NavigationStack {
+            NavigationStack(path: $recipePath) {
                 switch selection ?? .recipes {
                 case .recipes: RecipeLibraryView()
-                case .planning: PlanningView()
+                case .planning:
+                    PlanningView { recipeID in
+                        selection = .recipes
+                        recipePath = [recipeID]
+                    }
                 case .aiPlanner: MacAIPlannerView(session: aiPlannerSession)
                 case .shopping: ShoppingView()
                 }
@@ -196,6 +227,9 @@ private struct MacRootNavigationView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 900, minHeight: 620)
+        .onChange(of: selection) {
+            if selection != .recipes { recipePath.removeAll() }
+        }
     }
 }
 #endif
