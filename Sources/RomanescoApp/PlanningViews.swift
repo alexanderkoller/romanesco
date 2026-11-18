@@ -1,92 +1,11 @@
 import SwiftUI
 import RomanescoKit
-#if os(iOS)
-import UIKit
-import UniformTypeIdentifiers
-#endif
-
-#if os(iOS)
-private struct MealPlanDayDropTarget: UIViewRepresentable {
-    let targeted: (Bool) -> Void
-    let dropped: (String) -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(target: self)
-    }
-
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        view.backgroundColor = .clear
-        view.addInteraction(UIDropInteraction(delegate: context.coordinator))
-        return view
-    }
-
-    func updateUIView(_ uiView: UIView, context: Context) {
-        context.coordinator.target = self
-    }
-
-    final class Coordinator: NSObject, UIDropInteractionDelegate {
-        var target: MealPlanDayDropTarget
-        private var acceptedDrop = false
-
-        init(target: MealPlanDayDropTarget) {
-            self.target = target
-        }
-
-        func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
-            session.hasItemsConforming(toTypeIdentifiers: [UTType.utf8PlainText.identifier])
-        }
-
-        func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnter session: UIDropSession) {
-            acceptedDrop = false
-            target.targeted(true)
-        }
-
-        func dropInteraction(_ interaction: UIDropInteraction, sessionDidExit session: UIDropSession) {
-            if !acceptedDrop { target.targeted(false) }
-        }
-
-        func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnd session: UIDropSession) {
-            if !acceptedDrop { target.targeted(false) }
-            acceptedDrop = false
-        }
-
-        func dropInteraction(
-            _ interaction: UIDropInteraction,
-            sessionDidUpdate session: UIDropSession
-        ) -> UIDropProposal {
-            target.targeted(true)
-            return UIDropProposal(operation: .move)
-        }
-
-        func dropInteraction(_ interaction: UIDropInteraction, performDrop session: UIDropSession) {
-            acceptedDrop = true
-            session.loadObjects(ofClass: NSString.self) { [weak self] objects in
-                guard let self,
-                      let value = objects.first as? NSString else {
-                    self?.target.targeted(false)
-                    return
-                }
-                self.target.dropped(value as String)
-            }
-        }
-    }
-}
-#endif
 
 struct PlanningView: View {
-    private struct MealDrag {
-        let id: UUID
-        let sourceDay: LocalDate
-    }
-
     @EnvironmentObject private var model: AppModel
     @AppStorage(MealPlanningPreferenceKeys.weekStart)
     private var weekStartRawValue = MealPlanningWeekStart.defaultValue.rawValue
     @State private var weekStart: LocalDate
-    @State private var mealDrag: MealDrag?
-    @State private var dropTargetDay: LocalDate?
-    @State private var pendingDropDay: LocalDate?
     let openRecipe: (UUID) -> Void
 
     init(openRecipe: @escaping (UUID) -> Void) {
@@ -125,7 +44,6 @@ struct PlanningView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                     ForEach(orderedMeals(on: day)) { meal in mealRow(meal) }
-                    dayDropZone(day)
                 }
             }
         }
@@ -184,10 +102,6 @@ struct PlanningView: View {
         }
         .accessibilityAction(named: Text("Auf nächsten Tag verschieben")) {
             move(meal, to: PlanningCalendar.adding(days: 1, to: meal.date))
-        }
-        .onDrag {
-            mealDrag = MealDrag(id: meal.id, sourceDay: meal.date)
-            return NSItemProvider(object: meal.id.uuidString as NSString)
         }
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
             if index > 0 {
@@ -272,72 +186,6 @@ struct PlanningView: View {
         .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 16))
     }
 
-    @ViewBuilder private func dayDropZone(_ day: LocalDate) -> some View {
-        let content = VStack(spacing: 0) {
-            if dropTargetDay == day {
-                dropPlaceholder(day)
-                    .padding(.top, 2)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 4)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-            Color.clear.frame(height: 24)
-        }
-        .frame(maxWidth: .infinity)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(PlanningCalendar.fullDayFormatter.string(from: day.date(in: .current)))
-        .accessibilityValue(dropTargetDay == day ? String(localized: "Hier ablegen") : "")
-        .accessibilityIdentifier("planning.dropZone.\(day.description)")
-        .textCase(nil)
-        .environment(\.defaultMinListRowHeight, 0)
-        .listRowInsets(EdgeInsets())
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-
-#if os(iOS)
-        content.overlay {
-            MealPlanDayDropTarget(
-                targeted: { updateDropTarget(day, isTargeted: $0) },
-                dropped: { _ = moveDroppedMeal($0, to: day) }
-            )
-            .accessibilityHidden(true)
-        }
-#else
-        content.dropDestination(for: String.self) { items, _ in
-            guard let id = items.first else { return false }
-            return moveDroppedMeal(id, to: day)
-        } isTargeted: { isTargeted in
-            updateDropTarget(day, isTargeted: isTargeted)
-        }
-#endif
-    }
-
-    private func dropPlaceholder(_ day: LocalDate) -> some View {
-        ZStack(alignment: .leading) {
-            if let mealDrag,
-               let meal = model.meals.first(where: { $0.id == mealDrag.id }) {
-                mealRowLabel(meal, showsDisclosure: meal.recipeID != nil)
-                    .hidden()
-                    .accessibilityHidden(true)
-            }
-            HStack(spacing: 8) {
-                Label("Hier ablegen", systemImage: "arrow.down.circle.fill")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(RomanescoTheme.accent)
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        }
-        .padding(.horizontal, 12)
-        .background(RomanescoTheme.wash, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(RomanescoTheme.accent, lineWidth: 1.5)
-        }
-        .accessibilityIdentifier("planning.dropPlaceholder.\(day.description)")
-    }
-
     private func orderedMeals(on date: LocalDate) -> [MealEntry] {
         model.meals
             .filter { $0.date == date }
@@ -371,51 +219,15 @@ struct PlanningView: View {
         }
     }
 
-    private func updateDropTarget(_ day: LocalDate, isTargeted: Bool) {
-        if isTargeted {
-            if mealDrag?.sourceDay == day {
-                return
-            }
-            guard dropTargetDay != day else { return }
-            withAnimation(.easeOut(duration: 0.18)) { dropTargetDay = day }
-        } else if dropTargetDay == day, pendingDropDay != day {
-            withAnimation(.easeOut(duration: 0.12)) { dropTargetDay = nil }
-        }
-    }
-
-    private func moveDroppedMeal(_ id: String, to date: LocalDate) -> Bool {
-        guard let id = UUID(uuidString: id),
-              let meal = model.meals.first(where: { $0.id == id }),
-              meal.date != date else {
-            updateDropTarget(date, isTargeted: false)
-            return false
-        }
-        pendingDropDay = date
-        dropTargetDay = date
-        move(meal, to: date) { finishDrop(on: date) }
-        return true
-    }
-
-    private func move(_ meal: MealEntry, to date: LocalDate, completion: (() -> Void)? = nil) {
-        guard meal.date != date else { completion?(); return }
+    private func move(_ meal: MealEntry, to date: LocalDate) {
+        guard meal.date != date else { return }
         Task {
-            defer { completion?() }
             var updated = meal
             updated.date = date
             updated.position = (orderedMeals(on: date).map(\.position).max() ?? -1_024) + 1_024
             if await model.save(updated, expectedRevision: meal.revisionID) {
                 refresh()
             }
-        }
-    }
-
-    private func finishDrop(on day: LocalDate) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            mealDrag = nil
-            if pendingDropDay == day { pendingDropDay = nil }
-            if dropTargetDay == day { dropTargetDay = nil }
         }
     }
 
