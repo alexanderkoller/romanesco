@@ -107,7 +107,9 @@ struct PlanningView: View {
                         .help("Vorherige Woche")
                         .accessibilityIdentifier("planning.previousWeek")
                     Spacer()
-                    Text(weekRange).font(.headline).multilineTextAlignment(.center)
+                    Text(weekRange)
+                        .font(.subheadline.weight(.semibold))
+                        .multilineTextAlignment(.center)
                     Spacer()
                     Button { moveWeek(1) } label: { Image(systemName: "chevron.right") }
                         .accessibilityLabel("Nächste Woche")
@@ -116,7 +118,7 @@ struct PlanningView: View {
                 }
             }
             .listRowBackground(RomanescoTheme.surface)
-            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
             ForEach(days, id: \.self) { day in
                 Group {
                     dayHeader(day)
@@ -222,17 +224,25 @@ struct PlanningView: View {
             }
         }
 #endif
-        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 4, trailing: 16))
-        .listRowBackground(
-            meal.date == today ? RomanescoTheme.wash : RomanescoTheme.surface
-        )
+        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 3, trailing: 16))
+        .listRowBackground(RomanescoTheme.surface)
+        .overlay(alignment: .top) {
+            if index > 0 {
+                Rectangle()
+                    .fill(RomanescoTheme.divider)
+                    .frame(height: 0.5)
+                    .allowsHitTesting(false)
+            }
+        }
         .listRowSeparator(.hidden)
     }
 
     private func mealRowLabel(_ meal: MealEntry, showsDisclosure: Bool) -> some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(meal.recipeTitleSnapshot).foregroundStyle(.primary)
+                Text(meal.recipeTitleSnapshot)
+                    .font(.body)
+                    .foregroundStyle(RomanescoTheme.primaryInk)
                 HStack(spacing: 8) {
                     if meal.multiplier != 1 { Text("× \(meal.multiplier.formatted())") }
                     if !meal.notes.isEmpty { Text(meal.notes).lineLimit(1) }
@@ -254,6 +264,7 @@ struct PlanningView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+        .font(.subheadline.weight(day == today ? .medium : .regular))
         .textCase(nil)
         .foregroundStyle(day == today ? RomanescoTheme.accent : RomanescoTheme.secondaryInk)
         .accessibilityLabel(PlanningCalendar.fullDayFormatter.string(from: day.date(in: .current)))

@@ -238,6 +238,15 @@ and do not quietly replace them with generic recipe-app conventions.
   manually. The script also puts Apple's `/usr/bin/rsync` first in `PATH`, which
   is required because Xcode distribution can otherwise start an incompatible
   Homebrew rsync server and fail while packaging the IPA.
+- Xcode may print spurious account warnings during TestFlight export, including
+  missing `Xcode-Username` or `Xcode-Token` values for the unrelated
+  `akoller.itunes.de@gmail.com` account. Ignore those warnings; the production
+  team `9NXQ4CD8SJ` uses `akoller@gmail.com`. Do not infer that authentication is
+  broken, ask the user to sign in again, or suggest removing an account from
+  those warnings alone. If an upload fails with a generic account-selection
+  error, retry the canonical script before diagnosing credentials, and only
+  treat authentication as the cause when the final blocking error identifies
+  the production account or an independent account check confirms the failure.
 - `project.yml` is the source for the generated Xcode project. Run
   `xcodegen generate` after project/configuration changes and review the
   generated `Romanesco.xcodeproj` diff.

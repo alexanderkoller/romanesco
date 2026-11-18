@@ -729,11 +729,15 @@ final class RomanescoUITests: XCTestCase {
         attachScreenshot(named: "meal-plan-without-inline-add")
         let initialDate = meal.value as? String
 
-        let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: Date()))
         let dateFormatter = DateFormatter()
         dateFormatter.calendar = Calendar(identifier: .gregorian)
         dateFormatter.locale = Locale(identifier: "en_US_POSIX")
         dateFormatter.dateFormat = "yyyy-MM-dd"
+        var calendar = Calendar.current
+        calendar.timeZone = .current
+        let daysSinceSaturday = (calendar.component(.weekday, from: Date()) - 7 + 7) % 7
+        let weekStart = try XCTUnwrap(calendar.date(byAdding: .day, value: -daysSinceSaturday, to: Date()))
+        let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: weekStart))
         let destinationHeader = app.descendants(matching: .any).matching(
             identifier: "planning.dayHeader.\(dateFormatter.string(from: tomorrow))"
         ).firstMatch
@@ -752,7 +756,7 @@ final class RomanescoUITests: XCTestCase {
             26,
             "The resting drop target must remain a compact insertion strip"
         )
-        let dayAfterTomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 2, to: Date()))
+        let dayAfterTomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 2, to: weekStart))
         let followingHeader = app.descendants(matching: .any).matching(
             identifier: "planning.dayHeader.\(dateFormatter.string(from: dayAfterTomorrow))"
         ).firstMatch
@@ -762,7 +766,7 @@ final class RomanescoUITests: XCTestCase {
             80,
             "The resting insertion strip must remain compact"
         )
-        let lastDay = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 6, to: Date()))
+        let lastDay = try XCTUnwrap(calendar.date(byAdding: .day, value: 6, to: weekStart))
         let lastHeader = app.descendants(matching: .any).matching(
             identifier: "planning.dayHeader.\(dateFormatter.string(from: lastDay))"
         ).firstMatch
@@ -800,6 +804,32 @@ final class RomanescoUITests: XCTestCase {
         XCTAssertEqual(persistedMeal.value as? String, movedDate)
         persistedMeal.swipeLeft()
         XCTAssertTrue(app.buttons["Löschen"].waitForExistence(timeout: 3))
+    }
+
+    func testMealPlanSupportsAccessibilityTextSizes() throws {
+        launch(
+            reset: true,
+            seed: "demo",
+            contentSizeCategory: "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge"
+        )
+        tab("Wochenplan", id: "tab.planning").tap()
+
+        let meal = app.buttons
+            .matching(identifier: "planning.meal.30000000-0000-0000-0000-000000000001")
+            .firstMatch
+        let dateFormatter = DateFormatter()
+        dateFormatter.calendar = Calendar(identifier: .gregorian)
+        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
+        dateFormatter.dateFormat = "yyyy-MM-dd"
+        let todayHeader = app.descendants(matching: .any).matching(
+            identifier: "planning.dayHeader.\(dateFormatter.string(from: Date()))"
+        ).firstMatch
+
+        XCTAssertTrue(meal.waitForExistence(timeout: 3))
+        XCTAssertTrue(todayHeader.exists)
+        XCTAssertTrue(meal.label.contains("Test-Pasta"), "The meal title must remain exposed in full")
+        XCTAssertTrue(app.buttons["planning.today"].isHittable)
+        attachScreenshot(named: "meal-plan-accessibility-text")
     }
 
     func testMealPlanCalendarDarkAppearance() throws {
