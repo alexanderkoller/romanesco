@@ -33,41 +33,6 @@ final class CloudConfigurationTests: XCTestCase {
         XCTAssertFalse(restored.ownerHasShare, "A participant must never be persisted as the owner of a share")
     }
 
-    func testLegacyOwnerRouteMigratesAsAlreadyShared() throws {
-        let defaults = makeDefaults()
-        defer { clear(defaults) }
-        let route = ownerRoute(householdID: UUID())
-        defaults.set(try JSONEncoder().encode(route), forKey: HouseholdCloudConfigurationStore.legacyRouteKey)
-
-        let store = HouseholdCloudConfigurationStore(local: defaults)
-        let migrated = try XCTUnwrap(store.load(for: route.householdID))
-
-        XCTAssertEqual(migrated.route, route)
-        XCTAssertTrue(migrated.ownerHasShare)
-        XCTAssertEqual(migrated.statusState, .ownerShared)
-        XCTAssertNil(defaults.data(forKey: HouseholdCloudConfigurationStore.legacyRouteKey))
-        XCTAssertNotNil(defaults.data(forKey: HouseholdCloudConfigurationStore.configurationKey))
-    }
-
-    func testLegacyParticipantRoutePreservesParticipantStatus() throws {
-        let defaults = makeDefaults()
-        defer { clear(defaults) }
-        let route = HouseholdCloudRoute(
-            householdID: UUID(),
-            role: .participant,
-            database: .sharedDatabase,
-            zoneName: "owner-zone",
-            ownerRecordName: "owner-record"
-        )
-        defaults.set(try JSONEncoder().encode(route), forKey: HouseholdCloudConfigurationStore.legacyRouteKey)
-
-        let migrated = try XCTUnwrap(HouseholdCloudConfigurationStore(local: defaults).load())
-
-        XCTAssertEqual(migrated.route, route)
-        XCTAssertEqual(migrated.statusState, .participant)
-        XCTAssertFalse(migrated.ownerHasShare)
-    }
-
     func testSharedConfigurationBootstrapsASecondDeviceWithoutSharingLastSyncResult() throws {
         let firstLocal = makeDefaults()
         let secondLocal = makeDefaults()
@@ -116,7 +81,6 @@ final class CloudConfigurationTests: XCTestCase {
         let defaults = makeDefaults()
         defer { clear(defaults) }
         defaults.set(Data("not-json".utf8), forKey: HouseholdCloudConfigurationStore.configurationKey)
-        defaults.set(Data("also-not-json".utf8), forKey: HouseholdCloudConfigurationStore.legacyRouteKey)
 
         let store = HouseholdCloudConfigurationStore(local: defaults)
 
@@ -208,7 +172,6 @@ final class CloudConfigurationTests: XCTestCase {
     private func clear(_ defaults: UserDefaults) {
         for key in [
             HouseholdCloudConfigurationStore.configurationKey,
-            HouseholdCloudConfigurationStore.legacyRouteKey,
             HouseholdCloudConfigurationStore.lastSyncHouseholdKey,
             HouseholdCloudConfigurationStore.lastSyncDateKey
         ] {

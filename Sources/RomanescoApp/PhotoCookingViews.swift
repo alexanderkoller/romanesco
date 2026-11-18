@@ -96,34 +96,6 @@ private actor LocalPhotoImagePipeline {
         return decoded
     }
 
-    func legacyImage(
-        originalJSON: Data,
-        cacheIdentity: String,
-        mode: LocalPhotoLoadingMode
-    ) async -> CachedPhotoImage? {
-        let cacheKey: NSString?
-        switch mode {
-        case .thumbnail(let maxPixelSize):
-            cacheKey = "\(cacheIdentity):\(max(1, maxPixelSize))" as NSString
-        case .fullResolution:
-            cacheKey = nil
-        }
-        if let cacheKey, let cached = thumbnails.object(forKey: cacheKey) {
-            return cached
-        }
-
-        let decoded: CachedPhotoImage? = await Task.detached(priority: .userInitiated) {
-            guard let object = try? JSONSerialization.jsonObject(with: originalJSON) as? [String: Any],
-                  let encoded = object["photo_data"] as? String,
-                  let data = Data(base64Encoded: encoded) else { return nil }
-            return Self.decode(data, mode: mode)
-        }.value
-        if let cacheKey, let decoded {
-            cache(decoded, forKey: cacheKey)
-        }
-        return decoded
-    }
-
     private func cache(_ value: CachedPhotoImage, forKey key: NSString) {
         let cost = romanescoImageCost(value.image)
         thumbnails.setObject(value, forKey: key, cost: cost)
@@ -157,49 +129,6 @@ private actor LocalPhotoImagePipeline {
 private struct LocalPhotoLoadRequest: Hashable {
     let assetHash: String
     let mode: LocalPhotoLoadingMode
-}
-
-struct LegacyRecipePhotoView: View {
-    let originalJSON: Data
-    let cacheIdentity: String
-    var contentMode: ContentMode = .fill
-    var loadingMode: LocalPhotoLoadingMode = .fullResolution
-    @State private var image: RomanescoPlatformImage?
-    @State private var finishedLoading = false
-    @State private var activeRequestID: UUID?
-
-    var body: some View {
-        Group {
-            if let image {
-                Image(romanescoImage: image).resizable().aspectRatio(contentMode: contentMode)
-            } else if !finishedLoading {
-                ZStack {
-                    RomanescoTheme.wash
-                    ProgressView().accessibilityLabel("Foto wird geladen")
-                }
-            } else {
-                ZStack {
-                    RomanescoTheme.wash
-                    Image(systemName: "photo").foregroundStyle(.secondary)
-                }
-            }
-        }
-        .task(id: LocalPhotoLoadRequest(assetHash: cacheIdentity, mode: loadingMode)) {
-            let requestID = UUID()
-            activeRequestID = requestID
-            image = nil
-            finishedLoading = false
-            let loaded = await LocalPhotoImagePipeline.shared.legacyImage(
-                originalJSON: originalJSON,
-                cacheIdentity: cacheIdentity,
-                mode: loadingMode
-            )
-            guard !Task.isCancelled, activeRequestID == requestID else { return }
-            image = loaded?.image
-            finishedLoading = true
-        }
-        .accessibilityLabel("Rezeptfoto")
-    }
 }
 
 /// Loads a content-addressed photo without blocking SwiftUI's main thread.

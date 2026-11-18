@@ -251,7 +251,7 @@ final class PersistenceSyncAdversarialTests: XCTestCase {
     }
 
     private func state(household: Household, deviceID: UUID) -> StoreState {
-        StoreState(schemaVersion: 1, deviceID: deviceID, logicalCounter: 0, household: household,
+        StoreState(deviceID: deviceID, logicalCounter: 0, household: household,
                    recipes: [:], categories: [:], shoppingItems: [:], batchIDs: [], importRunIDs: [],
                    outbox: [], appliedMutationIDs: [], winningVersions: [:])
     }

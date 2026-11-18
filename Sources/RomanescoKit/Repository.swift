@@ -27,6 +27,7 @@ public protocol RecipeRepository: Sendable {
     func createHousehold(name: String) async throws -> Household
     func fetchHouseholdMembers() async throws -> [HouseholdMember]
     func saveHouseholdMember(_ member: HouseholdMember) async throws -> HouseholdMember
+    func fetchPhotoHashes(householdID: EntityID) async throws -> Set<String>
     func fetchRecipes(query: RecipeQuery) async throws -> [Recipe]
     func recipe(id: EntityID) async throws -> Recipe?
     func saveRecipe(_ recipe: Recipe, expectedRevision: EntityID?) async throws -> Recipe
@@ -53,12 +54,16 @@ public protocol RecipeRepository: Sendable {
     func addIngredients(recipe: Recipe, selections: [IngredientSelection], multiplier: Decimal, batchID: EntityID) async throws -> [ShoppingItem]
     func saveShoppingItem(_ item: ShoppingItem) async throws -> ShoppingItem
     func saveShoppingItems(_ items: [ShoppingItem]) async throws -> [ShoppingItem]
+    func editShoppingItems(_ edits: [ShoppingItemEdit]) async throws
     func deleteShoppingItem(id: EntityID) async throws
     func clearPurchased(itemIDs: Set<EntityID>) async throws
     func fetchMeals(from: LocalDate, through: LocalDate) async throws -> [MealEntry]
     func saveMeal(_ meal: MealEntry, expectedRevision: EntityID?) async throws -> MealEntry
     func saveMealPlan(_ items: [MealPlanCommitItem]) async throws -> [MealEntry]
+    func appendMeal(_ meal: MealEntry, expectedRevision: EntityID?) async throws -> MealEntry
+    func reorderMeals(_ order: [MealEntry]) async throws
     func deleteMeal(id: EntityID) async throws
+    func bootstrapMutations() async throws -> [Mutation]
     func exportHousehold() async throws -> PortableHousehold
     func restoreHousehold(_ portable: PortableHousehold) async throws
     func importRecipes(_ recipes: [Recipe], runID: EntityID) async throws -> ImportCommitResult
@@ -96,6 +101,9 @@ public actor InMemoryRepository: RecipeRepository {
     public func createHousehold(name: String) async throws -> Household { try store.createHousehold(name: name) }
     public func fetchHouseholdMembers() async throws -> [HouseholdMember] { store.members.values.filter { !$0.isDeleted }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
     public func saveHouseholdMember(_ member: HouseholdMember) async throws -> HouseholdMember { try store.saveHouseholdMember(member) }
+    public func fetchPhotoHashes(householdID: EntityID) -> Set<String> {
+        Set(store.recipes.values.filter { $0.householdID == householdID }.flatMap { $0.photos.map(\.assetHash) })
+    }
     public func fetchRecipes(query: RecipeQuery) async throws -> [Recipe] { store.filteredRecipes(query) }
     public func recipe(id: EntityID) async throws -> Recipe? { store.recipes[id].flatMap { $0.isDeleted ? nil : $0 } }
     public func saveRecipe(_ recipe: Recipe, expectedRevision: EntityID?) async throws -> Recipe { try store.saveRecipe(recipe, expectedRevision: expectedRevision) }
@@ -138,6 +146,15 @@ public actor InMemoryRepository: RecipeRepository {
         store = candidate
         return saved
     }
+    public func editShoppingItems(_ edits: [ShoppingItemEdit]) async throws {
+        var candidate = store
+        for edit in edits {
+            if let item = try edit.applying(to: candidate.shoppingItems[edit.original.id]) {
+                _ = try candidate.saveShoppingItem(item)
+            }
+        }
+        store = candidate
+    }
     public func deleteShoppingItem(id: EntityID) async throws { try store.deleteShoppingItem(id: id) }
     public func clearPurchased(itemIDs: Set<EntityID>) async throws {
         var candidate = store
@@ -152,7 +169,26 @@ public actor InMemoryRepository: RecipeRepository {
         store = candidate
         return saved
     }
+    public func appendMeal(_ meal: MealEntry, expectedRevision: EntityID?) async throws -> MealEntry {
+        let day = store.filteredMeals(from: meal.date, through: meal.date)
+        if let expectedRevision {
+            guard let current = store.meals[meal.id], !current.isDeleted, current.revisionID == expectedRevision else {
+                throw DomainError.conflict
+            }
+        } else if store.meals[meal.id] != nil { throw DomainError.conflict }
+        return try store.saveMeal(meal.appended(to: day), expectedRevision: expectedRevision)
+    }
+    public func reorderMeals(_ order: [MealEntry]) async throws {
+        guard let date = order.first?.date else { return }
+        let changed = try MealEntry.reordered(order, current: store.filteredMeals(from: date, through: date))
+        var candidate = store
+        for meal in changed { _ = try candidate.saveMeal(meal, expectedRevision: meal.revisionID) }
+        store = candidate
+    }
     public func deleteMeal(id: EntityID) async throws { try store.deleteMeal(id: id) }
+    public func bootstrapMutations() throws -> [Mutation] {
+        try StoreState.bootstrapMutations(from: store.portableExport(), versions: store.winningVersions)
+    }
     public func exportHousehold() async throws -> PortableHousehold { try store.portableExport() }
     public func restoreHousehold(_ portable: PortableHousehold) async throws {
         var candidate = store
@@ -203,7 +239,6 @@ public actor LocalRepository: RecipeRepository {
         if reset {
             try SQLiteRepositoryStorage.removeDatabaseBundle(at: databaseURL)
         }
-        try removeLegacyApplicationStore(in: directory)
         return try LocalRepository(fileURL: databaseURL)
     }
 
@@ -213,46 +248,18 @@ public actor LocalRepository: RecipeRepository {
     public static func recoverApplicationRepository() throws -> LocalRepositoryRecovery {
         let root = try ApplicationStorageDirectory.applicationSupportRoot()
         let databaseURL = root.appendingPathComponent("store-v2.sqlite")
-        try removeLegacyApplicationStore(in: root)
-        do {
-            return LocalRepositoryRecovery(
-                repository: try LocalRepository(fileURL: databaseURL),
-                backupURL: nil
-            )
-        } catch {
-            guard FileManager.default.fileExists(atPath: databaseURL.path) else { throw error }
-            let backupURL = try preserveCorruptStore(at: databaseURL)
-            return LocalRepositoryRecovery(
-                repository: try LocalRepository(fileURL: databaseURL),
-                backupURL: backupURL
-            )
-        }
-    }
-
-    private static func removeLegacyApplicationStore(in directory: URL) throws {
-        let manager = FileManager.default
-        for url in [
-            directory.appendingPathComponent("store-v1.json"),
-            directory.appendingPathComponent("store-v1-originals", isDirectory: true)
-        ] where manager.fileExists(atPath: url.path) {
-            try manager.removeItem(at: url)
-        }
+        return try recover(fileURL: databaseURL)
     }
 
     /// Recovery variant for explicitly located stores (including tests and
     /// document-based integrations). A corrupt original is moved, never deleted.
     public static func recover(fileURL: URL) throws -> LocalRepositoryRecovery {
         do { return LocalRepositoryRecovery(repository: try LocalRepository(fileURL: fileURL), backupURL: nil) }
+        catch DomainError.unsupported(let message) { throw DomainError.unsupported(message) }
         catch {
             guard FileManager.default.fileExists(atPath: fileURL.path) else { throw error }
             let backupURL = try preserveCorruptStore(at: fileURL)
-            do {
-                return LocalRepositoryRecovery(repository: try LocalRepository(fileURL: fileURL), backupURL: backupURL)
-            } catch {
-                // Preserve the corrupt snapshot even when creating the fresh
-                // durable store fails; the recovery artifact remains available.
-                throw error
-            }
+            return LocalRepositoryRecovery(repository: try LocalRepository(fileURL: fileURL), backupURL: backupURL)
         }
     }
 
@@ -282,6 +289,9 @@ public actor LocalRepository: RecipeRepository {
     public func createHousehold(name: String) async throws -> Household { try storage.createHousehold(name: name) }
     public func fetchHouseholdMembers() async throws -> [HouseholdMember] { try storage.fetchHouseholdMembers() }
     public func saveHouseholdMember(_ member: HouseholdMember) async throws -> HouseholdMember { try storage.saveHouseholdMember(member) }
+    public func fetchPhotoHashes(householdID: EntityID) throws -> Set<String> {
+        try storage.fetchPhotoHashes(householdID: householdID)
+    }
     public func fetchRecipes(query: RecipeQuery) async throws -> [Recipe] { try storage.fetchRecipes(query: query) }
     public func recipe(id: EntityID) async throws -> Recipe? { try storage.recipe(id: id) }
     public func saveRecipe(_ recipe: Recipe, expectedRevision: EntityID?) async throws -> Recipe {
@@ -332,6 +342,9 @@ public actor LocalRepository: RecipeRepository {
     public func saveShoppingItems(_ items: [ShoppingItem]) async throws -> [ShoppingItem] {
         try storage.saveShoppingItems(items)
     }
+    public func editShoppingItems(_ edits: [ShoppingItemEdit]) async throws {
+        try storage.editShoppingItems(edits)
+    }
     public func deleteShoppingItem(id: EntityID) async throws { try storage.deleteShoppingItem(id: id) }
     public func clearPurchased(itemIDs: Set<EntityID>) async throws { try storage.clearPurchased(itemIDs: itemIDs) }
     public func fetchMeals(from: LocalDate, through: LocalDate) async throws -> [MealEntry] {
@@ -343,7 +356,12 @@ public actor LocalRepository: RecipeRepository {
     public func saveMealPlan(_ items: [MealPlanCommitItem]) async throws -> [MealEntry] {
         try storage.saveMealPlan(items)
     }
+    public func appendMeal(_ meal: MealEntry, expectedRevision: EntityID?) async throws -> MealEntry {
+        try storage.appendMeal(meal, expectedRevision: expectedRevision)
+    }
+    public func reorderMeals(_ order: [MealEntry]) async throws { try storage.reorderMeals(order) }
     public func deleteMeal(id: EntityID) async throws { try storage.deleteMeal(id: id) }
+    public func bootstrapMutations() throws -> [Mutation] { try storage.bootstrapMutations() }
     public func exportHousehold() async throws -> PortableHousehold { try storage.exportHousehold() }
     public func restoreHousehold(_ portable: PortableHousehold) async throws { try storage.restoreHousehold(portable) }
     public func importRecipes(_ recipes: [Recipe], runID: EntityID) async throws -> ImportCommitResult {
@@ -367,9 +385,7 @@ public actor LocalRepository: RecipeRepository {
     }
 }
 
-public struct StoreState: Codable, Sendable {
-    public static let currentSchemaVersion = 1
-    public var schemaVersion: Int
+public struct StoreState: Sendable {
     public var deviceID: EntityID
     public var logicalCounter: Int64
     public var household: Household?
@@ -390,7 +406,7 @@ public struct StoreState: Codable, Sendable {
     public var appliedMutationIDs: Set<EntityID>
     public var winningVersions: [String: MutationVersion]
 
-    public init(schemaVersion: Int, deviceID: EntityID, logicalCounter: Int64, household: Household?,
+    public init(deviceID: EntityID, logicalCounter: Int64, household: Household?,
                 members: [EntityID: HouseholdMember] = [:],
                 recipes: [EntityID: Recipe], categories: [EntityID: RecipeCategory],
                 recipePlanningAnalyses: [EntityID: RecipePlanningAnalysis] = [:],
@@ -401,7 +417,7 @@ public struct StoreState: Codable, Sendable {
                 recipeRevisions: [EntityID: [RecipeRevision]] = [:], conflictingRecipeIDs: Set<EntityID> = [],
                 batchIDs: Set<EntityID>, importRunIDs: Set<EntityID>, outbox: [Mutation],
                 appliedMutationIDs: Set<EntityID>, winningVersions: [String: MutationVersion]) {
-        self.schemaVersion = schemaVersion; self.deviceID = deviceID; self.logicalCounter = logicalCounter
+        self.deviceID = deviceID; self.logicalCounter = logicalCounter
         self.household = household; self.members = members; self.recipes = recipes
         self.recipePlanningAnalyses = recipePlanningAnalyses; self.categories = categories
         self.shoppingItems = shoppingItems; self.aisleOrder = Aisle.normalizedOrder(aisleOrder)
@@ -412,57 +428,8 @@ public struct StoreState: Codable, Sendable {
         self.outbox = outbox; self.appliedMutationIDs = appliedMutationIDs; self.winningVersions = winningVersions
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case schemaVersion, deviceID, logicalCounter, household, members, recipes, recipePlanningAnalyses, categories, shoppingItems, aisleOrder, aisleCustomizations, measurementDecisions, meals
-        case recipeRevisions, conflictingRecipeIDs, batchIDs, importRunIDs, outbox, appliedMutationIDs, winningVersions
-    }
-
-    public init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        schemaVersion = try values.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
-        guard schemaVersion <= Self.currentSchemaVersion else {
-            throw DecodingError.dataCorruptedError(forKey: .schemaVersion, in: values,
-                                                   debugDescription: "Store schema \(schemaVersion) is newer than supported schema \(Self.currentSchemaVersion).")
-        }
-        deviceID = try values.decode(EntityID.self, forKey: .deviceID)
-        logicalCounter = try values.decodeIfPresent(Int64.self, forKey: .logicalCounter) ?? 0
-        household = try values.decodeIfPresent(Household.self, forKey: .household)
-        members = try values.decodeIfPresent([EntityID: HouseholdMember].self, forKey: .members) ?? [:]
-        recipes = try values.decodeIfPresent([EntityID: Recipe].self, forKey: .recipes) ?? [:]
-        recipePlanningAnalyses = try values.decodeIfPresent([EntityID: RecipePlanningAnalysis].self, forKey: .recipePlanningAnalyses) ?? [:]
-        categories = try values.decodeIfPresent([EntityID: RecipeCategory].self, forKey: .categories) ?? [:]
-        shoppingItems = try values.decodeIfPresent([EntityID: ShoppingItem].self, forKey: .shoppingItems) ?? [:]
-        let decodedAisleOrder = try values.decodeIfPresent([Aisle].self, forKey: .aisleOrder) ?? Aisle.defaultOrder
-        let decodedAisleCustomizations = try values.decodeIfPresent(
-            [Aisle: AisleCustomization].self,
-            forKey: .aisleCustomizations
-        ) ?? [:]
-        let settings = try ShoppingListSettings(
-            aisleOrder: decodedAisleOrder,
-            aisleCustomizations: decodedAisleCustomizations
-        ).validated()
-        aisleOrder = settings.aisleOrder
-        aisleCustomizations = settings.aisleCustomizations
-        measurementDecisions = try values.decodeIfPresent([String: CupWeightDecision].self, forKey: .measurementDecisions) ?? [:]
-        meals = try values.decodeIfPresent([EntityID: MealEntry].self, forKey: .meals) ?? [:]
-        recipeRevisions = try values.decodeIfPresent([EntityID: [RecipeRevision]].self, forKey: .recipeRevisions) ?? [:]
-        conflictingRecipeIDs = try values.decodeIfPresent(Set<EntityID>.self, forKey: .conflictingRecipeIDs) ?? []
-        batchIDs = try values.decodeIfPresent(Set<EntityID>.self, forKey: .batchIDs) ?? []
-        importRunIDs = try values.decodeIfPresent(Set<EntityID>.self, forKey: .importRunIDs) ?? []
-        outbox = try values.decodeIfPresent([Mutation].self, forKey: .outbox) ?? []
-        appliedMutationIDs = try values.decodeIfPresent(Set<EntityID>.self, forKey: .appliedMutationIDs) ?? []
-        let decodedVersions = try values.decodeIfPresent([String: MutationVersion].self, forKey: .winningVersions) ?? [:]
-        // Mutations carry complete entity payloads. Collapse legacy per-field
-        // winners so an older content payload cannot resurrect a newer tombstone.
-        winningVersions = decodedVersions.reduce(into: [:]) { result, pair in
-            let components = pair.key.split(separator: ":", maxSplits: 2)
-            let key = components.count >= 2 ? "\(components[0]):\(components[1])" : pair.key
-            if result[key].map({ $0 < pair.value }) ?? true { result[key] = pair.value }
-        }
-    }
-
     public static func empty(deviceID: EntityID = UUID()) -> StoreState {
-        StoreState(schemaVersion: currentSchemaVersion, deviceID: deviceID, logicalCounter: 0, household: nil, recipes: [:], categories: [:], shoppingItems: [:], meals: [:], aisleOrder: Aisle.defaultOrder, aisleCustomizations: [:], recipeRevisions: [:], conflictingRecipeIDs: [], batchIDs: [], importRunIDs: [], outbox: [], appliedMutationIDs: [], winningVersions: [:])
+        StoreState(deviceID: deviceID, logicalCounter: 0, household: nil, recipes: [:], categories: [:], shoppingItems: [:], meals: [:], aisleOrder: Aisle.defaultOrder, aisleCustomizations: [:], recipeRevisions: [:], conflictingRecipeIDs: [], batchIDs: [], importRunIDs: [], outbox: [], appliedMutationIDs: [], winningVersions: [:])
     }
 
     mutating func createHousehold(name: String) throws -> Household {
@@ -546,11 +513,13 @@ public struct StoreState: Codable, Sendable {
         let name = input.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name.count <= 80 else { throw DomainError.validation("Category name must contain 1–80 characters.") }
         guard input.parentID != input.id else { throw DomainError.validation("A category cannot contain itself.") }
-        if let current = categories[input.id], !current.isDeleted, current.name == name,
-           current.parentID == input.parentID, current.sortPosition == input.sortPosition { return current }
-        var value = input; value.name = name; value.revisionID = UUID(); value.updatedAt = .now
+        var value = input
+        value.name = name
+        if let current = categories[value.id], current.hasSameContent(as: value) { return current }
+        value.revisionID = UUID()
+        value.updatedAt = .now
         categories[value.id] = value
-        try enqueue(value, kind: .category, id: value.id, field: "content")
+        try enqueue(value, kind: .category, id: value.id, field: value.isDeleted ? "deleted" : "content")
         return value
     }
 
@@ -574,7 +543,7 @@ public struct StoreState: Codable, Sendable {
 
     mutating func saveShoppingListSettings(_ input: ShoppingListSettings) throws -> ShoppingListSettings {
         guard let household else { throw DomainError.notFound }
-        let normalized = try Self.validatedShoppingListSettings(input)
+        let normalized = try input.validated()
         aisleOrder = normalized.aisleOrder
         aisleCustomizations = normalized.aisleCustomizations
         try enqueue(normalized, kind: .shoppingListSettings, id: household.defaultListID, field: "settings")
@@ -586,10 +555,6 @@ public struct StoreState: Codable, Sendable {
             aisleOrder: input,
             aisleCustomizations: aisleCustomizations
         )).aisleOrder
-    }
-
-    private static func validatedShoppingListSettings(_ input: ShoppingListSettings) throws -> ShoppingListSettings {
-        try input.validated()
     }
 
     mutating func saveMeasurementDecision(_ input: CupWeightDecision) throws -> CupWeightDecision {
@@ -764,14 +729,28 @@ public struct StoreState: Codable, Sendable {
     /// Builds a complete mutation snapshot from repository metadata. Photo
     /// bytes are synchronized by `PhotoAssetSynchronizer`, so this path must
     /// validate their content hashes without requiring backup-embedded blobs.
-    mutating func restorePortableForSyncSnapshot(_ portable: PortableHousehold) throws {
+    static func bootstrapMutations(
+        from portable: PortableHousehold, versions: [String: MutationVersion]
+    ) throws -> [Mutation] {
         try PortableHouseholdCodec.validateState(portable)
-        try restoreValidatedPortable(portable)
+        var state = StoreState.empty()
+        try state.restoreValidatedPortable(portable)
+        return state.outbox.map { value in
+            let key = "\(value.entityKind.rawValue):\(value.entityID)"
+            let version = versions[key]
+            var mutation = value
+            // The snapshot record has a separate immutable identity from its ordinary
+            // outbox record, but preserves the winning edit's device and logical clock.
+            mutation.id = stableUUID("bootstrap:\(portable.household.id):\(key):\(version?.mutationID.uuidString ?? "default")")
+            mutation.deviceID = version?.deviceID ?? portable.household.id
+            mutation.logicalCounter = version?.counter ?? 1
+            mutation.createdAt = Date(timeIntervalSince1970: 0)
+            return mutation
+        }
     }
 
     private mutating func restoreValidatedPortable(_ portable: PortableHousehold) throws {
         if household == nil {
-            try validateUniqueIDs(portable)
             household = portable.household
             members = Dictionary(uniqueKeysWithValues: portable.members.map { ($0.id, $0) })
             recipes = Dictionary(uniqueKeysWithValues: portable.recipes.map { ($0.id, $0) })
@@ -813,16 +792,6 @@ public struct StoreState: Codable, Sendable {
         for var recipe in portable.recipes { recipe.householdID = target.id; _ = try saveRecipe(recipe, expectedRevision: recipes[recipe.id]?.revisionID) }
         for var item in portable.shoppingItems { item.householdID = target.id; item.listID = target.defaultListID; _ = try saveShoppingItem(item) }
         for var meal in portable.meals { meal.householdID = target.id; _ = try saveMeal(meal, expectedRevision: meals[meal.id]?.revisionID) }
-    }
-
-    private func validateUniqueIDs(_ portable: PortableHousehold) throws {
-        func hasDuplicates<T>(_ values: [T], id: (T) -> EntityID) -> Bool { Set(values.map(id)).count != values.count }
-        guard !hasDuplicates(portable.members, id: \HouseholdMember.id),
-              !hasDuplicates(portable.recipes, id: \Recipe.id),
-              !hasDuplicates(portable.categories, id: \RecipeCategory.id),
-              !hasDuplicates(portable.shoppingItems, id: \ShoppingItem.id),
-              !hasDuplicates(portable.meals, id: \MealEntry.id)
-        else { throw DomainError.validation("Backup contains duplicate entity identifiers.") }
     }
 
     mutating func importRecipes(_ values: [Recipe], runID: EntityID) throws -> ImportCommitResult {
@@ -939,19 +908,10 @@ public struct StoreState: Codable, Sendable {
             case .shoppingItem:
                 let value = try decodeRemoteEntity(ShoppingItem.self, from: mutation, householdID: \.householdID)
                 shoppingItems[value.id] = value
-            case .shoppingBatch: break
             case .shoppingListSettings:
-                if mutation.fieldGroup == "aisleOrder" {
-                    aisleOrder = Aisle.normalizedOrder(
-                        try JSONDecoder.storage.decode([Aisle].self, from: mutation.payload)
-                    )
-                } else {
-                    let settings = try Self.validatedShoppingListSettings(
-                        JSONDecoder.storage.decode(ShoppingListSettings.self, from: mutation.payload)
-                    )
-                    aisleOrder = settings.aisleOrder
-                    aisleCustomizations = settings.aisleCustomizations
-                }
+                let settings = try JSONDecoder.storage.decode(ShoppingListSettings.self, from: mutation.payload).validated()
+                aisleOrder = settings.aisleOrder
+                aisleCustomizations = settings.aisleCustomizations
             case .measurementDecision:
                 if mutation.fieldGroup == "deleted" {
                     let value = try JSONDecoder.storage.decode(MeasurementDecisionDeletion.self, from: mutation.payload)

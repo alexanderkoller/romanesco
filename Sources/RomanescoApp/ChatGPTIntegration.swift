@@ -117,7 +117,7 @@ enum ChatGPTIntegrationError: LocalizedError, Equatable {
 }
 
 /// Device-local ChatGPT connection and inference service. Credentials never
-/// leave this type and are stored only in the iOS Keychain.
+/// leave this type and are stored only in the device Keychain.
 @MainActor
 final class ChatGPTConnectionController: ObservableObject {
     @Published private(set) var status: ChatGPTConnectionStatus = .disconnected
@@ -133,7 +133,9 @@ final class ChatGPTConnectionController: ObservableObject {
     private let mockMode: Bool
     private let mockModelLoadingFailure: Bool
     private let session: URLSession
-    private let credentialsStore = ChatGPTCredentialStore()
+    private let credentialsStore: any ChatGPTCredentialStoring
+    private var connectionID = UUID()
+    private var refreshTask: Task<ChatGPTCredentials, Error>?
     private let defaults: UserDefaults
     private var credentials: ChatGPTCredentials?
     private var authorizationTask: Task<Void, Never>?
@@ -156,11 +158,13 @@ final class ChatGPTConnectionController: ObservableObject {
         mockMode: Bool = false,
         mockModelLoadingFailure: Bool = false,
         session: URLSession = .shared,
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        credentialsStore: any ChatGPTCredentialStoring = ChatGPTCredentialStore()
     ) {
         self.mockMode = mockMode
         self.mockModelLoadingFailure = mockModelLoadingFailure
         self.session = session
+        self.credentialsStore = credentialsStore
         self.defaults = defaults
         selectedModel = defaults.string(forKey: Self.selectedModelKey)
 
@@ -189,6 +193,7 @@ final class ChatGPTConnectionController: ObservableObject {
     func startAuthorization() async {
         guard !mockMode else { return }
         cancelAuthorization()
+        invalidateRefresh()
         let attemptID = UUID()
         authorizationAttemptID = attemptID
         connectionWarning = nil
@@ -249,10 +254,12 @@ final class ChatGPTConnectionController: ObservableObject {
             }
             return
         }
+        let id = connectionID
         let token = try await validAccessToken()
         var request = URLRequest(url: Self.modelsEndpoint)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await session.data(for: request)
+        guard id == connectionID else { throw CancellationError() }
         try Self.requireSuccess(response, data: data)
         let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         let rawModels = (object?["models"] as? [[String: Any]]) ?? (object?["data"] as? [[String: Any]]) ?? []
@@ -269,11 +276,12 @@ final class ChatGPTConnectionController: ObservableObject {
     }
 
     func retryModelLoading() async {
+        let id = connectionID
         do {
             try await refreshModels()
             connectionWarning = nil
         } catch {
-            connectionWarning = Self.modelLoadingWarning(for: error)
+            if id == connectionID { connectionWarning = Self.modelLoadingWarning(for: error) }
         }
     }
 
@@ -499,9 +507,21 @@ final class ChatGPTConnectionController: ObservableObject {
         }
     }
 
-    func disconnect() async {
+    func disconnect() async throws {
         cancelAuthorization()
-        if !mockMode, let current = credentials, let refreshToken = current.refreshToken {
+        invalidateRefresh()
+        let current = credentials
+        if !mockMode { try credentialsStore.delete() }
+        credentials = nil
+        models = []
+        selectedModel = nil
+        streamedResponse = ""
+        connectionWarning = nil
+        defaults.removeObject(forKey: Self.selectedModelKey)
+        defaults.removeObject(forKey: Self.pendingClientIDKey)
+        status = .disconnected
+
+        if let current, let refreshToken = current.refreshToken {
             var request = URLRequest(url: Self.revocationEndpoint)
             request.httpMethod = "POST"
             request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
@@ -512,15 +532,12 @@ final class ChatGPTConnectionController: ObservableObject {
             ])
             _ = try? await session.data(for: request)
         }
-        try? credentialsStore.delete()
-        credentials = nil
-        models = []
-        selectedModel = nil
-        streamedResponse = ""
-        connectionWarning = nil
-        defaults.removeObject(forKey: Self.selectedModelKey)
-        defaults.removeObject(forKey: Self.pendingClientIDKey)
-        status = .disconnected
+    }
+
+    private func invalidateRefresh() {
+        connectionID = UUID()
+        refreshTask?.cancel()
+        refreshTask = nil
     }
 
     var isConnectedForPlanUsage: Bool {
@@ -657,6 +674,7 @@ final class ChatGPTConnectionController: ObservableObject {
             expiresIn: tokenResponse.expiresIn,
             savedAt: Date()
         )
+        invalidateRefresh()
         try credentialsStore.save(value)
         credentials = value
         defaults.removeObject(forKey: Self.pendingClientIDKey)
@@ -667,11 +685,7 @@ final class ChatGPTConnectionController: ObservableObject {
         authorizationTask = nil
         status = .connected(account: value.displayName)
         connectionWarning = nil
-        do {
-            try await refreshModels()
-        } catch {
-            connectionWarning = Self.modelLoadingWarning(for: error)
-        }
+        await retryModelLoading()
     }
 
     private func exchangeCode(
@@ -697,14 +711,24 @@ final class ChatGPTConnectionController: ObservableObject {
     }
 
     private func validAccessToken() async throws -> String {
-        guard var current = credentials else { throw ChatGPTIntegrationError.notConnected }
-        if current.savedAt.addingTimeInterval(current.expiresIn - 60) <= Date() {
-            current = try await refresh(current)
+        guard let current = credentials else { throw ChatGPTIntegrationError.notConnected }
+        guard current.savedAt.addingTimeInterval(current.expiresIn - 60) <= Date() else {
+            return current.accessToken
         }
-        return current.accessToken
+        let id = connectionID
+        if refreshTask == nil {
+            refreshTask = Task {
+                defer { if connectionID == id { refreshTask = nil } }
+                return try await refresh(current, connectionID: id)
+            }
+        }
+        guard let task = refreshTask else { throw CancellationError() }
+        let refreshed = try await task.value
+        guard id == connectionID else { throw CancellationError() }
+        return refreshed.accessToken
     }
 
-    private func refresh(_ current: ChatGPTCredentials) async throws -> ChatGPTCredentials {
+    private func refresh(_ current: ChatGPTCredentials, connectionID id: UUID) async throws -> ChatGPTCredentials {
         guard let refreshToken = current.refreshToken else { throw ChatGPTIntegrationError.notConnected }
         var request = URLRequest(url: Self.tokenEndpoint)
         request.httpMethod = "POST"
@@ -716,6 +740,7 @@ final class ChatGPTConnectionController: ObservableObject {
             "resource": Self.resource
         ])
         let (data, response) = try await session.data(for: request)
+        guard connectionID == id else { throw CancellationError() }
         try Self.requireSuccess(response, data: data)
         let token = try ChatGPTTokenResponse(data: data)
         let refreshedScopes = token.scopes.isEmpty ? current.scopes : token.scopes
@@ -1095,7 +1120,7 @@ actor ChatGPTMealPlanGenerator: MealPlanGenerating {
 
 // MARK: - OAuth data and Keychain
 
-private struct ChatGPTCredentials: Codable, Sendable {
+struct ChatGPTCredentials: Codable, Sendable {
     let email: String?
     let name: String?
     let subject: String
@@ -1132,7 +1157,14 @@ private struct ChatGPTTokenResponse {
     }
 }
 
-private struct ChatGPTCredentialStore: Sendable {
+@MainActor
+protocol ChatGPTCredentialStoring {
+    func load() throws -> ChatGPTCredentials?
+    func save(_ credentials: ChatGPTCredentials) throws
+    func delete() throws
+}
+
+struct ChatGPTCredentialStore: ChatGPTCredentialStoring {
     private let service = "de.akoller.romanesco.chatgpt"
     private let account = "credentials.v1"
 

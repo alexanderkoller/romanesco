@@ -28,6 +28,11 @@ public extension CloudPhotoAssetTransport {
     }
 }
 
+public struct MissingCloudPhotosError: Error, Sendable {
+    public let count: Int
+    public init(count: Int) { self.count = count }
+}
+
 public struct PhotoAssetSyncReport: Equatable, Sendable {
     public var uploadedCount: Int
     public var downloadedCount: Int
@@ -52,44 +57,48 @@ public struct PhotoAssetSynchronizer: Sendable {
     public static func referencedHashes(in recipes: [Recipe], householdID: EntityID) -> Set<String> {
         Set(
             recipes.lazy
-                .filter { !$0.isDeleted && $0.householdID == householdID }
+                .filter { $0.householdID == householdID }
                 .flatMap { $0.photos.lazy.map(\.assetHash) }
         )
     }
 
     public func synchronize(recipes: [Recipe], householdID: EntityID) async throws -> PhotoAssetSyncReport {
-        let hashes = Self.referencedHashes(in: recipes, householdID: householdID)
-        guard !hashes.isEmpty else {
-            return PhotoAssetSyncReport(uploadedCount: 0, downloadedCount: 0, missingHashes: [])
-        }
+        try await synchronize(hashes: Self.referencedHashes(in: recipes, householdID: householdID), householdID: householdID)
+    }
 
-        var localAssets: [String: Data] = [:]
-        var locallyMissing: Set<String> = []
-        for hash in hashes {
-            if let data = try await local.data(for: hash) {
-                localAssets[hash] = data
-            } else {
-                locallyMissing.insert(hash)
+    /// Locally present content-addressed files require no network or byte reads on a warm device.
+    public func downloadMissing(hashes: Set<String>, householdID: EntityID) async throws -> PhotoAssetSyncReport {
+        let localHashes = try await local.existingHashes(hashes)
+        return try await synchronize(hashes: hashes.subtracting(localHashes), householdID: householdID)
+    }
+
+    public func synchronize(hashes: Set<String>, householdID: EntityID) async throws -> PhotoAssetSyncReport {
+        var report = PhotoAssetSyncReport(uploadedCount: 0, downloadedCount: 0, missingHashes: [])
+        let ordered = hashes.sorted()
+        // Bound live JPEG buffers even for a phone joining a large collection.
+        for start in stride(from: 0, to: ordered.count, by: 8) {
+            let batch = Set(ordered[start..<min(start + 8, ordered.count)])
+            let localHashes = try await local.existingHashes(batch)
+            let remote = try await cloud.existingJPEGHashes(batch, householdID: householdID)
+            let needed = localHashes.subtracting(remote)
+            if !needed.isEmpty {
+                var uploads: [String: Data] = [:]
+                for hash in needed { uploads[hash] = try await local.data(for: hash) }
+                try await cloud.uploadJPEGs(uploads, householdID: householdID)
+                report.uploadedCount += uploads.count
+                let verified = try await cloud.existingJPEGHashes(needed, householdID: householdID)
+                report.missingHashes.formUnion(needed.subtracting(verified))
             }
+            let downloadable = remote.subtracting(localHashes)
+            if !downloadable.isEmpty {
+                let downloads = try await cloud.downloadJPEGs(hashes: downloadable, householdID: householdID)
+                try await local.saveJPEGBatch(downloads)
+                report.downloadedCount += downloads.count
+                report.missingHashes.formUnion(downloadable.subtracting(downloads.keys))
+            }
+            report.missingHashes.formUnion(batch.subtracting(localHashes).subtracting(remote))
         }
-
-        let existing = try await cloud.existingJPEGHashes(Set(localAssets.keys), householdID: householdID)
-        let uploads = localAssets.filter { !existing.contains($0.key) }
-        try await cloud.uploadJPEGs(uploads, householdID: householdID)
-
-        // A successful non-atomic CloudKit save is not proof that every record
-        // exists. Verify the complete referenced set before reporting success.
-        let verifiedCloudHashes = try await cloud.existingJPEGHashes(hashes, householdID: householdID)
-        let downloadable = locallyMissing.intersection(verifiedCloudHashes)
-        let downloads = try await cloud.downloadJPEGs(hashes: downloadable, householdID: householdID)
-        let missingHashes = hashes.subtracting(verifiedCloudHashes)
-            .union(downloadable.subtracting(downloads.keys))
-        try await local.saveJPEGBatch(downloads)
-        return PhotoAssetSyncReport(
-            uploadedCount: uploads.count,
-            downloadedCount: downloads.count,
-            missingHashes: missingHashes
-        )
+        return report
     }
 }
 
@@ -125,13 +134,11 @@ public actor CloudKitPhotoAssetTransport: CloudPhotoAssetTransport {
     private let stagingDirectory: URL
 
     public init(containerIdentifier: String, routes: any HouseholdCloudRouteProvider,
-                stagingDirectory: URL? = nil) throws {
+                stagingDirectory: URL? = nil) {
         container = CKContainer(identifier: containerIdentifier)
         self.routes = routes
-        let root = stagingDirectory ?? FileManager.default.temporaryDirectory
+        self.stagingDirectory = stagingDirectory ?? FileManager.default.temporaryDirectory
             .appendingPathComponent("RomanescoCloudAssets", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        self.stagingDirectory = root
     }
 
     public func existingJPEGHashes(_ hashes: Set<String>, householdID: EntityID) async throws -> Set<String> {
@@ -166,25 +173,7 @@ public actor CloudKitPhotoAssetTransport: CloudPhotoAssetTransport {
     }
 
     public func uploadJPEG(_ data: Data, hash: String, householdID: EntityID) async throws {
-        guard InMemoryCloudPhotoAssetTransport.hash(data) == hash else {
-            throw DomainError.validation("Photo hash does not match its bytes.")
-        }
-        let route = try await routes.route(for: householdID)
-        let database = database(for: route.database)
-        let recordID = CKRecord.ID(recordName: "asset-\(hash)", zoneID: route.zoneID)
-        let fileURL = stagingDirectory.appendingPathComponent("upload-\(UUID().uuidString).jpg")
-        try data.write(to: fileURL, options: [.atomic])
-        defer { try? FileManager.default.removeItem(at: fileURL) }
-
-        let record = CKRecord(recordType: "PhotoAsset", recordID: recordID)
-        record["hash"] = hash as CKRecordValue
-        record["bytes"] = CKAsset(fileURL: fileURL)
-        do { _ = try await database.save(record) }
-        catch let error as CKError where error.code == .serverRecordChanged {
-            guard let serverHash = error.serverRecord?["hash"] as? String, serverHash == hash else {
-                throw DomainError.storage("Cloud photo identity collision.")
-            }
-        }
+        try await uploadJPEGs([hash: data], householdID: householdID)
     }
 
     public func uploadJPEGs(_ assets: [String: Data], householdID: EntityID) async throws {
@@ -196,7 +185,7 @@ public actor CloudKitPhotoAssetTransport: CloudPhotoAssetTransport {
         let database = database(for: route.database)
         for batch in Self.transferBatches(Array(assets)) {
             let directory = stagingDirectory.appendingPathComponent("upload-\(UUID().uuidString)", isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: directory) }
             let records = try batch.map { hash, data in
                 let fileURL = directory.appendingPathComponent("\(hash).jpg")
@@ -212,19 +201,7 @@ public actor CloudKitPhotoAssetTransport: CloudPhotoAssetTransport {
     }
 
     public func downloadJPEG(hash: String, householdID: EntityID) async throws -> Data? {
-        let route = try await routes.route(for: householdID)
-        let recordID = CKRecord.ID(recordName: "asset-\(hash)", zoneID: route.zoneID)
-        let record: CKRecord
-        do { record = try await database(for: route.database).record(for: recordID) }
-        catch let error as CKError where error.code == .unknownItem { return nil }
-        guard let asset = record["bytes"] as? CKAsset, let fileURL = asset.fileURL else {
-            throw DomainError.storage("Cloud photo record has no asset file.")
-        }
-        let data = try Data(contentsOf: fileURL)
-        guard InMemoryCloudPhotoAssetTransport.hash(data) == hash else {
-            throw DomainError.storage("Downloaded photo failed its integrity check.")
-        }
-        return data
+        try await downloadJPEGs(hashes: [hash], householdID: householdID)[hash]
     }
 
     public func downloadJPEGs(hashes: Set<String>, householdID: EntityID) async throws -> [String: Data] {

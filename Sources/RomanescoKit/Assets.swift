@@ -5,6 +5,7 @@ import ImageIO
 public protocol PhotoAssetStore: Sendable {
     func saveJPEG(_ data: Data) async throws -> String
     func saveJPEGBatch(_ assets: [String: Data]) async throws
+    func existingHashes(_ hashes: Set<String>) async throws -> Set<String>
     func data(for hash: String) async throws -> Data?
     func removeAll() async throws
 }
@@ -88,6 +89,9 @@ public actor FilePhotoAssetStore: PhotoAssetStore {
             throw error
         }
     }
+    public func existingHashes(_ hashes: Set<String>) -> Set<String> {
+        hashes.filter { FileManager.default.fileExists(atPath: directory.appendingPathComponent("\($0).jpg").path) }
+    }
     public func data(for hash: String) async throws -> Data? {
         let url = directory.appendingPathComponent("\(hash).jpg")
         return FileManager.default.fileExists(atPath: url.path) ? try Data(contentsOf: url) : nil
@@ -118,6 +122,7 @@ public actor InMemoryPhotoAssetStore: PhotoAssetStore {
         }
         values = candidate
     }
+    public func existingHashes(_ hashes: Set<String>) -> Set<String> { hashes.intersection(values.keys) }
     public func data(for hash: String) async throws -> Data? { values[hash] }
     public func removeAll() async throws { values.removeAll() }
 }

@@ -76,7 +76,9 @@ final class IntegrityRegressionTests: XCTestCase {
         sourceRecipe = try await source.saveRecipe(sourceRecipe, expectedRevision: sourceRecipe.revisionID)
         sourceRecipe.name = "Newest remote"
         _ = try await source.saveRecipe(sourceRecipe, expectedRevision: sourceRecipe.revisionID)
-        try await target.applyRemoteMutations(try await source.pendingMutations())
+        let transport = InMemoryMutationTransport()
+        _ = try await transport.upload(try await source.pendingMutations(), householdID: household.id)
+        try await SyncCoordinator(repository: target, transport: transport).synchronize()
 
         let conflicts = try await target.fetchConflictingRecipes()
         let revisions = try await target.recipeRevisions(id: sourceRecipe.id)
@@ -135,25 +137,6 @@ final class IntegrityRegressionTests: XCTestCase {
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: restored.categories.map { ($0.id, $0) }), [category.id: category])
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: restored.shoppingItems.map { ($0.id, $0) }), [item.id: item])
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: restored.meals.map { ($0.id, $0) }), [meal.id: meal])
-    }
-
-    func testLegacyJSONAtRepositoryPathIsDeletedAndReplacedBySQLite() async throws {
-        let directory = temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let file = directory.appendingPathComponent("store-v1.json")
-        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(StoreState.empty())) as? [String: Any])
-        object["schemaVersion"] = StoreState.currentSchemaVersion + 1
-        let bytes = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
-        try bytes.write(to: file)
-
-        let repository = try LocalRepository(fileURL: file)
-        let household = try await repository.currentHousehold()
-        XCTAssertNil(household)
-        let replacement = try Data(contentsOf: file)
-        XCTAssertTrue(replacement.starts(with: Data("SQLite format 3\0".utf8)))
-        XCTAssertNotEqual(replacement, bytes)
-        await repository.closeSQLiteForTesting()
     }
 
     func testLocalDateDatePickerBridgePreservesCivilDateAcrossExtremeTimeZones() throws {
@@ -287,7 +270,7 @@ final class IntegrityRegressionTests: XCTestCase {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let file = directory.appendingPathComponent("store-v1.json")
+        let file = directory.appendingPathComponent("store.sqlite")
         let corrupt = Data("{ definitely not a store".utf8)
         try corrupt.write(to: file)
 

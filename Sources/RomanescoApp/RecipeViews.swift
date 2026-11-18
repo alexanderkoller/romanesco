@@ -12,7 +12,7 @@ struct RecipeLibraryView: View {
     }
 
     var body: some View {
-        List(model.recipes) { recipe in
+        List(model.libraryResults) { recipe in
             NavigationLink(value: recipe.id) { RecipeRow(recipe: recipe) }
                 .listRowBackground(RomanescoTheme.surface)
                 .accessibilityIdentifier("recipes.row.\(recipe.id.uuidString)")
@@ -30,7 +30,7 @@ struct RecipeLibraryView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
 #endif
         .overlay {
-            if model.recipes.isEmpty {
+            if model.libraryResults.isEmpty {
                 RomanescoEmptyState(
                     title: hasActiveFilters ? String(localized: "Keine Treffer") : String(localized: "Noch keine Rezepte"),
                     systemImage: "book.closed",
@@ -142,23 +142,13 @@ struct RecipeImage: View {
         Group {
             if let reference = recipe.photos.first(where: { $0.role == .primary }) ?? recipe.photos.first {
                 LocalPhotoView(reference: reference, loadingMode: photoLoadingMode)
-            } else if let originalJSON = recipe.originalJSON {
-                LegacyRecipePhotoView(
-                    originalJSON: originalJSON,
-                    cacheIdentity: "legacy:\(recipe.id.uuidString):\(recipe.revisionID.uuidString)",
-                    loadingMode: photoLoadingMode
-                )
+            } else {
+                ZStack {
+                    RomanescoTheme.wash
+                    Image(systemName: "photo").foregroundStyle(RomanescoTheme.secondaryInk)
+                }
             }
-            else { ZStack { RomanescoTheme.wash; Image(systemName: "photo").foregroundStyle(RomanescoTheme.secondaryInk) } }
         }
-    }
-}
-
-extension Recipe {
-    var primaryImageData: Data? {
-        guard let originalJSON, let object = try? JSONSerialization.jsonObject(with: originalJSON) as? [String: Any],
-              let value = object["photo_data"] as? String else { return nil }
-        return Data(base64Encoded: value)
     }
 }
 
@@ -220,7 +210,7 @@ struct RecipeDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
 #if os(macOS)
-                if !recipe.photos.isEmpty || recipe.primaryImageData != nil {
+                if !recipe.photos.isEmpty {
                     recipeHero(recipe)
                 }
 #else

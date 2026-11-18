@@ -130,7 +130,7 @@ final class ImportArchiveAdversarialTests: XCTestCase {
         <script type="application/ld+json">{"@graph":[{"@type":"Recipe","name":"Graph"}]}</script>
         """
         let values = try JSONLDRecipeParser.recipes(in: html, householdID: household.id, sourceURL: URL(string: "https://example.com/path")!)
-        XCTAssertEqual(values.map(\.name), ["Object", "Array", "Graph"])
+        XCTAssertEqual(values.map(\.recipe.name), ["Object", "Array", "Graph"])
     }
 
     func testJSONLDSkipsMalformedScriptsNonRecipesAndNamelessRecipes() throws {
@@ -145,11 +145,21 @@ final class ImportArchiveAdversarialTests: XCTestCase {
     func testJSONLDMapsInstructionShapesYieldAndRelativeImage() throws {
         let html = #"<script type="application/ld+json">{"@type":"Recipe","name":"Shapes","recipeYield":["2","Portionen"],"recipeIngredient":["1 Ei","Salz"],"recipeInstructions":["Start",{"text":"Mix"},{"itemListElement":[{"text":"Bake"}]}],"image":{"url":"../img/a.jpg"}}</script>"#
         let values = try JSONLDRecipeParser.recipes(in: html, householdID: household.id, sourceURL: URL(string: "https://example.com/recipes/one")!)
-        let recipe = try XCTUnwrap(values.first)
+        let draft = try XCTUnwrap(values.first)
+        let recipe = draft.recipe
         XCTAssertEqual(recipe.rawIngredients, "1 Ei\nSalz")
         XCTAssertEqual(recipe.directions, "Start\n\nMix\n\nBake")
         XCTAssertEqual(recipe.servingsText, "2, Portionen")
-        XCTAssertEqual(recipe.photos.first?.assetHash, "remote:https://example.com/img/a.jpg")
+        XCTAssertTrue(recipe.photos.isEmpty)
+        XCTAssertEqual(draft.imageURL?.absoluteString, "https://example.com/img/a.jpg")
+    }
+
+    func testSingleStructuredStepAndSection() throws {
+        for instruction in [#"{"text":"Simmer"}"#, #"{"itemListElement":{"text":"Simmer"}}"#] {
+            let html = #"<script type="application/ld+json">{"@type":"Recipe","name":"Soup","recipeInstructions":\#(instruction)}</script>"#
+            let drafts = try JSONLDRecipeParser.recipes(in: html, householdID: household.id, sourceURL: URL(string: "https://example.com")!)
+            XCTAssertEqual(drafts.first?.recipe.directions, "Simmer")
+        }
     }
 
     func testPlainTextHandlesCRLFUnicodeSectionsAndSource() throws {
@@ -284,6 +294,16 @@ final class ImportArchiveAdversarialTests: XCTestCase {
         let result = try PaprikaArchiveImporter.decode(archive, household: household)
         XCTAssertEqual(result.recipes.map(\.name), ["Synthetic"])
         XCTAssertFalse(FileManager.default.fileExists(atPath: temp.path), "Archive names must never be written to disk")
+    }
+
+    func testArchiveChargesExpandedJSONAgainstCombinedBudget() throws {
+        let json = try jsonData(["name": "Soup", "notes": String(repeating: "a", count: 4000)])
+        let payload = try gzip(json)
+        let archive = makeZIP(entries: [.init(name: "a.paprikarecipe", payload: payload),
+                                        .init(name: "b.paprikarecipe", payload: payload)])
+        XCTAssertLessThan(payload.count * 2, json.count)
+        XCTAssertThrowsError(try PaprikaArchiveImporter.decode(archive, household: household, expandedLimit: json.count))
+        XCTAssertEqual(try PaprikaArchiveImporter.decode(archive, household: household, expandedLimit: json.count * 2).recipes.count, 2)
     }
 
     private func jsonData(_ value: Any) throws -> Data { try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]) }

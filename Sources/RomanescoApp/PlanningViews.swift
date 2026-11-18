@@ -305,11 +305,12 @@ struct PlanningView: View {
     private func dropMeal(_ meal: MealEntry, on day: LocalDate) {
         let siblings = orderedMeals(on: day)
         if day == meal.date, siblings.last?.id == meal.id { return }
-        guard let moved = appending(meal, to: day) else { return }
+        var moved = meal
+        moved.date = day
         pendingMove = moved
         drag.enabled = false
         Task {
-            if !(await model.save(moved, expectedRevision: meal.revisionID)) {
+            if !(await model.appendMeal(moved, expectedRevision: meal.revisionID)) {
                 await model.refreshMeals(from: weekStart, through: PlanningCalendar.adding(days: 6, to: weekStart))
             }
             pendingMove = nil
@@ -368,22 +369,14 @@ struct PlanningView: View {
     }
 
     private func orderedMeals(on date: LocalDate) -> [MealEntry] {
-        var meals = model.meals
+        var meals = model.meals.filter { $0.date == date }.sorted(by: MealEntry.precedesInDay)
 #if os(iOS)
         if let pendingMove {
             meals.removeAll { $0.id == pendingMove.id }
-            meals.append(pendingMove)
+            if pendingMove.date == date { meals.append(pendingMove) }
         }
 #endif
         return meals
-            .filter { $0.date == date }
-            .sorted {
-                if $0.position != $1.position { return $0.position < $1.position }
-                if $0.slot != $1.slot {
-                    return MealSlot.allCases.firstIndex(of: $0.slot)! < MealSlot.allCases.firstIndex(of: $1.slot)!
-                }
-                return $0.id.uuidString < $1.id.uuidString
-            }
     }
 
     private func move(_ meal: MealEntry, by offset: Int) {
@@ -393,39 +386,18 @@ struct PlanningView: View {
         guard ordered.indices.contains(destination) else { return }
         ordered.swapAt(source, destination)
         Task {
-            for (index, original) in ordered.enumerated() {
-                let position = Int64(index) * 1_024
-                guard original.position != position else { continue }
-                var updated = original
-                updated.position = position
-                guard await model.save(updated, expectedRevision: original.revisionID) else {
-                    refresh()
-                    return
-                }
-            }
+            await model.reorderMeals(ordered)
             refresh()
         }
     }
 
     private func move(_ meal: MealEntry, to date: LocalDate) {
-        guard meal.date != date, let updated = appending(meal, to: date) else { return }
-        Task {
-            if await model.save(updated, expectedRevision: meal.revisionID) {
-                refresh()
-            }
-        }
-    }
-
-    private func appending(_ meal: MealEntry, to day: LocalDate) -> MealEntry? {
-        let last = orderedMeals(on: day).last { $0.id != meal.id }?.position ?? -1_024
-        guard last < Int64.max else {
-            model.errorMessage = String(localized: "Die letzte Mahlzeit dieses Tages hat bereits die höchste mögliche Position.")
-            return nil
-        }
+        guard meal.date != date else { return }
         var updated = meal
-        updated.date = day
-        updated.position = min(last, Int64.max - 1_024) + 1_024
-        return updated
+        updated.date = date
+        Task {
+            if await model.appendMeal(updated, expectedRevision: meal.revisionID) { refresh() }
+        }
     }
 
     private func moveWeek(_ delta: Int) {

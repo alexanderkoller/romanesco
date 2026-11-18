@@ -2,20 +2,6 @@ import XCTest
 @testable import RomanescoKit
 
 final class M4IntegrationTests: XCTestCase {
-    func testLegacyStoreWithoutM3CollectionsMigratesToEmptyCollections() throws {
-        let encoded = try JSONEncoder.storage.encode(StoreState.empty(deviceID: UUID()))
-        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
-        object.removeValue(forKey: "meals")
-        object.removeValue(forKey: "recipeRevisions")
-        object.removeValue(forKey: "conflictingRecipeIDs")
-
-        let legacy = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
-        let restored = try JSONDecoder.storage.decode(StoreState.self, from: legacy)
-        XCTAssertTrue(restored.meals.isEmpty)
-        XCTAssertTrue(restored.recipeRevisions.isEmpty)
-        XCTAssertTrue(restored.conflictingRecipeIDs.isEmpty)
-    }
-
     func testLocalDateSurvivesDSTAndTimeZoneChanges() throws {
         var berlin = Calendar(identifier: .gregorian)
         berlin.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin"))

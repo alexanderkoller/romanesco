@@ -6,6 +6,9 @@ final class ReleaseImportMeasurementAdversarialTests: XCTestCase {
     func testDurationStorageRejectsStructurallyEmptyAndOverflowingISOValues() {
         XCTAssertEqual(RecipeDurationFormatting.storageText("  pt4h30m  "), "PT4H30M")
         XCTAssertEqual(RecipeDurationFormatting.durationSeconds("P2DT3H4M5S"), 183_845)
+        XCTAssertNil(RecipeDurationFormatting.durationSeconds("P9223372036854775807D"))
+        XCTAssertNil(RecipeDurationFormatting.durationSeconds("PT1M9223372036854775807S"))
+        XCTAssertNil(RecipeDurationFormatting.durationSeconds("P9223372036854775808DT1S"))
         XCTAssertNil(RecipeDurationFormatting.durationSeconds("P"))
         XCTAssertNil(RecipeDurationFormatting.durationSeconds("PT"))
         XCTAssertNil(RecipeDurationFormatting.durationSeconds("P9223372036854775808D"))
@@ -66,6 +69,19 @@ final class ReleaseImportMeasurementAdversarialTests: XCTestCase {
         let rows = IngredientMeasurementAggregator.aggregate(contributions, system: .metric)
         XCTAssertEqual(rows.map(\.displayText), ["500 ml Wasser"])
         XCTAssertEqual(rows.first?.contributions.count, 2)
+    }
+
+    func testKeepOriginalCupDecisionAgreesAcrossRecipesAndShopping() {
+        let decision = CupWeightDecision(ingredientIdentity: "flour", kind: .keepOriginal)
+        let decisions = ["flour": decision]
+        let lines = ["1 cup flour", "1-2 cups flour", "120 g flour"]
+        let rows = IngredientMeasurementAggregator.aggregate(
+            lines.map { IngredientMeasurementContribution(id: UUID(), rawText: $0) },
+            system: .metric, decisions: decisions
+        )
+        let displayed = lines.map { IngredientMeasurementFormatter.display($0, system: .metric, decisions: decisions).text }
+        XCTAssertEqual(Set(rows.map(\.displayText)), Set(displayed))
+        XCTAssertEqual(Set(rows.compactMap(\.unit)), [.cup, .gram])
     }
 
     func testCorrectedVolumeDecisionMergesCupWithMetricVolumeWithoutMass() {

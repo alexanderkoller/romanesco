@@ -69,7 +69,7 @@ final class PhotoAssetTests: XCTestCase {
         XCTAssertEqual(report.missingHashes, [hash])
     }
 
-    func testPhotoSynchronizationIgnoresDeletedAndForeignRecipes() async throws {
+    func testPhotoSynchronizationIncludesTrashAndIgnoresForeignRecipes() async throws {
         let householdID = UUID()
         let hash = String(repeating: "b", count: 64)
         var deleted = Recipe(
@@ -81,7 +81,7 @@ final class PhotoAssetTests: XCTestCase {
         let foreign = Recipe(
             householdID: UUID(),
             name: "Foreign",
-            photos: [PhotoReference(assetHash: hash)]
+            photos: [PhotoReference(assetHash: String(repeating: "c", count: 64))]
         )
 
         let report = try await PhotoAssetSynchronizer(
@@ -89,7 +89,7 @@ final class PhotoAssetTests: XCTestCase {
             cloud: InMemoryCloudPhotoAssetTransport()
         ).synchronize(recipes: [deleted, foreign], householdID: householdID)
 
-        XCTAssertEqual(report, PhotoAssetSyncReport(uploadedCount: 0, downloadedCount: 0, missingHashes: []))
+        XCTAssertEqual(report, PhotoAssetSyncReport(uploadedCount: 0, downloadedCount: 0, missingHashes: [hash]))
     }
 
     func testRemoveAllDeletesEverySavedPhotoIsIdempotentAndStoreRemainsUsable() async throws {

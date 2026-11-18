@@ -57,28 +57,26 @@ final class LocalizationCatalogTests: XCTestCase {
     }
 
     func testExplicitLocalizedStringKeysExistInCatalog() throws {
-        let catalogData = try Data(contentsOf: catalogURL(named: "Localizable"))
-        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: catalogData) as? [String: Any])
-        let catalog = try XCTUnwrap(root["strings"] as? [String: Any])
-        let expression = try NSRegularExpression(pattern: #"String\(localized:\s*\"([^\"]+)\""#)
         let sourceDirectory = repositoryRoot.appendingPathComponent("Sources/RomanescoApp")
-        let sourceURLs = try FileManager.default.contentsOfDirectory(
-            at: sourceDirectory,
-            includingPropertiesForKeys: nil
-        ).filter { $0.pathExtension == "swift" }
-        var missing: [String] = []
-
-        for sourceURL in sourceURLs {
-            let source = try String(contentsOf: sourceURL, encoding: .utf8)
-            let range = NSRange(source.startIndex..., in: source)
-            for match in expression.matches(in: source, range: range) {
-                guard let keyRange = Range(match.range(at: 1), in: source) else { continue }
-                let key = String(source[keyRange])
-                if catalog[key] == nil { missing.append("\(sourceURL.lastPathComponent): \(key)") }
+        let sourceURLs = try FileManager.default.contentsOfDirectory(at: sourceDirectory, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" }
+        let sources = try sourceURLs.map { ($0.lastPathComponent, try String(contentsOf: $0, encoding: .utf8)) }
+        let calls = [
+            ("Localizable", #"String\(localized:\s*"([^"]+)""#),
+            ("Generated", #"\b(?:text|format)\(\s*"([^"]+)"\s*,\s*table:\s*"Generated""#)
+        ]
+        for (table, pattern) in calls {
+            let data = try Data(contentsOf: catalogURL(named: table))
+            let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            let catalog = try XCTUnwrap(root["strings"] as? [String: Any])
+            let expression = try NSRegularExpression(pattern: pattern)
+            for (filename, source) in sources {
+                for match in expression.matches(in: source, range: NSRange(source.startIndex..., in: source)) {
+                    let key = (source as NSString).substring(with: match.range(at: 1))
+                    XCTAssertNotNil(catalog[key], "Missing \(table) key \(key) in \(filename)")
+                }
             }
         }
-
-        XCTAssertTrue(missing.isEmpty, missing.sorted().joined(separator: "\n"))
     }
 
     func testLocalizedPresentationDoesNotChangePersistedGermanRawValues() {

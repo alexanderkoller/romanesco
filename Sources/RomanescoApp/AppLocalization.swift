@@ -26,6 +26,9 @@ enum RomanescoLocalization {
     }
 
     static func errorMessage(_ error: Error) -> String {
+        if let missing = error as? MissingCloudPhotosError {
+            return format("error.photoMissingCloud", table: "Generated", missing.count)
+        }
         guard let domainError = error as? DomainError else { return error.localizedDescription }
         if case .privateNetworkURL(let host) = domainError {
             return format("error.privateNetworkURL", table: "Generated", host)

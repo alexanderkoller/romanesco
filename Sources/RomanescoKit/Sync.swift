@@ -39,31 +39,28 @@ public enum CloudActivationDecision: Equatable, Sendable {
     }
 }
 
-public protocol MutationTransport: Sendable {
-    func prepare(householdID: EntityID) async throws
-    func upload(_ mutations: [Mutation], householdID: EntityID) async throws -> Set<EntityID>
-    func fetch(householdID: EntityID) async throws -> [Mutation]
-    /// Replays the complete mutation history for bootstrapping an empty local
-    /// repository. Device-local incremental checkpoints must not suppress it.
-    func fetchAll(householdID: EntityID) async throws -> [Mutation]
-    /// Commits the transport checkpoint produced by the preceding fetch. The
-    /// coordinator calls this only after every fetched mutation was applied,
-    /// so a crash or repository failure safely replays an idempotent batch.
-    func acknowledgeFetchedChanges(householdID: EntityID) async throws
-}
+public struct FetchedMutations: Sendable {
+    public let mutations: [Mutation]
+    /// Captures the cursor for exactly this batch. A fetch used for preview never commits it.
+    public let acknowledge: @Sendable () async throws -> Void
 
-public extension MutationTransport {
-    func fetchAll(householdID: EntityID) async throws -> [Mutation] {
-        try await fetch(householdID: householdID)
+    public init(_ mutations: [Mutation], acknowledge: @escaping @Sendable () async throws -> Void = {}) {
+        self.mutations = mutations
+        self.acknowledge = acknowledge
     }
 }
 
-public extension MutationTransport {
-    func acknowledgeFetchedChanges(householdID: EntityID) async throws {}
+public protocol MutationTransport: Sendable {
+    func prepare(householdID: EntityID) async throws
+    func upload(_ mutations: [Mutation], householdID: EntityID) async throws -> Set<EntityID>
+    func fetchChanges(householdID: EntityID, fullHistory: Bool) async throws -> FetchedMutations
+    func bootstrapIsComplete(householdID: EntityID) async throws -> Bool
+    func completeBootstrap(householdID: EntityID) async throws
 }
 
 public actor InMemoryMutationTransport: MutationTransport {
     private var mutations: [EntityID: [EntityID: Mutation]] = [:]
+    private var completedBootstraps: Set<EntityID> = []
     public init() {}
     public func prepare(householdID: EntityID) async throws { mutations[householdID, default: [:]] = mutations[householdID, default: [:]] }
     public func upload(_ values: [Mutation], householdID: EntityID) async throws -> Set<EntityID> {
@@ -77,64 +74,102 @@ public actor InMemoryMutationTransport: MutationTransport {
         return accepted
     }
     public func fetch(householdID: EntityID) async throws -> [Mutation] { Array(mutations[householdID, default: [:]].values) }
+    public func fetchChanges(householdID: EntityID, fullHistory: Bool) async throws -> FetchedMutations {
+        FetchedMutations(try await fetch(householdID: householdID))
+    }
+    public func bootstrapIsComplete(householdID: EntityID) -> Bool { completedBootstraps.contains(householdID) }
+    public func completeBootstrap(householdID: EntityID) { completedBootstraps.insert(householdID) }
+
 }
 
 public actor SyncCoordinator {
     private let repository: any RecipeRepository
+    private let photos: PhotoAssetSynchronizer?
     private let transport: any MutationTransport
-    public init(repository: any RecipeRepository, transport: any MutationTransport) {
-        self.repository = repository; self.transport = transport
-    }
+    private var active = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
 
-    /// Creates or validates the remote scope without uploading local mutations.
-    /// This lets callers stage and verify referenced assets before publishing
-    /// recipe records that point at them.
-    public func prepare(householdID: EntityID) async throws {
-        try await transport.prepare(householdID: householdID)
-    }
-
-    /// Ensures a newly selected CloudKit environment has a complete bootstrap
-    /// even when this repository's ordinary outbox was acknowledged in another
-    /// environment. Existing remote households keep using incremental sync.
-    public func ensureRemoteBootstrap() async throws {
-        guard let household = try await repository.currentHousehold() else { return }
-        try await transport.prepare(householdID: household.id)
-        let remote = try await transport.fetchAll(householdID: household.id)
-        guard !remote.contains(where: { $0.entityKind == .household }) else { return }
-
-        let portable = try await repository.exportHousehold()
-        var snapshotState = StoreState.empty()
-        try snapshotState.restorePortableForSyncSnapshot(portable)
-        let snapshot = snapshotState.outbox
-        let accepted = try await transport.upload(snapshot, householdID: household.id)
-        guard accepted.count == snapshot.count else {
-            throw DomainError.storage("CloudKit accepted only part of the collection bootstrap.")
+    private func acquire() async {
+        if active {
+            await withCheckedContinuation { waiters.append($0) }
+        } else {
+            active = true
         }
     }
 
-    public func synchronize() async throws {
+    private func release() {
+        if waiters.isEmpty { active = false }
+        else { waiters.removeFirst().resume() }
+    }
+
+    public init(repository: any RecipeRepository, transport: any MutationTransport, photos: PhotoAssetSynchronizer? = nil) {
+        self.repository = repository
+        self.transport = transport
+        self.photos = photos
+    }
+
+    private func bootstrapIfNeeded(householdID: EntityID) async throws {
+        guard try await !transport.bootstrapIsComplete(householdID: householdID) else { return }
+        let snapshot = try await repository.bootstrapMutations()
+        try await stagePhotos(for: snapshot, householdID: householdID)
+        let accepted = try await transport.upload(snapshot, householdID: householdID)
+        guard accepted == Set(snapshot.map(\.id)) else {
+            throw DomainError.storage("CloudKit accepted only part of the collection bootstrap.")
+        }
+        try await transport.completeBootstrap(householdID: householdID)
+    }
+
+    public func synchronize(ensuringBootstrap: Bool = false) async throws {
+        await acquire()
+        defer { release() }
+        try Task.checkCancellation()
+        try await synchronizeCurrentHousehold(ensuringBootstrap: ensuringBootstrap)
+    }
+
+    private func synchronizeCurrentHousehold(ensuringBootstrap: Bool = false) async throws {
         guard let household = try await repository.currentHousehold() else { return }
         try await transport.prepare(householdID: household.id)
+        if ensuringBootstrap { try await bootstrapIfNeeded(householdID: household.id) }
         let pending = try await repository.pendingMutations()
+        try await stagePhotos(for: pending, householdID: household.id)
         let accepted = try await transport.upload(pending, householdID: household.id)
+        let fetched = try await transport.fetchChanges(householdID: household.id, fullHistory: false)
+        if !fetched.mutations.isEmpty { try await repository.applyRemoteMutations(fetched.mutations) }
         if !accepted.isEmpty { try await repository.acknowledgeMutations(accepted) }
-        let fetched = try await transport.fetch(householdID: household.id)
-        if !fetched.isEmpty { try await repository.applyRemoteMutations(fetched) }
-        try await transport.acknowledgeFetchedChanges(householdID: household.id)
+        if let photos {
+            let hashes = try await repository.fetchPhotoHashes(householdID: household.id)
+            try await verify(photos.downloadMissing(hashes: hashes, householdID: household.id))
+        }
+        try await fetched.acknowledge()
+    }
+
+    private func stagePhotos(for mutations: [Mutation], householdID: EntityID) async throws {
+        guard let photos else { return }
+        let recipes = try mutations.filter { $0.entityKind == .recipe }.map {
+            try JSONDecoder.storage.decode(Recipe.self, from: $0.payload)
+        }
+        let hashes = PhotoAssetSynchronizer.referencedHashes(in: recipes, householdID: householdID)
+        try await verify(photos.synchronize(hashes: hashes, householdID: householdID))
+    }
+
+    private func verify(_ report: PhotoAssetSyncReport) throws {
+        guard report.missingHashes.isEmpty else { throw MissingCloudPhotosError(count: report.missingHashes.count) }
     }
 
     /// Bootstraps a newly accepted shared household before the local store has a
     /// Household value. The owner's household mutation establishes local scope;
     /// normal bidirectional synchronization can then continue.
     public func synchronize(householdID: EntityID) async throws {
+        await acquire()
+        defer { release() }
         try await transport.prepare(householdID: householdID)
-        let fetched = try await transport.fetchAll(householdID: householdID)
-        if !fetched.isEmpty { try await repository.applyRemoteMutations(fetched) }
+        let fetched = try await transport.fetchChanges(householdID: householdID, fullHistory: true)
+        if !fetched.mutations.isEmpty { try await repository.applyRemoteMutations(fetched.mutations) }
         guard try await repository.currentHousehold()?.id == householdID else {
             throw DomainError.cloudBootstrapUnavailable
         }
-        try await transport.acknowledgeFetchedChanges(householdID: householdID)
-        try await synchronize()
+        try await fetched.acknowledge()
+        try await synchronizeCurrentHousehold()
     }
 }
 
@@ -157,7 +192,7 @@ public actor CloudKitMutationTransport: MutationTransport {
     private let checkpointNamespace: String
     private let routes: any HouseholdCloudRouteProvider
     private let checkpointStore: CloudMutationCheckpointStore
-    private var pendingChangeTokens: [String: CKServerChangeToken] = [:]
+    private static let bootstrapRecordName = "romanesco-bootstrap-complete-v1"
 
     public init(containerIdentifier: String, routes: any HouseholdCloudRouteProvider,
                 checkpointStore: CloudMutationCheckpointStore = CloudMutationCheckpointStore(),
@@ -284,48 +319,57 @@ public actor CloudKitMutationTransport: MutationTransport {
         return accepted
     }
 
-    public func fetch(householdID: EntityID) async throws -> [Mutation] {
-        let route = try await routes.route(for: householdID)
-        let key = checkpointKey(route: route)
-        let savedToken = try await checkpointStore.token(forKey: key)
+    private func bootstrapIsComplete(route: HouseholdCloudRoute) async throws -> Bool {
+        let id = CKRecord.ID(recordName: Self.bootstrapRecordName, zoneID: route.zoneID)
         do {
-            let result = try await fetchChanges(route: route, since: savedToken, householdID: householdID)
-            pendingChangeTokens[key] = result.token
-            return result.mutations
-        } catch let error as CKError where error.code == .changeTokenExpired && savedToken != nil {
-            // CloudKit can expire old tokens. Clear only this route's token and
-            // replay the zone; repository mutation IDs make the fallback safe.
-            try await checkpointStore.removeToken(forKey: key)
-            let result = try await fetchChanges(route: route, since: nil, householdID: householdID)
-            pendingChangeTokens[key] = result.token
-            return result.mutations
+            let record = try await database(for: route.database).record(for: id)
+            guard record.recordType == "Mutation",
+                  record["householdID"] as? String == route.householdID.uuidString else {
+                throw DomainError.storage("Invalid collection bootstrap marker.")
+            }
+            return true
+        } catch let error as CKError where error.code == .unknownItem { return false }
+    }
+
+    public func bootstrapIsComplete(householdID: EntityID) async throws -> Bool {
+        let route = try await routes.route(for: householdID)
+        let complete = try await bootstrapIsComplete(route: route)
+        if !complete && route.role != .owner { throw DomainError.cloudBootstrapUnavailable }
+        return complete
+    }
+
+    public func completeBootstrap(householdID: EntityID) async throws {
+        let route = try await routes.route(for: householdID)
+        guard route.role == .owner else { throw DomainError.accessDenied }
+        let id = CKRecord.ID(recordName: Self.bootstrapRecordName, zoneID: route.zoneID)
+        let record = CKRecord(recordType: "Mutation", recordID: id)
+        record["householdID"] = householdID.uuidString as CKRecordValue
+        do { _ = try await database(for: route.database).save(record) }
+        catch let error as CKError where error.code == .serverRecordChanged {
+            guard try await bootstrapIsComplete(route: route) else { throw error }
         }
     }
 
-    public func fetchAll(householdID: EntityID) async throws -> [Mutation] {
+    public func fetchChanges(householdID: EntityID, fullHistory: Bool) async throws -> FetchedMutations {
         let route = try await routes.route(for: householdID)
+        if fullHistory {
+            guard try await bootstrapIsComplete(route: route) else { throw DomainError.cloudBootstrapUnavailable }
+        }
         let key = checkpointKey(route: route)
-        let result = try await fetchChanges(route: route, since: nil, householdID: householdID)
-        pendingChangeTokens[key] = result.token
-        return result.mutations
-    }
-
-    public func acknowledgeFetchedChanges(householdID: EntityID) async throws {
-        let route = try await routes.route(for: householdID)
-        let key = checkpointKey(route: route)
-        guard let token = pendingChangeTokens.removeValue(forKey: key) else { return }
-        try await checkpointStore.save(token, forKey: key)
-    }
-
-    /// Finds CloudKit zones that contain their own household bootstrap mutation.
-    /// This lets a new device recover when iCloud KVS still points at an older,
-    /// empty collection route. Callers must only auto-select an unambiguous result.
-    public func discoverBootstrapRoutes() async throws -> [HouseholdCloudRoute] {
-        try await discoverBootstrapCollections().map(\.route)
+        let token = fullHistory ? nil : try await checkpointStore.token(forKey: key)
+        let result: (mutations: [Mutation], token: CKServerChangeToken)
+        do {
+            result = try await fetchChanges(route: route, since: token, householdID: householdID)
+        } catch let error as CKError where error.code == .changeTokenExpired && token != nil {
+            result = try await fetchChanges(route: route, since: nil, householdID: householdID)
+        }
+        return FetchedMutations(result.mutations) { [checkpointStore, token = result.token] in
+            try await checkpointStore.save(token, forKey: key)
+        }
     }
 
     public func discoverBootstrapCollections() async throws -> [CloudCollectionCandidate] {
-        var candidates: [HouseholdCloudRoute] = []
+        var collections: [CloudCollectionCandidate] = []
         for (target, role) in [
             (HouseholdCloudDatabase.privateDatabase, HouseholdCloudRole.owner),
             (.sharedDatabase, .participant)
@@ -341,30 +385,24 @@ public actor CloudKitMutationTransport: MutationTransport {
                     ownerRecordName: zone.zoneID.ownerName
                 )
                 do {
+                    guard try await bootstrapIsComplete(route: route) else { continue }
                     let result = try await fetchChanges(route: route, since: nil, householdID: householdID)
-                    if result.mutations.contains(where: { $0.entityKind == .household }) {
-                        candidates.append(route)
+                    let repository = InMemoryRepository()
+                    try await repository.applyRemoteMutations(result.mutations)
+                    guard let household = try await repository.currentHousehold(), household.id == route.householdID else {
+                        continue
                     }
+                    let recipeCount = try await repository.fetchRecipes(query: RecipeQuery()).count
+                    collections.append(CloudCollectionCandidate(
+                        route: route,
+                        name: household.name,
+                        lastMutationAt: result.mutations.map(\.createdAt).max(),
+                        recipeCount: recipeCount
+                    ))
                 } catch let error as CKError where error.code == .unknownItem {
                     continue
                 }
             }
-        }
-        var collections: [CloudCollectionCandidate] = []
-        for route in candidates {
-            let result = try await fetchChanges(route: route, since: nil, householdID: route.householdID)
-            let repository = InMemoryRepository()
-            try await repository.applyRemoteMutations(result.mutations)
-            guard let household = try await repository.currentHousehold(), household.id == route.householdID else {
-                continue
-            }
-            let recipeCount = try await repository.fetchRecipes(query: RecipeQuery()).count
-            collections.append(CloudCollectionCandidate(
-                route: route,
-                name: household.name,
-                lastMutationAt: result.mutations.map(\.createdAt).max(),
-                recipeCount: recipeCount
-            ))
         }
         return collections.sorted {
             ($0.lastMutationAt ?? .distantPast) > ($1.lastMutationAt ?? .distantPast)
@@ -444,7 +482,7 @@ public actor CloudKitMutationTransport: MutationTransport {
             )
             for result in page.modificationResultsByID.values {
                 let record = try result.get().record
-                guard record.recordType == "Mutation" else { continue }
+                guard record.recordType == "Mutation", record.recordID.recordName != Self.bootstrapRecordName else { continue }
                 values.append(try Self.decodeInlineMutation(record["payload"] as? Data,
                                                             expectedHouseholdID: householdID))
             }
@@ -490,7 +528,5 @@ public actor CloudMutationCheckpointStore {
         defaults.set(data, forKey: Self.defaultsPrefix + key)
     }
 
-    public func removeToken(forKey key: String) throws {
-        defaults.removeObject(forKey: Self.defaultsPrefix + key)
-    }
+
 }

@@ -3,20 +3,29 @@ import Foundation
 
 public enum PaprikaArchiveImporter {
     public static func decode(_ data: Data, household: Household) throws -> ImportedLibrary {
+        try decode(data, household: household, expandedLimit: 250_000_000)
+    }
+
+    static func decode(_ data: Data, household: Household, expandedLimit: Int) throws -> ImportedLibrary {
         let entries = try ZIPContainer(data: data).entries()
         guard entries.count <= 10_000 else { throw DomainError.validation("Archive contains too many entries.") }
-        var objects: [Any] = []
+        var builder = PaprikaImporter.Builder(household: household)
+        var foundRecipe = false
         var totalBytes = 0
         for entry in entries where entry.name.lowercased().hasSuffix(".paprikarecipe") {
             guard entry.uncompressedSize <= 5_000_000 else { throw DomainError.validation("A recipe entry exceeds 5 MB.") }
-            totalBytes += entry.uncompressedSize
-            guard totalBytes <= 250_000_000 else { throw DomainError.validation("Archive expands beyond 250 MB.") }
             let compressedRecipe = try entry.contents(in: data)
             let json = try GzipContainer.decode(compressedRecipe, maximumSize: 5_000_000)
-            objects.append(try JSONSerialization.jsonObject(with: json))
+            totalBytes += json.count
+            guard totalBytes <= expandedLimit else { throw DomainError.validation("Archive expands beyond 250 MB.") }
+            guard let object = try JSONSerialization.jsonObject(with: json) as? [String: Any] else {
+                throw DomainError.validation("Expected an array of Paprika recipes.")
+            }
+            try builder.append(object)
+            foundRecipe = true
         }
-        guard !objects.isEmpty else { throw DomainError.validation("Archive contains no Paprika recipes.") }
-        return try PaprikaImporter.decodeJSON(JSONSerialization.data(withJSONObject: objects), household: household)
+        guard foundRecipe else { throw DomainError.validation("Archive contains no Paprika recipes.") }
+        return builder.library
     }
 }
 

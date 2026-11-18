@@ -2,25 +2,6 @@ import XCTest
 @testable import RomanescoKit
 
 final class ConvergenceRegressionTests: XCTestCase {
-    func testLegacyPerFieldWinnerKeysCollapseToNewestEntityWinner() throws {
-        let device = UUID()
-        let entity = UUID()
-        let household = UUID()
-        let older = MutationVersion(Mutation(id: UUID(), householdID: household, entityKind: .recipe,
-                                             entityID: entity, fieldGroup: "content", payload: Data(),
-                                             logicalCounter: 2, deviceID: device, createdAt: .distantPast, schemaVersion: 1))
-        let newer = MutationVersion(Mutation(id: UUID(), householdID: household, entityKind: .recipe,
-                                             entityID: entity, fieldGroup: "deleted", payload: Data(),
-                                             logicalCounter: 3, deviceID: device, createdAt: .distantPast, schemaVersion: 1))
-        var state = StoreState.empty(deviceID: device)
-        state.winningVersions = [
-            "recipe:\(entity.uuidString):content": older,
-            "recipe:\(entity.uuidString):deleted": newer
-        ]
-        let decoded = try JSONDecoder.storage.decode(StoreState.self, from: JSONEncoder.storage.encode(state))
-        XCTAssertEqual(decoded.winningVersions, ["recipe:\(entity.uuidString)": newer])
-    }
-
     func testCategoryDeletionConvergesRecipeMembership() async throws {
         let transport = InMemoryMutationTransport()
         let source = InMemoryRepository()

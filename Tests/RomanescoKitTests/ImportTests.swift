@@ -95,11 +95,11 @@ final class ImportTests: XCTestCase {
         let html = #"<script type="application/ld+json">{"@graph":[{"@type":"Recipe","name":"Test","description":"Werblicher Vorspann","prepTime":"PT4H0M","cookTime":"PT0H30M","totalTime":"PT4H30M","recipeIngredient":["1 Ei"],"recipeInstructions":[{"@type":"HowToSection","itemListElement":[{"@type":"HowToStep","text":"Rühren"}]}]}]}</script>"#
         let values = try JSONLDRecipeParser.recipes(in: html, householdID: UUID(), sourceURL: URL(string: "https://example.com/r")!)
         XCTAssertEqual(values.count, 1)
-        XCTAssertEqual(values[0].directions, "Rühren")
-        XCTAssertTrue(values[0].descriptionText.isEmpty)
-        XCTAssertEqual(values[0].prepTimeText, "PT4H0M")
-        XCTAssertEqual(values[0].cookTimeText, "PT0H30M")
-        XCTAssertEqual(values[0].totalTimeText, "PT4H30M")
+        XCTAssertEqual(values[0].recipe.directions, "Rühren")
+        XCTAssertTrue(values[0].recipe.descriptionText.isEmpty)
+        XCTAssertEqual(values[0].recipe.prepTimeText, "PT4H0M")
+        XCTAssertEqual(values[0].recipe.cookTimeText, "PT0H30M")
+        XCTAssertEqual(values[0].recipe.totalTimeText, "PT4H30M")
     }
 
     func testPaprikaMappingAndJPEGHash() throws {

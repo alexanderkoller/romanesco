@@ -10,8 +10,8 @@ struct ClipboardImportView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
-    @State private var candidates: [Recipe] = []
-    @State private var reviewing: Recipe?
+    @State private var candidates: [ClipboardRecipeDraft] = []
+    @State private var reviewing: ClipboardRecipeDraft?
     @State private var loading = false
     @State private var importErrorMessage: String?
     var body: some View {
@@ -56,14 +56,14 @@ struct ClipboardImportView: View {
                         .disabled(loading || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityIdentifier("clipboardImport.analyze")
                 }
-                if !candidates.isEmpty { Section("Gefundene Rezepte") { ForEach(candidates) { value in Button(value.name) { reviewing = value } } } }
+                if !candidates.isEmpty { Section("Gefundene Rezepte") { ForEach(candidates) { value in Button(value.recipe.name) { reviewing = value } } } }
             }
             .romanescoScrollableBackground()
             .navigationTitle("Importieren")
             .romanescoInlineNavigationTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } } }
-            .sheet(item: $reviewing) { recipe in
-                ImportReviewView(recipe: recipe) { savedID in
+            .sheet(item: $reviewing) { draft in
+                ImportReviewView(draft: draft) { savedID in
                     candidates.removeAll { $0.id == savedID }
                     reviewing = nil
                     if candidates.isEmpty { dismiss() }
@@ -108,75 +108,73 @@ struct ClipboardImportView: View {
 struct ImportReviewView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    @State var recipe: Recipe
+    @State private var draft: ClipboardRecipeDraft
+    @State private var photoData: Data?
+    @State private var previewImage: RomanescoPlatformImage?
+    @State private var finishedPhotoLoad = false
+    @State private var saving = false
     let onSaved: (EntityID) -> Void
-    init(recipe: Recipe, onSaved: @escaping (EntityID) -> Void) {
-        var normalized = recipe
-        normalized.directions = RecipeDirectionFormatting.withBlankLines(recipe.directions)
-        _recipe = State(initialValue: normalized)
+
+    init(draft: ClipboardRecipeDraft, onSaved: @escaping (EntityID) -> Void) {
+        _draft = State(initialValue: draft)
         self.onSaved = onSaved
     }
+
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Rezepttitel", text: $recipe.name)
+                    TextField("Rezepttitel", text: $draft.recipe.name)
                         .font(.title2.bold())
                         .accessibilityIdentifier("importReview.title")
                 }
-                if hasImportImage {
-                    Section { ImportPhotoPreview(recipe: recipe) }
+                if draft.imageURL != nil {
+                    Section {
+                        Group {
+                            if let image = previewImage {
+                                Image(romanescoImage: image).resizable().scaledToFill()
+                            } else if finishedPhotoLoad {
+                                ContentUnavailableView("Bild nicht verfügbar", systemImage: "photo.badge.exclamationmark")
+                            } else {
+                                ProgressView("Bild wird geladen …")
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 220)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .accessibilityIdentifier("importReview.photo")
+                    }
                 }
-                Section("Zutaten") { TextEditor(text: $recipe.rawIngredients).frame(minHeight: 140) }
-                Section("Zubereitung") { TextEditor(text: $recipe.directions).frame(minHeight: 180) }
-                if let source = recipe.sourceURL { Section("Quelle") { Text(source.absoluteString).font(.footnote).textSelection(.enabled) } }
+                Section("Zutaten") { TextEditor(text: $draft.recipe.rawIngredients).frame(minHeight: 140) }
+                Section("Zubereitung") { TextEditor(text: $draft.recipe.directions).frame(minHeight: 180) }
+                if let source = draft.recipe.sourceURL { Section("Quelle") { Text(source.absoluteString).font(.footnote).textSelection(.enabled) } }
             }.romanescoScrollableBackground().navigationTitle("Import prüfen")
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Zurück") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("Sichern") { Task { if await model.save(recipe, expectedRevision: nil) { let savedID = recipe.id; dismiss(); onSaved(savedID) } } }.disabled(recipe.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).accessibilityIdentifier("importReview.save") } }
-        }
-    }
-
-    private var hasImportImage: Bool { !recipe.photos.isEmpty || recipe.primaryImageData != nil }
-}
-
-private struct ImportPhotoPreview: View {
-    @EnvironmentObject private var model: AppModel
-    let recipe: Recipe
-    @State private var remoteImage: RomanescoPlatformImage?
-    @State private var finishedRemoteLoad = false
-
-    private var remoteURL: URL? {
-        guard let value = recipe.photos.first(where: { $0.role == .primary }) ?? recipe.photos.first,
-              value.assetHash.hasPrefix("remote:") else { return nil }
-        return URL(string: String(value.assetHash.dropFirst("remote:".count)))
-    }
-
-    var body: some View {
-        Group {
-            if remoteURL != nil {
-                if let remoteImage {
-                    Image(romanescoImage: remoteImage).resizable().scaledToFill()
-                } else if finishedRemoteLoad {
-                    ContentUnavailableView("Bild nicht verfügbar", systemImage: "photo.badge.exclamationmark")
-                } else {
-                    ProgressView("Bild wird geladen …")
+                .task(id: draft.imageURL) {
+                    guard let url = draft.imageURL else { return }
+                    let bytes = await model.importPreviewPhotoData(from: url)
+                    guard !Task.isCancelled else { return }
+                    photoData = bytes
+                    previewImage = bytes.flatMap { romanescoImage(data: $0) }
+                    finishedPhotoLoad = true
                 }
-            } else {
-                RecipeImage(recipe: recipe)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 220)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .accessibilityIdentifier("importReview.photo")
-        .task(id: remoteURL) {
-            guard let remoteURL else { return }
-            remoteImage = nil
-            finishedRemoteLoad = false
-            if let data = await model.importPreviewPhotoData(from: remoteURL),
-               !Task.isCancelled {
-                remoteImage = romanescoImage(data: data)
-            }
-            if !Task.isCancelled { finishedRemoteLoad = true }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Zurück") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Sichern") {
+                            saving = true
+                            Task {
+                                defer { saving = false }
+                                if await model.saveClipboardDraft(draft, previewData: photoData) {
+                                    dismiss()
+                                    onSaved(draft.id)
+                                }
+                            }
+                        }
+                        .disabled(saving || (draft.imageURL != nil && !finishedPhotoLoad)
+                                  || draft.recipe.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("importReview.save")
+                    }
+                }
         }
     }
 }

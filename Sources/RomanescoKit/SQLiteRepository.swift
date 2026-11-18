@@ -10,16 +10,6 @@ final class SQLiteRepositoryStorage {
             at: databaseURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        if FileManager.default.fileExists(atPath: databaseURL.path),
-           Self.isJSONFile(databaseURL) {
-            try FileManager.default.removeItem(at: databaseURL)
-            let originalsURL = databaseURL.deletingLastPathComponent()
-                .appendingPathComponent("store-v1-originals", isDirectory: true)
-            if FileManager.default.fileExists(atPath: originalsURL.path) {
-                try FileManager.default.removeItem(at: originalsURL)
-            }
-        }
-
         database = try SQLiteDatabase(url: databaseURL)
         try SQLiteSchema.prepare(in: database)
         try ensureMetadata()
@@ -29,11 +19,6 @@ final class SQLiteRepositoryStorage {
     }
 
     deinit { database.close() }
-
-    private static func isJSONFile(_ url: URL) -> Bool {
-        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return false }
-        return (try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])) != nil
-    }
 
     static func removeDatabaseBundle(at url: URL) throws {
         let manager = FileManager.default
@@ -104,7 +89,7 @@ final class SQLiteRepositoryStorage {
         let count = try scalarCount("SELECT COUNT(*) FROM metadata")
         if count == 0 {
             try database.execute(
-                "INSERT INTO metadata(singleton, schema_version, device_id, logical_counter) VALUES(1, ?, ?, 0)",
+                "INSERT INTO metadata(singleton, schema_version, device_id, logical_counter) VALUES(1, ?, ?, 0) ON CONFLICT(singleton) DO NOTHING",
                 bind: { statement in
                     try statement.bind(Int64(SQLiteSchema.currentVersion), at: 1)
                     try statement.bind(Self.id(UUID()), at: 2)
@@ -150,6 +135,19 @@ final class SQLiteRepositoryStorage {
 
     func saveHouseholdMember(_ member: HouseholdMember) throws -> HouseholdMember {
         try database.transaction { try saveHouseholdMemberInTransaction(member) }
+    }
+
+    func fetchPhotoHashes(householdID: EntityID) throws -> Set<String> {
+        var hashes: Set<String> = []
+        try database.query(
+            """
+            SELECT DISTINCT p.asset_hash FROM recipe_photos p
+            JOIN recipes r ON r.id = p.recipe_id WHERE r.household_id = ?
+            """,
+            bind: { try $0.bind(Self.id(householdID), at: 1) },
+            row: { if let hash = $0.text(at: 0) { hashes.insert(hash) } }
+        )
+        return hashes
     }
 
     func fetchRecipes(query: RecipeQuery) throws -> [Recipe] {
@@ -476,6 +474,16 @@ final class SQLiteRepositoryStorage {
         try database.transaction { try inputs.map { try saveShoppingItemInTransaction($0) } }
     }
 
+    func editShoppingItems(_ edits: [ShoppingItemEdit]) throws {
+        try database.transaction {
+            for edit in edits {
+                if let changed = try edit.applying(to: shoppingItem(id: edit.original.id)) {
+                    _ = try saveShoppingItemInTransaction(changed)
+                }
+            }
+        }
+    }
+
     func deleteShoppingItem(id: EntityID) throws {
         try database.transaction { try deleteShoppingItemInTransaction(id: id) }
     }
@@ -526,6 +534,25 @@ final class SQLiteRepositoryStorage {
         }
     }
 
+    func appendMeal(_ input: MealEntry, expectedRevision: EntityID?) throws -> MealEntry {
+        try database.transaction {
+            let current = try meal(id: input.id)
+            guard current?.isDeleted != true, current?.revisionID == expectedRevision else {
+                throw DomainError.conflict
+            }
+            let day = try fetchMeals(from: input.date, through: input.date)
+            return try saveMealInTransaction(input.appended(to: day), expectedRevision: expectedRevision)
+        }
+    }
+
+    func reorderMeals(_ order: [MealEntry]) throws {
+        guard let date = order.first?.date else { return }
+        try database.transaction {
+            let changed = try MealEntry.reordered(order, current: fetchMeals(from: date, through: date))
+            for meal in changed { _ = try saveMealInTransaction(meal, expectedRevision: meal.revisionID) }
+        }
+    }
+
     func deleteMeal(id: EntityID) throws {
         try database.transaction {
             guard var value = try meal(id: id) else { throw DomainError.notFound }
@@ -537,13 +564,37 @@ final class SQLiteRepositoryStorage {
         }
     }
 
+    private func readWinningVersions() throws -> [String: MutationVersion] {
+        var winning: [String: MutationVersion] = [:]
+        try database.query("SELECT entity_kind, entity_id, counter, device_id, mutation_id FROM winning_versions") { statement in
+            guard let kind = statement.text(at: 0), let entityID = statement.text(at: 1),
+                  let deviceID = statement.text(at: 3), let mutationID = statement.text(at: 4) else {
+                throw DomainError.storage("A synchronization version is incomplete.")
+            }
+            winning["\(kind):\(entityID.uppercased())"] = MutationVersion(
+                counter: statement.int64(at: 2),
+                deviceID: try Self.parseID(deviceID),
+                mutationID: try Self.parseID(mutationID)
+            )
+        }
+        return winning
+    }
+
+    func bootstrapMutations() throws -> [Mutation] {
+        try database.transaction {
+            guard let household = try currentHousehold() else { throw DomainError.notFound }
+            return try StoreState.bootstrapMutations(from: readPortableHousehold(household), versions: readWinningVersions())
+        }
+    }
+
     func exportHousehold() throws -> PortableHousehold {
-        let state = try loadCompleteState()
-        return try state.portableExport()
+        try database.transaction {
+            guard let household = try currentHousehold() else { throw DomainError.notFound }
+            return try readPortableHousehold(household)
+        }
     }
 
     func restoreHousehold(_ portable: PortableHousehold) throws {
-        try PortableHouseholdCodec.validate(portable)
         try database.transaction {
             var state = try loadCompleteState()
             try state.restorePortable(portable)
@@ -674,17 +725,13 @@ final class SQLiteRepositoryStorage {
             throw DomainError.validation("Category name must contain 1–80 characters.")
         }
         guard input.parentID != input.id else { throw DomainError.validation("A category cannot contain itself.") }
-        if let current = try category(id: input.id), !current.isDeleted,
-           current.name == name, current.parentID == input.parentID,
-           current.sortPosition == input.sortPosition {
-            return current
-        }
         var value = input
         value.name = name
+        if let current = try category(id: value.id), current.hasSameContent(as: value) { return current }
         value.revisionID = UUID()
         value.updatedAt = .now
         try upsertCategory(value)
-        try enqueue(value, kind: .category, id: value.id, field: "content")
+        try enqueue(value, kind: .category, id: value.id, field: value.isDeleted ? "deleted" : "content")
         return value
     }
 
@@ -838,18 +885,10 @@ final class SQLiteRepositoryStorage {
             try upsertCategory(decodeRemoteEntity(RecipeCategory.self, from: mutation, householdID: \.householdID))
         case .shoppingItem:
             try upsertShoppingItem(decodeRemoteEntity(ShoppingItem.self, from: mutation, householdID: \.householdID))
-        case .shoppingBatch:
-            break
         case .shoppingListSettings:
-            if mutation.fieldGroup == "aisleOrder" {
-                try replaceAisleOrder(Aisle.normalizedOrder(
-                    try JSONDecoder.storage.decode([Aisle].self, from: mutation.payload)
-                ))
-            } else {
-                try replaceShoppingListSettings(
-                    JSONDecoder.storage.decode(ShoppingListSettings.self, from: mutation.payload).validated()
-                )
-            }
+            try replaceShoppingListSettings(
+                JSONDecoder.storage.decode(ShoppingListSettings.self, from: mutation.payload).validated()
+            )
         case .measurementDecision:
             if mutation.fieldGroup == "deleted" {
                 let deletion = try JSONDecoder.storage.decode(
@@ -1415,8 +1454,7 @@ final class SQLiteRepositoryStorage {
 
     // MARK: - Bulk state paths (restore and export)
 
-    private func loadCompleteState() throws -> StoreState {
-        let metadata = try readMetadata()
+    private func readPortableHousehold(_ household: Household) throws -> PortableHousehold {
         var recipes: [Recipe] = []
         try database.query(Self.recipeSelect + " FROM recipes r") { recipes.append(try Self.readRecipeBase($0)) }
         try hydrateRecipeRelations(&recipes, includeOriginalDocuments: true)
@@ -1428,6 +1466,18 @@ final class SQLiteRepositoryStorage {
         try database.query(Self.mealSelect) { meals.append(try Self.readMeal($0)) }
         var members: [HouseholdMember] = []
         try database.query(Self.householdMemberSelect) { members.append(try Self.readHouseholdMember($0)) }
+        let settings = try fetchShoppingListSettings()
+        return PortableHousehold(
+            household: household, recipes: recipes, categories: categories,
+            shoppingItems: shoppingItems, members: members, meals: meals,
+            aisleOrder: settings.aisleOrder, aisleCustomizations: settings.aisleCustomizations,
+            measurementDecisions: try fetchMeasurementDecisions()
+        )
+    }
+
+    private func loadCompleteState() throws -> StoreState {
+        let metadata = try readMetadata()
+        let portable = try currentHousehold().map(readPortableHousehold)
         let analyses = try fetchRecipePlanningAnalyses()
 
         var revisions: [EntityID: [RecipeRevision]] = [:]
@@ -1444,32 +1494,20 @@ final class SQLiteRepositoryStorage {
         let importRunIDs = try readIDSet(table: "import_run_ids", column: "id")
         let applied = try readIDSet(table: "applied_mutations", column: "mutation_id")
         let outbox = try pendingMutations()
-        var winning: [String: MutationVersion] = [:]
-        try database.query("SELECT entity_kind, entity_id, counter, device_id, mutation_id FROM winning_versions") { statement in
-            guard let kind = statement.text(at: 0), let entityID = statement.text(at: 1),
-                  let deviceID = statement.text(at: 3), let mutationID = statement.text(at: 4) else {
-                throw DomainError.storage("A synchronization version is incomplete.")
-            }
-            winning["\(kind):\(entityID.uppercased())"] = MutationVersion(
-                counter: statement.int64(at: 2),
-                deviceID: try Self.parseID(deviceID),
-                mutationID: try Self.parseID(mutationID)
-            )
-        }
+        let winning = try readWinningVersions()
         return StoreState(
-            schemaVersion: StoreState.currentSchemaVersion,
             deviceID: metadata.deviceID,
             logicalCounter: metadata.logicalCounter,
-            household: try currentHousehold(),
-            members: Dictionary(uniqueKeysWithValues: members.map { ($0.id, $0) }),
-            recipes: Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0) }),
-            categories: Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0) }),
+            household: portable?.household,
+            members: Dictionary(uniqueKeysWithValues: (portable?.members ?? []).map { ($0.id, $0) }),
+            recipes: Dictionary(uniqueKeysWithValues: (portable?.recipes ?? []).map { ($0.id, $0) }),
+            categories: Dictionary(uniqueKeysWithValues: (portable?.categories ?? []).map { ($0.id, $0) }),
             recipePlanningAnalyses: Dictionary(uniqueKeysWithValues: analyses.map { ($0.id, $0) }),
-            shoppingItems: Dictionary(uniqueKeysWithValues: shoppingItems.map { ($0.id, $0) }),
-            meals: Dictionary(uniqueKeysWithValues: meals.map { ($0.id, $0) }),
-            aisleOrder: try fetchAisleOrder(),
-            aisleCustomizations: try fetchShoppingListSettings().aisleCustomizations,
-            measurementDecisions: try fetchMeasurementDecisions(),
+            shoppingItems: Dictionary(uniqueKeysWithValues: (portable?.shoppingItems ?? []).map { ($0.id, $0) }),
+            meals: Dictionary(uniqueKeysWithValues: (portable?.meals ?? []).map { ($0.id, $0) }),
+            aisleOrder: portable?.aisleOrder ?? Aisle.defaultOrder,
+            aisleCustomizations: portable?.aisleCustomizations ?? [:],
+            measurementDecisions: portable?.measurementDecisions ?? [:],
             recipeRevisions: revisions,
             conflictingRecipeIDs: conflicts,
             batchIDs: batchIDs,

@@ -308,9 +308,7 @@ final class MacAIPlannerSession: ObservableObject {
         Task {
             var updated = meal
             updated.date = date
-            guard let position = await model.nextMealPosition(on: date, in: meal.slot, excluding: meal.id) else { return }
-            updated.position = position
-            if await model.save(updated, expectedRevision: meal.revisionID) {
+            if await model.appendMeal(updated, expectedRevision: meal.revisionID) {
                 await load(using: model)
             }
         }
@@ -672,7 +670,10 @@ struct MacAIPlannerView: View {
                 .font(.footnote)
                 .accessibilityIdentifier("aiPlanner.chatGPT.communication")
                 Button("Verbindung trennen") {
-                    Task { await model.chatGPT.disconnect() }
+                    Task {
+                        do { try await model.chatGPT.disconnect() }
+                        catch { model.errorMessage = error.localizedDescription }
+                    }
                 }
                 .buttonStyle(.link)
                 .font(.footnote)

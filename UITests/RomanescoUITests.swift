@@ -451,15 +451,15 @@ final class RomanescoUITests: XCTestCase {
     }
 
     func testPrivateCloudSyncActivatesBeforeSharingAndSurvivesRelaunch() throws {
-        launch(reset: true, seed: "empty", cloudMode: "available")
-        createHouseholdIfNeeded()
+        // Start with an existing local collection and enable private sync in Settings.
+        launch(reset: true, seed: "demo", cloudMode: "available")
 
         tab("Einstellungen", id: "tab.settings").tap()
         app.buttons["household.sharingAndSync"].tap()
 
         let connectionStatus = app.descendants(matching: .any)["sync.connectionStatus"]
         XCTAssertTrue(connectionStatus.waitForExistence(timeout: 3))
-        XCTAssertTrue(connectionStatus.label.contains("Nur auf diesem iPhone"))
+        XCTAssertTrue(connectionStatus.label.contains("Nur auf diesem Gerät"))
 
         let sync = app.buttons["sync.refresh"]
         XCTAssertTrue(sync.waitForExistence(timeout: 3))
@@ -495,12 +495,10 @@ final class RomanescoUITests: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
         XCTAssertTrue(alert.staticTexts["iCloud ist auf diesem Gerät nicht verfügbar."].exists)
         alert.buttons["OK"].tap()
-        let syncFeedback = app.descendants(matching: .any)["sync.feedback"]
+        let syncFeedback = app.staticTexts["sync.feedback"]
         XCTAssertTrue(syncFeedback.waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(
-            format: "label CONTAINS %@", "Prüfe, ob du bei iCloud angemeldet bist"
-        )).firstMatch.exists)
-        XCTAssertTrue(app.descendants(matching: .any)["sync.connectionStatus"].label.contains("Nur auf diesem iPhone"))
+        XCTAssertTrue(syncFeedback.label.contains("Deine lokalen Daten wurden nicht gelöscht."))
+        XCTAssertTrue(app.descendants(matching: .any)["sync.connectionStatus"].label.contains("Nur auf diesem Gerät"))
         attachScreenshot(named: "private-icloud-sync-unavailable")
     }
 
@@ -716,6 +714,26 @@ final class RomanescoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["planning.today"].waitForExistence(timeout: 3))
         XCTAssertEqual(plannedMealCount(named: "Test-Pasta"), 2,
                        "The recipe-detail meal must persist across restart")
+    }
+
+    func testFilteredLibraryStillOpensLinkedMealRecipe() throws {
+        launch(reset: true, seed: "demo")
+        tab("Rezepte", id: "tab.recipes").tap()
+        app.buttons["recipes.filter"].tap()
+        app.buttons["Kategorien verwalten"].tap()
+        let category = app.textFields["categories.newName"]
+        XCTAssertTrue(category.waitForExistence(timeout: 3))
+        category.tap()
+        category.typeText("Ohne Rezepte")
+        app.buttons["categories.add"].tap()
+        XCTAssertTrue(app.staticTexts["Ohne Rezepte"].waitForExistence(timeout: 3))
+        app.buttons["Fertig"].tap()
+        app.buttons["recipes.filter"].tap()
+        app.buttons["Ohne Rezepte"].tap()
+        XCTAssertTrue(app.staticTexts["Keine Treffer"].waitForExistence(timeout: 3))
+        tab("Wochenplan", id: "tab.planning").tap()
+        app.buttons["planning.meal.30000000-0000-0000-0000-000000000001"].tap()
+        XCTAssertTrue(app.buttons["recipe.addToShopping"].waitForExistence(timeout: 3))
     }
 
     func testMealPlanEntryOpensRecipeAndCanBeDeleted() throws {

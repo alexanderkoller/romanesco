@@ -122,7 +122,6 @@ targets:
     sources:
       - path: Sources/RomanescoApp
         excludes:
-          - MealPlanningViews.swift
           - Info.plist
           - Romanesco.entitlements
       - path: Sources/RomanescoMac/Assets.xcassets

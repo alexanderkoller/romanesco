@@ -37,18 +37,6 @@ final class AisleOrderTests: XCTestCase {
         XCTAssertEqual(reopenedSettings.aisleCustomizations, customizations)
     }
 
-    func testLegacyStoreWithoutAisleOrderUsesDeterministicDefault() throws {
-        let encoded = try JSONEncoder.storage.encode(StoreState.empty(deviceID: UUID()))
-        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
-        object.removeValue(forKey: "aisleOrder")
-
-        let legacy = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
-        let restored = try JSONDecoder.storage.decode(StoreState.self, from: legacy)
-
-        XCTAssertEqual(restored.aisleOrder, Aisle.defaultOrder)
-        XCTAssertTrue(restored.aisleCustomizations.isEmpty)
-    }
-
     func testPortableExportAndRestoreRetainCustomAisleSettings() async throws {
         let source = InMemoryRepository()
         _ = try await source.createHousehold(name: "Familie")
@@ -72,21 +60,6 @@ final class AisleOrderTests: XCTestCase {
         XCTAssertEqual(portable.aisleCustomizations, customizations)
         XCTAssertEqual(restoredSettings.aisleOrder, custom)
         XCTAssertEqual(restoredSettings.aisleCustomizations, customizations)
-    }
-
-    func testLegacyPortableBackupUsesDefaultOrder() throws {
-        let household = Household(name: "Alt")
-        let data = try JSONSerialization.data(withJSONObject: [
-            "formatVersion": 1,
-            "exportedAt": 0,
-            "household": try JSONSerialization.jsonObject(with: JSONEncoder.portable.encode(household)),
-            "recipes": [], "categories": [], "shoppingItems": [], "meals": [], "assets": [:]
-        ])
-
-        let decoded = try PortableHouseholdCodec.decode(data)
-
-        XCTAssertEqual(decoded.aisleOrder, Aisle.defaultOrder)
-        XCTAssertTrue(decoded.aisleCustomizations.isEmpty)
     }
 
     func testConcurrentOrdersConvergeUsingMutationTotalOrder() async throws {

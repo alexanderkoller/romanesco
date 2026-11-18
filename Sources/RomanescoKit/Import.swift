@@ -92,18 +92,18 @@ public enum RecipeDurationFormatting {
         let range = NSRange(trimmed.startIndex..<trimmed.endIndex, in: trimmed)
         guard let match = regex.firstMatch(in: trimmed, range: range), match.range == range else { return nil }
 
-        func component(_ index: Int) -> Int? {
-            guard match.range(at: index).location != NSNotFound,
-                  let range = Range(match.range(at: index), in: trimmed) else { return nil }
-            return Int(trimmed[range])
+        var total = 0
+        var foundComponent = false
+        for (index, factor) in [86_400, 3_600, 60, 1].enumerated() {
+            guard let range = Range(match.range(at: index + 1), in: trimmed) else { continue }
+            guard let count = Int(trimmed[range]) else { return nil }
+            let (seconds, multiplyOverflow) = count.multipliedReportingOverflow(by: factor)
+            let (sum, addOverflow) = total.addingReportingOverflow(seconds)
+            guard !multiplyOverflow, !addOverflow else { return nil }
+            total = sum
+            foundComponent = true
         }
-
-        let days = component(1)
-        let hours = component(2)
-        let minutes = component(3)
-        let seconds = component(4)
-        guard days != nil || hours != nil || minutes != nil || seconds != nil else { return nil }
-        return TimeInterval((days ?? 0) * 86_400 + (hours ?? 0) * 3_600 + (minutes ?? 0) * 60 + (seconds ?? 0))
+        return foundComponent ? TimeInterval(total) : nil
     }
 }
 
@@ -118,16 +118,39 @@ public enum PaprikaImporter {
     public static func decodeJSON(_ data: Data, household: Household) throws -> ImportedLibrary {
         let object = try JSONSerialization.jsonObject(with: data)
         guard let array = object as? [[String: Any]] else { throw DomainError.validation("Expected an array of Paprika recipes.") }
-        let categoryNames = Set(array.flatMap { $0["categories"] as? [String] ?? [] })
-        let categories = categoryNames.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-            .map { RecipeCategory(id: stableUUID("category:\($0)"), householdID: household.id, name: $0) }
-        let categoryMap = Dictionary(uniqueKeysWithValues: categories.map { ($0.name, $0.id) })
-        var assets: [String: Data] = [:]
-        var warnings: [String] = []
-        var recipes: [Recipe] = []
-        for (index, json) in array.enumerated() {
+        var builder = Builder(household: household)
+        for json in array { try builder.append(json) }
+        return builder.library
+    }
+
+    struct Builder {
+        let household: Household
+        private var categories: [String: RecipeCategory] = [:]
+        private var recipes: [Recipe] = []
+        private var assets: [String: Data] = [:]
+        private var warnings: [String] = []
+        private var entryCount = 0
+
+        init(household: Household) { self.household = household }
+
+        var library: ImportedLibrary {
+            ImportedLibrary(
+                recipes: recipes,
+                categories: categories.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending },
+                photoDataByHash: assets, warnings: warnings
+            )
+        }
+
+        mutating func append(_ json: [String: Any]) throws {
+            entryCount += 1
+            let categoryIDs = (json["categories"] as? [String] ?? []).map { name in
+                if let category = categories[name] { return category.id }
+                let category = RecipeCategory(id: stableUUID("category:\(name)"), householdID: household.id, name: name)
+                categories[name] = category
+                return category.id
+            }
             let name = string(json, "name").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty else { warnings.append("Recipe \(index + 1) has no name and was skipped."); continue }
+            guard !name.isEmpty else { warnings.append("Recipe \(entryCount) has no name and was skipped."); return }
             let raw = try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])
             var photos: [PhotoReference] = []
             if let encoded = json["photo_data"] as? String, let data = Data(base64Encoded: encoded), data.starts(with: [0xFF, 0xD8, 0xFF]) {
@@ -154,12 +177,11 @@ public enum PaprikaImporter {
                 prepTimeText: string(json, "prep_time"), cookTimeText: string(json, "cook_time"),
                 totalTimeText: string(json, "total_time"), difficultyText: string(json, "difficulty"),
                 rating: json["rating"] as? Int ?? 0, sourceName: string(json, "source"), sourceURL: sourceURL,
-                categoryIDs: (json["categories"] as? [String] ?? []).compactMap { categoryMap[$0] }, photos: photos,
+                categoryIDs: categoryIDs, photos: photos,
                 createdAt: parseDate(json["created"]) ?? .now, externalID: externalID, originalJSON: raw
             )
             recipes.append(recipe)
         }
-        return ImportedLibrary(recipes: recipes, categories: categories, photoDataByHash: assets, warnings: warnings)
     }
 
     private static func string(_ object: [String: Any], _ key: String) -> String { object[key] as? String ?? "" }
@@ -196,8 +218,14 @@ public enum PlainTextRecipeParser {
     }
 }
 
+public struct ClipboardRecipeDraft: Identifiable, Sendable {
+    public var id: EntityID { recipe.id }
+    public var recipe: Recipe
+    public let imageURL: URL?
+}
+
 public enum JSONLDRecipeParser {
-    public static func recipes(in html: String, householdID: EntityID, sourceURL: URL) throws -> [Recipe] {
+    public static func recipes(in html: String, householdID: EntityID, sourceURL: URL) throws -> [ClipboardRecipeDraft] {
         let pattern = #"(?is)<script[^>]+type\s*=\s*[\"']application/ld\+json[\"'][^>]*>(.*?)</script>"#
         let regex = try NSRegularExpression(pattern: pattern)
         let ns = html as NSString
@@ -217,12 +245,13 @@ public enum JSONLDRecipeParser {
                 if let value = object["image"] as? [String: Any], let url = value["url"] as? String { return URL(string: url, relativeTo: sourceURL)?.absoluteURL }
                 return nil
             }()
-            return Recipe(householdID: householdID, name: name,
+            let recipe = Recipe(householdID: householdID, name: name,
                           rawIngredients: ingredients, directions: directions, servingsText: stringValue(object["recipeYield"]),
                           prepTimeText: RecipeDurationFormatting.storageText(object["prepTime"] as? String ?? ""),
                           cookTimeText: RecipeDurationFormatting.storageText(object["cookTime"] as? String ?? ""),
                           totalTimeText: RecipeDurationFormatting.storageText(object["totalTime"] as? String ?? ""), sourceName: sourceURL.host ?? "",
-                          sourceURL: sourceURL, photos: imageURL.map { [PhotoReference(assetHash: "remote:\($0.absoluteString)", originalFilename: $0.lastPathComponent, role: .primary)] } ?? [])
+                          sourceURL: sourceURL)
+            return ClipboardRecipeDraft(recipe: recipe, imageURL: imageURL)
         }
     }
 
@@ -236,14 +265,12 @@ public enum JSONLDRecipeParser {
 
     private static func instructionText(_ value: Any?) -> String {
         if let value = value as? String { return value }
-        guard let values = value as? [Any] else { return "" }
-        return values.compactMap { item -> String? in
-            if let text = item as? String { return text }
-            guard let object = item as? [String: Any] else { return nil }
-            if let text = object["text"] as? String { return text }
-            if let children = object["itemListElement"] { return instructionText(children) }
-            return nil
-        }.joined(separator: "\n")
+        if let values = value as? [Any] {
+            return values.map(instructionText).filter { !$0.isEmpty }.joined(separator: "\n")
+        }
+        guard let object = value as? [String: Any] else { return "" }
+        if let text = object["text"] as? String { return text }
+        return instructionText(object["itemListElement"])
     }
 
     private static func stringValue(_ value: Any?) -> String {
@@ -258,7 +285,7 @@ public actor ClipboardImportService {
 
     public init() {}
 
-    public func prepare(_ input: String, householdID: EntityID) async throws -> [Recipe] {
+    public func prepare(_ input: String, householdID: EntityID) async throws -> [ClipboardRecipeDraft] {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw DomainError.validation("Paste a URL or recipe text.") }
         if let url = URL(string: trimmed), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.absoluteString == trimmed {
@@ -276,25 +303,7 @@ public actor ClipboardImportService {
             return values
         }
         guard trimmed.count <= 100_000 else { throw DomainError.validation("Pasted text exceeds 100,000 characters.") }
-        return [PlainTextRecipeParser.parse(trimmed, householdID: householdID)]
-    }
-
-    /// Downloads JSON-LD image references before a recipe is committed so a
-    /// `remote:` placeholder can never masquerade as a durable local asset.
-    public func materializeRemotePhotos(in input: Recipe) async throws -> (recipe: Recipe, assets: [String: Data]) {
-        var recipe = input
-        var assets: [String: Data] = [:]
-        for index in recipe.photos.indices where recipe.photos[index].assetHash.hasPrefix("remote:") {
-            let raw = String(recipe.photos[index].assetHash.dropFirst("remote:".count))
-            guard let url = URL(string: raw) else {
-                throw DomainError.validation("A recipe image uses an unsafe URL.")
-            }
-            let data = try await previewImageData(from: url)
-            let hash = sha256(data)
-            assets[hash] = data
-            recipe.photos[index].assetHash = hash
-        }
-        return (recipe, assets)
+        return [ClipboardRecipeDraft(recipe: PlainTextRecipeParser.parse(trimmed, householdID: householdID), imageURL: nil)]
     }
 
     public func previewImageData(from url: URL) async throws -> Data {
@@ -311,7 +320,7 @@ public actor ClipboardImportService {
 
 public func sha256(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
 
-private func stableUUID(_ value: String) -> UUID {
+func stableUUID(_ value: String) -> UUID {
     let bytes = Array(SHA256.hash(data: Data(value.utf8)).prefix(16))
     let tuple: uuid_t = (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15])
     return UUID(uuid: tuple)

@@ -37,25 +37,25 @@ public struct HouseholdCloudConfiguration: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        let version = try values.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
-        guard version <= Self.currentSchemaVersion else {
+        let version = try values.decode(Int.self, forKey: .schemaVersion)
+        guard version == Self.currentSchemaVersion else {
             throw DecodingError.dataCorruptedError(
                 forKey: .schemaVersion,
                 in: values,
-                debugDescription: "Cloud configuration schema \(version) is newer than supported schema \(Self.currentSchemaVersion)."
+                debugDescription: "Cloud configuration schema \(version) is incompatible with supported schema \(Self.currentSchemaVersion)."
             )
         }
         let route = try values.decode(HouseholdCloudRoute.self, forKey: .route)
         self.init(
             route: route,
-            ownerHasShare: try values.decodeIfPresent(Bool.self, forKey: .ownerHasShare) ?? false,
+            ownerHasShare: try values.decode(Bool.self, forKey: .ownerHasShare),
             schemaVersion: version
         )
     }
 }
 
 /// Minimal backend surface shared by `UserDefaults` and iCloud key-value
-/// storage. Keeping this protocol small makes configuration migration testable
+/// storage. Keeping this protocol small makes configuration persistence testable
 /// without coupling the domain model to either singleton store.
 public protocol HouseholdCloudConfigurationKeyValueStore: AnyObject {
     func object(forKey key: String) -> Any?
@@ -68,7 +68,6 @@ extension NSUbiquitousKeyValueStore: HouseholdCloudConfigurationKeyValueStore {}
 
 public final class HouseholdCloudConfigurationStore {
     public static let configurationKey = "Romanesco.HouseholdCloudConfiguration"
-    public static let legacyRouteKey = "Romanesco.HouseholdCloudRoute"
     public static let lastSyncHouseholdKey = "Romanesco.LastCloudSync.HouseholdID"
     public static let lastSyncDateKey = "Romanesco.LastCloudSync.Date"
 
@@ -112,24 +111,20 @@ public final class HouseholdCloudConfigurationStore {
             local.set(data, forKey: configurationKey)
             return configuration
         }
-        return migrateLegacyRoute(for: householdID)
+        return nil
     }
 
     public func save(_ configuration: HouseholdCloudConfiguration) throws {
         let data = try encoder.encode(configuration)
         local.set(data, forKey: key(Self.configurationKey))
         shared?.set(data, forKey: key(Self.configurationKey))
-        local.removeObject(forKey: key(Self.legacyRouteKey))
-        shared?.removeObject(forKey: key(Self.legacyRouteKey))
     }
 
     public func clear() {
         local.removeObject(forKey: key(Self.configurationKey))
-        local.removeObject(forKey: key(Self.legacyRouteKey))
         local.removeObject(forKey: key(Self.lastSyncHouseholdKey))
         local.removeObject(forKey: key(Self.lastSyncDateKey))
         shared?.removeObject(forKey: key(Self.configurationKey))
-        shared?.removeObject(forKey: key(Self.legacyRouteKey))
     }
 
     public func recordSuccessfulSync(for householdID: EntityID, at date: Date = Date()) {
@@ -154,37 +149,6 @@ public final class HouseholdCloudConfigurationStore {
     ) -> HouseholdCloudConfiguration? {
         guard let configuration = try? decoder.decode(HouseholdCloudConfiguration.self, from: data),
               householdID.map({ $0 == configuration.route.householdID }) ?? true else {
-            return nil
-        }
-        return configuration
-    }
-
-    private func migrateLegacyRoute(for householdID: EntityID?) -> HouseholdCloudConfiguration? {
-        let legacyRouteKey = key(Self.legacyRouteKey)
-        let source: (any HouseholdCloudConfigurationKeyValueStore)?
-        if local.object(forKey: legacyRouteKey) is Data {
-            source = local
-        } else if shared?.object(forKey: legacyRouteKey) is Data {
-            source = shared
-        } else {
-            source = nil
-        }
-        guard let source,
-              let data = source.object(forKey: legacyRouteKey) as? Data,
-              let route = try? decoder.decode(HouseholdCloudRoute.self, from: data),
-              householdID.map({ $0 == route.householdID }) ?? true else {
-            return nil
-        }
-
-        // Before private sync existed, an owner route was persisted only after
-        // invitation creation. Preserve that established meaning on migration.
-        let configuration = HouseholdCloudConfiguration(
-            route: route,
-            ownerHasShare: route.role == .owner
-        )
-        do {
-            try save(configuration)
-        } catch {
             return nil
         }
         return configuration

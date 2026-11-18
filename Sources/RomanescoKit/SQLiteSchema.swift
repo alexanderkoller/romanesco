@@ -10,35 +10,10 @@ enum SQLiteSchema {
 
     static func prepare(in database: SQLiteDatabase) throws {
         let storedVersion = try database.userVersion
-        guard storedVersion <= currentVersion else {
-            throw DomainError.unsupported(
-                "The local database schema version \(storedVersion) is newer than this app supports (\(currentVersion))."
-            )
-        }
-
         if storedVersion == 0 {
             try createCurrentSchema(in: database)
-        } else {
-            var version = storedVersion
-            if version == 1 {
-                try migrateVersionOneToVersionTwo(in: database)
-                version = 2
-            }
-            if version == 2 {
-                try migrateVersionTwoToVersionThree(in: database)
-                version = 3
-            }
-            if version == 3 {
-                try migrateVersionThreeToVersionFour(in: database)
-                version = 4
-            }
-            if version == 4 {
-                try migrateVersionFourToVersionFive(in: database)
-                version = 5
-            }
-            if version == 5 {
-                try migrateVersionFiveToVersionSix(in: database)
-            }
+        } else if storedVersion != currentVersion {
+            throw DomainError.unsupported("Unsupported local database schema version \(storedVersion).")
         }
 
         try validate(in: database)
@@ -46,6 +21,12 @@ enum SQLiteSchema {
 
     private static func createCurrentSchema(in database: SQLiteDatabase) throws {
         try database.transaction {
+            // Another opener may have initialized the database while this writer waited.
+            if try database.userVersion == currentVersion { return }
+            guard try database.userVersion == 0,
+                  try database.scalarInt64("SELECT EXISTS(SELECT 1 FROM sqlite_schema)") == 0 else {
+                throw DomainError.unsupported("This database is not an empty Romanesco store.")
+            }
             try database.execute(
                 """
                 CREATE TABLE metadata (
@@ -62,7 +43,7 @@ enum SQLiteSchema {
                     created_at REAL NOT NULL
                 );
 
-                CREATE TABLE IF NOT EXISTS household_members (
+                CREATE TABLE household_members (
                     id TEXT PRIMARY KEY,
                     household_id TEXT NOT NULL REFERENCES household(id),
                     cloud_identity TEXT NOT NULL UNIQUE,
@@ -310,138 +291,6 @@ enum SQLiteSchema {
             }
 
             try database.setUserVersion(currentVersion)
-        }
-    }
-
-    private static func migrateVersionTwoToVersionThree(in database: SQLiteDatabase) throws {
-        try database.transaction {
-            try database.execute(
-                """
-                CREATE TABLE IF NOT EXISTS household_members (
-                    id TEXT PRIMARY KEY,
-                    household_id TEXT NOT NULL REFERENCES household(id),
-                    cloud_identity TEXT NOT NULL UNIQUE,
-                    name TEXT NOT NULL,
-                    updated_at REAL NOT NULL,
-                    is_deleted INTEGER NOT NULL CHECK (is_deleted IN (0, 1))
-                )
-                """
-            )
-            try database.execute("UPDATE metadata SET schema_version = 3")
-            try database.setUserVersion(3)
-        }
-    }
-
-    private static func migrateVersionThreeToVersionFour(in database: SQLiteDatabase) throws {
-        try database.transaction {
-            try database.execute(
-                """
-                CREATE TABLE IF NOT EXISTS recipe_planning_analyses (
-                    id TEXT PRIMARY KEY,
-                    household_id TEXT NOT NULL REFERENCES household(id),
-                    recipe_id TEXT NOT NULL UNIQUE REFERENCES recipes(id) ON DELETE CASCADE,
-                    analysis_revision_id TEXT NOT NULL,
-                    input_fingerprint TEXT NOT NULL,
-                    analysis_version INTEGER NOT NULL CHECK (analysis_version > 0),
-                    preparation_minutes INTEGER NOT NULL CHECK (preparation_minutes >= 0),
-                    cooking_minutes INTEGER NOT NULL CHECK (cooking_minutes >= 0),
-                    rationale TEXT NOT NULL,
-                    analyzed_at REAL NOT NULL
-                )
-                """
-            )
-            try database.execute("UPDATE metadata SET schema_version = 4")
-            try database.setUserVersion(4)
-        }
-    }
-
-    private static func migrateVersionFourToVersionFive(in database: SQLiteDatabase) throws {
-        try database.transaction {
-            var columns = Set<String>()
-            try database.query("PRAGMA table_info(recipe_planning_analyses)") { statement in
-                if let name = statement.text(at: 1) { columns.insert(name) }
-            }
-            if !columns.contains("dinner_suitability") {
-                try database.execute(
-                    "ALTER TABLE recipe_planning_analyses ADD COLUMN dinner_suitability TEXT CHECK (dinner_suitability IN ('unknown', 'suitable', 'unsuitable'))"
-                )
-            }
-            if !columns.contains("dinner_suitability_rationale") {
-                try database.execute(
-                    "ALTER TABLE recipe_planning_analyses ADD COLUMN dinner_suitability_rationale TEXT NOT NULL DEFAULT ''"
-                )
-            }
-            try database.execute("UPDATE metadata SET schema_version = 5")
-            try database.setUserVersion(5)
-        }
-    }
-
-    private static func migrateVersionFiveToVersionSix(in database: SQLiteDatabase) throws {
-        try database.transaction {
-            try database.execute(
-                """
-                CREATE TABLE IF NOT EXISTS aisle_customizations (
-                    aisle TEXT PRIMARY KEY,
-                    custom_name TEXT,
-                    color TEXT NOT NULL
-                )
-                """
-            )
-            try database.execute("UPDATE metadata SET schema_version = 6")
-            try database.setUserVersion(6)
-        }
-    }
-
-    private static func migrateVersionOneToVersionTwo(in database: SQLiteDatabase) throws {
-        try database.transaction {
-            var recipes: [(id: String, name: String, isDeleted: Bool)] = []
-            try database.query("SELECT id, name, is_deleted FROM recipes") { statement in
-                guard let id = statement.text(at: 0), let name = statement.text(at: 1) else {
-                    throw DomainError.storage("A recipe search entry is incomplete.")
-                }
-                recipes.append((id, name, statement.int64(at: 2) != 0))
-            }
-
-            try database.execute("DROP TABLE recipe_search")
-            do {
-                try database.execute(
-                    "CREATE VIRTUAL TABLE recipe_search USING fts5(recipe_id UNINDEXED, name, tokenize='trigram remove_diacritics 1')"
-                )
-            } catch {
-                throw DomainError.unsupported(
-                    "This device's SQLite build does not provide the FTS5 trigram tokenizer required for recipe name search."
-                )
-            }
-            try database.execute("DELETE FROM recipe_search_short")
-            for recipe in recipes {
-                let normalized = normalizedRecipeSearchText(recipe.name)
-                try database.execute(
-                    "UPDATE recipes SET normalized_search_text = ? WHERE id = ?",
-                    bind: { statement in
-                        try statement.bind(normalized, at: 1)
-                        try statement.bind(recipe.id, at: 2)
-                    }
-                )
-                guard !recipe.isDeleted else { continue }
-                try database.execute(
-                    "INSERT INTO recipe_search(recipe_id, name) VALUES(?, ?)",
-                    bind: { statement in
-                        try statement.bind(recipe.id, at: 1)
-                        try statement.bind(normalized, at: 2)
-                    }
-                )
-                for gram in recipeSearchGrams(normalized) {
-                    try database.execute(
-                        "INSERT INTO recipe_search_short(recipe_id, gram) VALUES(?, ?)",
-                        bind: { statement in
-                            try statement.bind(recipe.id, at: 1)
-                            try statement.bind(gram, at: 2)
-                        }
-                    )
-                }
-            }
-            try database.execute("UPDATE metadata SET schema_version = 2")
-            try database.setUserVersion(2)
         }
     }
 

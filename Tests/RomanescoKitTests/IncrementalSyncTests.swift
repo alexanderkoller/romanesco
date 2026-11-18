@@ -24,8 +24,8 @@ final class IncrementalSyncTests: XCTestCase {
 
         let production = InMemoryMutationTransport()
         let productionCoordinator = SyncCoordinator(repository: source, transport: production)
-        try await productionCoordinator.ensureRemoteBootstrap()
-        let productionMutations = try await production.fetchAll(householdID: household.id)
+        try await productionCoordinator.synchronize(ensuringBootstrap: true)
+        let productionMutations = try await production.fetchChanges(householdID: household.id, fullHistory: true).mutations
         let recipeMutation = try XCTUnwrap(
             productionMutations.first { $0.entityKind == .recipe }
         )
@@ -43,6 +43,89 @@ final class IncrementalSyncTests: XCTestCase {
         XCTAssertEqual(restoredRecipes.first?.photos.map(\.assetHash), [photoHash])
     }
 
+    func testInterruptedBootstrapRetriesAfterRestartAndConcurrentEdit() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("collection.sqlite")
+        let source = try LocalRepository(fileURL: file)
+        let household = try await source.createHousehold(name: "Interrupted")
+        var edited = try await source.saveRecipe(Recipe(householdID: household.id, name: "Old"), expectedRevision: nil)
+        _ = try await source.saveRecipe(Recipe(householdID: household.id, name: "Missing"), expectedRevision: nil)
+        try await source.acknowledgeMutations(Set(try await source.pendingMutations().map(\.id)))
+        let server = IncrementalTestServer([], completed: false)
+        let transport = IncrementalTestTransport(server: server, checkpoint: IncrementalTestCheckpoint())
+        await transport.interruptUpload(afterSaving: edited.id)
+        do {
+            try await SyncCoordinator(repository: source, transport: transport).synchronize(ensuringBootstrap: true)
+            XCTFail("Interrupted bootstrap must fail")
+        } catch DomainError.storage {}
+        do {
+            try await SyncCoordinator(repository: InMemoryRepository(), transport: transport).synchronize(householdID: household.id)
+            XCTFail("An incomplete collection must not be joined")
+        } catch DomainError.cloudBootstrapUnavailable {}
+        let reopened = try LocalRepository(fileURL: file)
+        edited.name = "Updated"
+        _ = try await reopened.saveRecipe(edited, expectedRevision: edited.revisionID)
+        // Another environment can acknowledge this edit before the original bootstrap resumes.
+        try await reopened.acknowledgeMutations(Set(try await reopened.pendingMutations().map(\.id)))
+        try await SyncCoordinator(repository: reopened, transport: transport).synchronize(ensuringBootstrap: true)
+        let destination = InMemoryRepository()
+        try await SyncCoordinator(repository: destination, transport: transport).synchronize(householdID: household.id)
+        let names = try await destination.fetchRecipes(query: RecipeQuery()).map(\.name).sorted()
+        XCTAssertEqual(names, ["Missing", "Updated"])
+    }
+
+    func testSnapshotSettingsUseStableBytesAndKeepTheirWireFormat() throws {
+        let settings = ShoppingListSettings(aisleCustomizations: [
+            .produce: AisleCustomization(color: .leaf), .bakery: AisleCustomization(color: .clay)
+        ])
+        let data = try JSONEncoder.storage.encode(settings)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let alternating = try XCTUnwrap(json["aisleCustomizations"] as? [Any])
+        XCTAssertEqual(alternating.compactMap { $0 as? String }, [Aisle.bakery.rawValue, Aisle.produce.rawValue])
+        XCTAssertEqual(try JSONDecoder.storage.decode(ShoppingListSettings.self, from: data), settings)
+        let reversed = ShoppingListSettings(aisleCustomizations: Dictionary(uniqueKeysWithValues: settings.aisleCustomizations.reversed()))
+        XCTAssertEqual(try JSONEncoder.storage.encode(reversed), data)
+    }
+
+    func testAcknowledgementBelongsToItsFetchedBatch() async throws {
+        let source = InMemoryRepository()
+        let household = try await source.createHousehold(name: "Cursor")
+        let server = IncrementalTestServer(try await source.pendingMutations())
+        let checkpoint = IncrementalTestCheckpoint()
+        let transport = IncrementalTestTransport(server: server, checkpoint: checkpoint)
+        let first = try await transport.fetchChanges(householdID: household.id, fullHistory: false)
+        _ = try await source.saveRecipe(Recipe(householdID: household.id, name: "Second"), expectedRevision: nil)
+        await server.append(contentsOf: try await source.pendingMutations())
+        _ = try await transport.fetchChanges(householdID: household.id, fullHistory: false)
+        try await first.acknowledge()
+        let replay = try await transport.fetchChanges(householdID: household.id, fullHistory: false)
+        XCTAssertEqual(replay.mutations.map(\.entityKind), [.recipe])
+    }
+
+    func testWarmConfiguredSyncDoesNotFetchHistoryOrReadJPEGBytes() async throws {
+        let source = InMemoryRepository()
+        let household = try await source.createHousehold(name: "Warm sync")
+        let local = CountingPhotoInventory()
+        let hash = try await local.saveJPEG(makeTestJPEG(red: 80))
+        _ = try await source.saveRecipe(Recipe(householdID: household.id, name: "Photo",
+                                                photos: [PhotoReference(assetHash: hash)]), expectedRevision: nil)
+        let server = IncrementalTestServer([], completed: false)
+        let transport = IncrementalTestTransport(server: server, checkpoint: IncrementalTestCheckpoint())
+        let coordinator = SyncCoordinator(repository: source, transport: transport,
+            photos: PhotoAssetSynchronizer(local: local, cloud: InMemoryCloudPhotoAssetTransport()))
+        try await coordinator.synchronize(ensuringBootstrap: true)
+        let coldReads = await local.reads
+        XCTAssertEqual(coldReads, 1)
+        try await coordinator.synchronize(ensuringBootstrap: true)
+        let sizes = await transport.fetchSizes()
+        let historyReads = await transport.fullHistoryFetchCount
+        let finalReads = await local.reads
+        XCTAssertEqual(sizes.last, 0)
+        XCTAssertEqual(historyReads, 0)
+        XCTAssertEqual(finalReads, coldReads)
+    }
+
     func testCloudEnvironmentBootstrapRejectsMalformedPhotoReferenceWithoutNeedingPhotoBytes() async throws {
         let source = InMemoryRepository()
         let household = try await source.createHousehold(name: "Invalid source")
@@ -56,7 +139,7 @@ final class IncrementalSyncTests: XCTestCase {
         )
         let coordinator = SyncCoordinator(repository: source, transport: InMemoryMutationTransport())
         do {
-            try await coordinator.ensureRemoteBootstrap()
+            try await coordinator.synchronize(ensuringBootstrap: true)
             XCTFail("Malformed photo references must not be published")
         } catch let error as DomainError {
             guard case .validation = error else {
@@ -219,7 +302,12 @@ final class IncrementalSyncTests: XCTestCase {
 private actor IncrementalTestServer {
     private var mutations: [Mutation]
 
-    init(_ mutations: [Mutation]) { self.mutations = mutations }
+    var completed: Bool
+    init(_ mutations: [Mutation], completed: Bool = true) {
+        self.mutations = mutations
+        self.completed = completed
+    }
+    func finishBootstrap() { completed = true }
 
     func append(contentsOf values: [Mutation]) {
         let existing = Set(mutations.map(\.id))
@@ -241,7 +329,8 @@ private actor IncrementalTestCheckpoint {
 private actor IncrementalTestTransport: MutationTransport {
     private let server: IncrementalTestServer
     private let checkpoint: IncrementalTestCheckpoint
-    private var pendingCursors: [EntityID: Int] = [:]
+    private var failAfterEntity: EntityID?
+    private(set) var fullHistoryFetchCount = 0
     private var observedFetchSizes: [Int] = []
     private var observedFallbackCount = 0
 
@@ -253,35 +342,49 @@ private actor IncrementalTestTransport: MutationTransport {
     func prepare(householdID: EntityID) async throws {}
 
     func upload(_ mutations: [Mutation], householdID: EntityID) async throws -> Set<EntityID> {
+        if let id = failAfterEntity {
+            failAfterEntity = nil
+            await server.append(contentsOf: mutations.filter { $0.entityKind == .household || $0.entityID == id })
+            throw DomainError.storage("Simulated partial upload")
+        }
         await server.append(contentsOf: mutations.filter { $0.householdID == householdID })
         return Set(mutations.filter { $0.householdID == householdID }.map(\.id))
     }
 
-    func fetch(householdID: EntityID) async throws -> [Mutation] {
+    func interruptUpload(afterSaving id: EntityID) { failAfterEntity = id }
+    func bootstrapIsComplete(householdID: EntityID) async -> Bool { await server.completed }
+    func completeBootstrap(householdID: EntityID) async { await server.finishBootstrap() }
+
+    func fetchChanges(householdID: EntityID, fullHistory: Bool) async throws -> FetchedMutations {
+        if fullHistory {
+            fullHistoryFetchCount += 1
+            guard await server.completed else { throw DomainError.cloudBootstrapUnavailable }
+        }
         let values = await server.values(householdID: householdID)
-        var cursor = await checkpoint.load(householdID: householdID)
+        var cursor = fullHistory ? 0 : await checkpoint.load(householdID: householdID)
         if cursor > values.count {
             observedFallbackCount += 1
             cursor = 0
         }
         let fetched = Array(values.dropFirst(cursor))
-        pendingCursors[householdID] = values.count
         observedFetchSizes.append(fetched.count)
-        return fetched
-    }
-
-    func fetchAll(householdID: EntityID) async throws -> [Mutation] {
-        let values = await server.values(householdID: householdID)
-        pendingCursors[householdID] = values.count
-        observedFetchSizes.append(values.count)
-        return values
-    }
-
-    func acknowledgeFetchedChanges(householdID: EntityID) async throws {
-        guard let cursor = pendingCursors.removeValue(forKey: householdID) else { return }
-        await checkpoint.save(cursor, householdID: householdID)
+        return FetchedMutations(fetched) { [checkpoint, next = values.count] in
+            await checkpoint.save(next, householdID: householdID)
+        }
     }
 
     func fetchSizes() -> [Int] { observedFetchSizes }
     func fallbackCount() -> Int { observedFallbackCount }
+}
+
+private actor CountingPhotoInventory: PhotoAssetStore {
+    private let store = InMemoryPhotoAssetStore()
+    private(set) var reads = 0
+    func saveJPEG(_ data: Data) async throws -> String { try await store.saveJPEG(data) }
+    func existingHashes(_ hashes: Set<String>) async -> Set<String> { await store.existingHashes(hashes) }
+    func data(for hash: String) async throws -> Data? {
+        reads += 1
+        return try await store.data(for: hash)
+    }
+    func removeAll() async throws { try await store.removeAll() }
 }

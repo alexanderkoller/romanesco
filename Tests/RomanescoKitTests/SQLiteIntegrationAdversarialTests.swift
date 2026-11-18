@@ -379,62 +379,6 @@ final class SQLiteIntegrationAdversarialTests: XCTestCase {
         await reopened.closeSQLiteForTesting()
     }
 
-    func testSamePathLegacyJSONIsDiscardedAndObsoleteSidecarRemoved() async throws {
-        let directory = temporaryDirectory("legacy-discard")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let storeURL = directory.appendingPathComponent("store-v1.json")
-        var state = StoreState.empty(deviceID: fixedID(600))
-        let household = try state.createHousehold(name: "Must not migrate")
-        _ = try state.saveRecipe(
-            Recipe(householdID: household.id, name: "Legacy recipe"), expectedRevision: nil
-        )
-        try JSONEncoder.storage.encode(state).write(to: storeURL, options: .atomic)
-        let sidecar = directory.appendingPathComponent("store-v1-originals", isDirectory: true)
-        try FileManager.default.createDirectory(at: sidecar, withIntermediateDirectories: true)
-        try Data("obsolete".utf8).write(to: sidecar.appendingPathComponent("sentinel.json"))
-
-        let repository = try LocalRepository(fileURL: storeURL)
-        let currentHousehold = try await repository.currentHousehold()
-        let recipes = try await repository.fetchRecipes(query: RecipeQuery())
-        let integrity = try await repository.sqliteIntegrityCheck()
-        XCTAssertNil(currentHousehold)
-        XCTAssertTrue(recipes.isEmpty)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: sidecar.path))
-        XCTAssertEqual(Data(try Data(contentsOf: storeURL).prefix(16)), Data("SQLite format 3\0".utf8))
-        XCTAssertTrue(integrity)
-        await repository.closeSQLiteForTesting()
-    }
-
-    func testApplicationStoreDiscardsSeparateLegacyJSONAndStartsFresh() async throws {
-        let storeIdentifier = "sqlite-adversarial-\(UUID().uuidString)"
-        let root = try FileManager.default.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        ).appendingPathComponent("Romanesco/UITests/\(storeIdentifier)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let legacyURL = root.appendingPathComponent("store-v1.json")
-        let originalsURL = root.appendingPathComponent("store-v1-originals", isDirectory: true)
-        var state = StoreState.empty(deviceID: fixedID(700))
-        _ = try state.createHousehold(name: "Separate legacy")
-        try JSONEncoder.storage.encode(state).write(to: legacyURL, options: .atomic)
-        try FileManager.default.createDirectory(at: originalsURL, withIntermediateDirectories: true)
-        try Data("obsolete".utf8).write(to: originalsURL.appendingPathComponent("sentinel.json"))
-
-        let repository = try LocalRepository.applicationRepository(storeIdentifier: storeIdentifier)
-        let currentHousehold = try await repository.currentHousehold()
-        let integrity = try await repository.sqliteIntegrityCheck()
-        XCTAssertNil(currentHousehold)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: legacyURL.path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: originalsURL.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("store-v2.sqlite").path))
-        XCTAssertTrue(integrity)
-        await repository.closeSQLiteForTesting()
-    }
-
     // MARK: - Workloads and semantic oracles
 
     private func exerciseRichSequence(

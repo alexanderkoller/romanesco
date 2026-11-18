@@ -344,7 +344,7 @@ final class DomainFeatureAdversarialTests: XCTestCase {
         let household = Household(name: "Test")
         let recipe = Recipe(householdID: household.id, name: "Konflikt")
         let revision = RecipeRevision(recipe: recipe, source: "seed")
-        let seed = StoreState(schemaVersion: 1, deviceID: UUID(), logicalCounter: 0, household: household,
+        let seed = StoreState(deviceID: UUID(), logicalCounter: 0, household: household,
                               recipes: [recipe.id: recipe], categories: [:], shoppingItems: [:], meals: [:],
                               recipeRevisions: [recipe.id: [revision]], conflictingRecipeIDs: [recipe.id],
                               batchIDs: [], importRunIDs: [], outbox: [], appliedMutationIDs: [], winningVersions: [:])

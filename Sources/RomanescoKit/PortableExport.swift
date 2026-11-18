@@ -8,31 +8,9 @@ public enum PortableHouseholdCodec {
     }
 
     public static func decode(_ data: Data) throws -> PortableHousehold {
-        let decoder = JSONDecoder.portable
-        var value: PortableHousehold
-        do {
-            value = try decoder.decode(PortableHousehold.self, from: data)
-        } catch {
-            // Version 0 exports predate planning and envelope metadata.
-            let legacy = try JSONDecoder.portable.decode(LegacyPortableHousehold.self, from: data)
-            value = PortableHousehold(
-                formatVersion: legacy.formatVersion ?? 1,
-                exportedAt: legacy.exportedAt ?? .distantPast,
-                household: legacy.household,
-                recipes: legacy.recipes ?? [],
-                categories: legacy.categories ?? [],
-                shoppingItems: legacy.shoppingItems ?? [],
-                members: legacy.members ?? [],
-                meals: legacy.meals ?? [],
-                aisleOrder: legacy.aisleOrder ?? Aisle.defaultOrder,
-                aisleCustomizations: legacy.aisleCustomizations ?? [:],
-                measurementDecisions: legacy.measurementDecisions ?? [:],
-                assets: legacy.assets ?? [:]
-            )
-        }
+        var value = try JSONDecoder.portable.decode(PortableHousehold.self, from: data)
         let settings = try ShoppingListSettings(
-            aisleOrder: value.aisleOrder,
-            aisleCustomizations: value.aisleCustomizations
+            aisleOrder: value.aisleOrder, aisleCustomizations: value.aisleCustomizations
         ).validated()
         value.aisleOrder = settings.aisleOrder
         value.aisleCustomizations = settings.aisleCustomizations
@@ -200,21 +178,6 @@ public enum PortableHouseholdCodec {
     private static func ownershipError(_ entity: String) -> DomainError {
         .validation("Backup contains a \(entity) owned by another household.")
     }
-}
-
-private struct LegacyPortableHousehold: Decodable {
-    var formatVersion: Int?
-    var exportedAt: Date?
-    var household: Household
-    var recipes: [Recipe]?
-    var categories: [RecipeCategory]?
-    var shoppingItems: [ShoppingItem]?
-    var members: [HouseholdMember]?
-    var meals: [MealEntry]?
-    var aisleOrder: [Aisle]?
-    var aisleCustomizations: [Aisle: AisleCustomization]?
-    var measurementDecisions: [String: CupWeightDecision]?
-    var assets: [String: Data]?
 }
 
 public extension JSONEncoder {

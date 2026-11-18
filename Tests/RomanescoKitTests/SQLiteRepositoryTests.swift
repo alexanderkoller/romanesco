@@ -71,77 +71,6 @@ final class SQLiteRepositoryTests: XCTestCase {
         await repository.closeSQLiteForTesting()
     }
 
-    func testVersionOneSearchIndexIsRebuiltForRecipeNamesOnly() async throws {
-        let directory = temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let databaseURL = directory.appendingPathComponent("store.sqlite")
-        var repository: LocalRepository? = try LocalRepository(fileURL: databaseURL)
-        let household = try await repository!.createHousehold(name: "Search migration")
-        _ = try await repository!.saveRecipe(
-            Recipe(householdID: household.id, name: "Visible title", rawIngredients: "hidden ingredient"),
-            expectedRevision: nil
-        )
-        await repository!.closeSQLiteForTesting()
-        repository = nil
-
-        let database = try SQLiteDatabase(url: databaseURL)
-        try database.transaction {
-            try database.execute("DROP TABLE recipe_search")
-            try database.execute(
-                "CREATE VIRTUAL TABLE recipe_search USING fts5(recipe_id UNINDEXED, name, ingredients, directions, tokenize='trigram remove_diacritics 1')"
-            )
-            try database.execute(
-                "INSERT INTO recipe_search(recipe_id, name, ingredients, directions) SELECT id, name, raw_ingredients, directions FROM recipes WHERE is_deleted = 0"
-            )
-            try database.execute("UPDATE metadata SET schema_version = 1")
-            try database.setUserVersion(1)
-        }
-        database.close()
-
-        let migrated = try LocalRepository(fileURL: databaseURL)
-        try await assertNames(["Visible title"], matching: "visible", in: migrated)
-        try await assertNames([], matching: "hidden", in: migrated)
-        try await assertIntegrity(migrated)
-        await migrated.closeSQLiteForTesting()
-    }
-
-    func testVersionFiveStoreAddsAisleCustomizationsWithoutChangingOrder() async throws {
-        let directory = temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let databaseURL = directory.appendingPathComponent("store.sqlite")
-        var repository: LocalRepository? = try LocalRepository(fileURL: databaseURL)
-        _ = try await repository!.createHousehold(name: "Aisle migration")
-        let customOrder = Array(Aisle.defaultOrder.reversed())
-        _ = try await repository!.saveAisleOrder(customOrder)
-        await repository!.closeSQLiteForTesting()
-        repository = nil
-
-        let database = try SQLiteDatabase(url: databaseURL)
-        try database.transaction {
-            try database.execute("DROP TABLE aisle_customizations")
-            try database.execute("UPDATE metadata SET schema_version = 5")
-            try database.setUserVersion(5)
-        }
-        database.close()
-
-        var migrated: LocalRepository? = try LocalRepository(fileURL: databaseURL)
-        let settings = try await migrated!.fetchShoppingListSettings()
-        XCTAssertEqual(settings.aisleOrder, customOrder)
-        XCTAssertTrue(settings.aisleCustomizations.isEmpty)
-        _ = try await migrated!.saveShoppingListSettings(ShoppingListSettings(
-            aisleOrder: customOrder,
-            aisleCustomizations: [.produce: AisleCustomization(customName: "Markt", color: .violet)]
-        ))
-        await migrated!.closeSQLiteForTesting()
-        migrated = nil
-
-        let reopened = try LocalRepository(fileURL: databaseURL)
-        let reopenedSettings = try await reopened.fetchShoppingListSettings()
-        XCTAssertEqual(reopenedSettings.aisleCustomizations[.produce]?.customName, "Markt")
-        XCTAssertEqual(reopenedSettings.aisleCustomizations[.produce]?.color, .violet)
-        await reopened.closeSQLiteForTesting()
-    }
-
     func testSearchIndexTracksUpdateDeleteRestoreAndRestart() async throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -263,39 +192,34 @@ final class SQLiteRepositoryTests: XCTestCase {
         await fixture.repository.closeSQLiteForTesting()
     }
 
-    func testApplicationRepositoryDeletesLegacyJSONAndStartsEmptySQLiteStore() async throws {
-        let identifier = "sqlite-legacy-reset-\(UUID().uuidString)"
-        let applicationSupport = try FileManager.default.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        )
-        let directory = applicationSupport
-            .appendingPathComponent("Romanesco", isDirectory: true)
-            .appendingPathComponent("UITests", isDirectory: true)
-            .appendingPathComponent(identifier, isDirectory: true)
+    func testCategoryTombstoneFromBackupSurvivesMergeRestartAndSynchronization() async throws {
+        let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("categories.sqlite")
+        let repository = try LocalRepository(fileURL: url)
+        let peer = InMemoryRepository()
+        let household = try await repository.createHousehold(name: "Test")
+        let category = try await repository.saveCategory(RecipeCategory(householdID: household.id, name: "Suppe"))
+        let baseline = try await repository.pendingMutations()
+        try await peer.applyRemoteMutations(baseline)
+        try await repository.acknowledgeMutations(Set(baseline.map(\.id)))
 
-        let legacyURL = directory.appendingPathComponent("store-v1.json")
-        let originalsURL = directory.appendingPathComponent("store-v1-originals", isDirectory: true)
-        try JSONEncoder.storage.encode(StoreState.empty()).write(to: legacyURL)
-        try FileManager.default.createDirectory(at: originalsURL, withIntermediateDirectories: true)
-        try Data("obsolete".utf8).write(to: originalsURL.appendingPathComponent("source.json"))
-
-        let repository = try LocalRepository.applicationRepository(storeIdentifier: identifier)
-        let household = try await repository.currentHousehold()
-        let recipes = try await repository.fetchRecipes(query: RecipeQuery())
-        XCTAssertNil(household)
-        XCTAssertTrue(recipes.isEmpty)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: legacyURL.path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: originalsURL.path))
-        XCTAssertTrue(FileManager.default.fileExists(
-            atPath: directory.appendingPathComponent("store-v2.sqlite").path
-        ))
-        try await assertIntegrity(repository)
+        var backup = try await repository.exportHousehold()
+        backup.categories[0].isDeleted = true
+        try await repository.restoreHousehold(backup)
         await repository.closeSQLiteForTesting()
+
+        let reopened = try LocalRepository(fileURL: url)
+        let visible = try await reopened.fetchCategories()
+        XCTAssertTrue(visible.isEmpty)
+        let restored = try await reopened.exportHousehold()
+        XCTAssertEqual(restored.categories.filter(\.isDeleted).map(\.id), [category.id])
+        let mutations = try await reopened.pendingMutations()
+        XCTAssertEqual(mutations.filter { $0.entityID == category.id }.map(\.fieldGroup), ["deleted"])
+        try await peer.applyRemoteMutations(mutations)
+        let peerVisible = try await peer.fetchCategories()
+        XCTAssertTrue(peerVisible.isEmpty)
+        await reopened.closeSQLiteForTesting()
     }
 
     func testInvalidPortableRestoreIsAtomicAcrossRestart() async throws {
@@ -370,26 +294,40 @@ final class SQLiteRepositoryTests: XCTestCase {
         await fixture.repository.closeSQLiteForTesting()
     }
 
-    func testFutureSQLiteSchemaIsRejectedWithoutDowngrade() throws {
+    func testNonemptyUnversionedDatabaseIsPreserved() throws {
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let databaseURL = directory.appendingPathComponent("future.sqlite")
-        let futureVersion = SQLiteSchema.currentVersion + 1
-        do {
-            let database = try SQLiteDatabase(url: databaseURL)
-            try database.setUserVersion(futureVersion)
-            database.close()
-        }
+        let url = directory.appendingPathComponent("unversioned.sqlite")
+        let foreign = try SQLiteDatabase(url: url)
+        try foreign.execute("CREATE TABLE existing(value INTEGER); INSERT INTO existing VALUES(42)")
+        foreign.close()
 
-        XCTAssertThrowsError(try LocalRepository(fileURL: databaseURL)) { error in
-            guard case DomainError.unsupported = error else {
-                return XCTFail("Expected unsupported schema error, got \(error)")
+        XCTAssertThrowsError(try LocalRepository.recover(fileURL: url))
+        let original = try SQLiteDatabase(url: url)
+        XCTAssertEqual(try original.userVersion, 0)
+        XCTAssertEqual(try original.scalarInt64("SELECT value FROM existing"), 42)
+        XCTAssertEqual(try original.scalarInt64("SELECT count(*) FROM sqlite_schema"), 1)
+        original.close()
+    }
+
+    func testUnsupportedSQLiteVersionsRemainIntactWhenOpeningOrRecovering() throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for version in [SQLiteSchema.currentVersion - 1, SQLiteSchema.currentVersion + 1] {
+            let url = directory.appendingPathComponent("unsupported-\(version).sqlite")
+            let database = try SQLiteDatabase(url: url)
+            try database.setUserVersion(version)
+            database.close()
+            XCTAssertThrowsError(try LocalRepository(fileURL: url)) { error in
+                guard case DomainError.unsupported = error else { return XCTFail("Unexpected error: \(error)") }
             }
+            XCTAssertThrowsError(try LocalRepository.recover(fileURL: url))
+            let original = try SQLiteDatabase(url: url)
+            XCTAssertEqual(try original.userVersion, version)
+            original.close()
         }
-        let database = try SQLiteDatabase(url: databaseURL)
-        XCTAssertEqual(try database.userVersion, futureVersion)
-        database.close()
     }
 
     func testHouseholdMemberNamePersistsAcrossRestartAndPortableExport() async throws {

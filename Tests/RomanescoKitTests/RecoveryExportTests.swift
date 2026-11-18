@@ -26,21 +26,18 @@ final class RecoveryExportTests: XCTestCase {
         XCTAssertEqual(decoded.assets, [assetHash: asset])
     }
 
-    func testPortableCodecReadsLegacyExportWithoutEnvelopeMetadataOrMeals() throws {
-        let household = Household(name: "Alt")
-        let recipe = Recipe(householdID: household.id, name: "Archiv")
-        let encoder = JSONEncoder.portable
-        let householdJSON = try XCTUnwrap(String(data: encoder.encode(household), encoding: .utf8))
-        let recipeJSON = try XCTUnwrap(String(data: encoder.encode(recipe), encoding: .utf8))
-        let data = Data("{\"household\":\(householdJSON),\"recipes\":[\(recipeJSON)]}".utf8)
-
-        let decoded = try PortableHouseholdCodec.decode(data)
-
-        XCTAssertEqual(decoded.formatVersion, 1)
-        XCTAssertEqual(decoded.recipes.map(\.name), ["Archiv"])
-        XCTAssertTrue(decoded.categories.isEmpty)
-        XCTAssertTrue(decoded.shoppingItems.isEmpty)
-        XCTAssertTrue(decoded.meals.isEmpty)
+    func testCurrentBackupRejectsEachMissingEnvelopeField() throws {
+        let household = Household(name: "Familie")
+        let value = PortableHousehold(household: household, recipes: [Recipe(householdID: household.id, name: "Brot")],
+                                      categories: [], shoppingItems: [], meals: [])
+        let encoded = try PortableHouseholdCodec.encode(value)
+        let complete = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        for field in complete.keys {
+            var partial = complete
+            partial.removeValue(forKey: field)
+            let damaged = try JSONSerialization.data(withJSONObject: partial)
+            XCTAssertThrowsError(try PortableHouseholdCodec.decode(damaged), field)
+        }
     }
 
     func testDeleteRestoreAndRevisionHistory() async throws {

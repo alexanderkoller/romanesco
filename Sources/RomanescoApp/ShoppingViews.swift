@@ -173,7 +173,7 @@ struct ShoppingView: View {
     }
     @ViewBuilder private func aggregateRow(_ aggregate: AggregatedIngredientMeasurement, items: [ShoppingItem]) -> some View {
         HStack(alignment: .top, spacing: 0) {
-            Button { Task { await model.setPurchased(items, purchased: true) } } label: {
+            Button { Task { await model.editShoppingItems(items.map { ShoppingItemEdit($0, purchased: true) }) } } label: {
                 ZStack(alignment: .top) {
                     Color.clear
                     Image(systemName: "square")
@@ -249,7 +249,7 @@ struct ShoppingView: View {
 
     @ViewBuilder private func individualRow(_ item: ShoppingItem) -> some View {
         HStack(alignment: .top, spacing: 0) {
-            Button { var value = item; value.purchased.toggle(); Task { await model.save(value) } } label: {
+            Button { Task { await model.editShoppingItems([ShoppingItemEdit(item, purchased: !item.purchased)]) } } label: {
                 ZStack(alignment: .top) {
                     Color.clear
                     Image(systemName: item.purchased ? "checkmark.square.fill" : "square")
@@ -318,8 +318,7 @@ struct ShoppingView: View {
         return RomanescoLocalization.format("shopping.source.entryCount", table: "Generated", items.count)
     }
     private func move(_ selection: ShoppingRowSelection, to aisle: Aisle) {
-        let ids = Set(selection.itemIDs)
-        Task { await model.moveShoppingItems(ids: ids, to: aisle) }
+        Task { await model.editShoppingItems(selection.initialItems.map { ShoppingItemEdit($0, aisle: aisle) }) }
     }
 
     private func showPendingDetails() {
@@ -537,35 +536,14 @@ private struct ShoppingRowDetailView: View {
     }
 
     private func save() {
-        if selection.isAggregate {
-            let ids = Set(selection.itemIDs)
-            let initialAisle = selection.initialItems.first?.aisle
-            let initialPurchased = selection.initialItems.allSatisfy(\.purchased)
-            let aisleUpdate = aisle == initialAisle ? nil : aisle
-            let purchasedUpdate = purchased == initialPurchased ? nil : purchased
-            guard aisleUpdate != nil || purchasedUpdate != nil else {
-                dismiss()
-                return
-            }
-            Task {
-                await model.updateShoppingItems(
-                    ids: ids,
-                    aisle: aisleUpdate,
-                    purchased: purchasedUpdate
-                )
-                dismiss()
-            }
-        } else if var item {
-            if item.displayText != selection.initialItems.first?.displayText {
-                item.rawText = item.displayText
-                item.multiplier = 1
-            }
-            item.aisle = aisle
-            item.purchased = purchased
-            Task {
-                await model.save(item)
-                dismiss()
-            }
+        let original = selection.initialItems
+        let aisleChange = aisle == original.first?.aisle ? nil : aisle
+        let purchasedChange = purchased == original.allSatisfy(\.purchased) ? nil : purchased
+        let edits = original.map {
+            ShoppingItemEdit($0, text: item?.displayText, aisle: aisleChange, purchased: purchasedChange)
+        }
+        Task {
+            if await model.editShoppingItems(edits) { dismiss() }
         }
     }
 }
@@ -798,10 +776,10 @@ struct ShoppingItemEditor: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State var item: ShoppingItem
-    private let originalDisplayText: String
+    private let original: ShoppingItem
     init(item: ShoppingItem) {
         _item = State(initialValue: item)
-        originalDisplayText = item.displayText
+        original = item
     }
     var body: some View {
         NavigationStack {
@@ -826,11 +804,10 @@ struct ShoppingItemEditor: View {
         }
     }
     private func save() {
-        if item.displayText != originalDisplayText {
-            item.rawText = item.displayText
-            item.multiplier = 1
+        let edit = ShoppingItemEdit(original, text: item.displayText, aisle: item.aisle, purchased: item.purchased)
+        Task {
+            if await model.editShoppingItems([edit]) { dismiss() }
         }
-        Task { await model.save(item); dismiss() }
     }
 }
 

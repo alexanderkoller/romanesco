@@ -219,8 +219,9 @@ and do not quietly replace them with generic recipe-app conventions.
 - Mutate durable state through the repository and `AppModel`, respecting
   revision IDs and expected-revision conflict checks. Do not create view-only
   side channels that bypass persistence, mutation generation, export, or sync.
-- Maintain backward-compatible decoding for existing local stores and portable
-  exports. New persisted fields need defaults or explicit migration tests.
+- SQLite schema v6 and the current version-1 portable export are the first supported
+  formats. Require current mandatory fields, reject unsupported formats, and
+  preserve corruption recovery. Add migrations when a shipped format changes.
 - Store photo bytes in the photo asset store by stable content hash; recipes
   carry `PhotoReference` metadata. Do not put large image blobs back into the
   frequently rewritten primary snapshot.

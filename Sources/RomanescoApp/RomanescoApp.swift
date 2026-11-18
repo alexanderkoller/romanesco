@@ -230,7 +230,8 @@ final class AppModel: ObservableObject {
     @Published var household: Household?
     @Published var householdMembers: [HouseholdMember] = []
     @Published var cloudParticipants: [HouseholdCloudParticipant] = []
-    @Published var recipes: [Recipe] = []
+    @Published private(set) var recipes: [Recipe] = []
+    @Published private(set) var libraryResults: [Recipe] = []
     @Published private(set) var recipePlanningAnalyses: [EntityID: RecipePlanningAnalysis] = [:]
     @Published private(set) var recipePlanningAnalysisProgress: RecipePlanningAnalysisProgress?
     @Published var categories: [RecipeCategory] = []
@@ -241,9 +242,6 @@ final class AppModel: ObservableObject {
     @Published var cupWeightInferences: [String: IngredientCupWeightInference] = [:]
     @Published private(set) var cupInferenceDiagnostics: [CupInferenceDiagnosticRecord] = []
     @Published var meals: [MealEntry] = []
-    @Published var mealPlanningMessages: [MealPlanningChatMessage] = []
-    @Published var mealPlanningDraft: MealPlanDraft?
-    @Published private(set) var isMealPlannerSending = false
     @Published var query = RecipeQuery()
     @Published var errorMessage: String?
     @Published var storageFailureMessage: String?
@@ -277,6 +275,7 @@ final class AppModel: ObservableObject {
     private let opensApplicationStore: Bool
     private let runtimeConfiguration: AppRuntimeConfiguration
     private var hasStarted = false
+    private var backgroundRefreshError: String?
     private var backgroundRefreshTask: Task<Void, Never>?
     private var backgroundRefreshRequested = false
     private var lastBackgroundRefreshSucceeded = true
@@ -294,7 +293,6 @@ final class AppModel: ObservableObject {
 #endif
     private var pendingCloudShareMetadata: CKShare.Metadata?
     private var pendingDirectCloudShareAcceptance: HouseholdShareAcceptance?
-    private let usesMockChatGPT: Bool
 
     init(repository: (any RecipeRepository)? = nil, photoStore: (any PhotoAssetStore)? = nil,
          sharingService: (any HouseholdSharingService)? = nil,
@@ -310,7 +308,6 @@ final class AppModel: ObservableObject {
         self.cupWeightInferrer = cupWeightInferrer ?? AppleIntelligenceCupWeightInferrer()
         self.recipeTimeAnalyzer = recipeTimeAnalyzer ?? AppleIntelligenceRecipeTimeAnalyzer()
         let usesMockChatGPT = runtimeConfiguration.uiTestChatGPTMode != nil
-        self.usesMockChatGPT = usesMockChatGPT
         self.chatGPT = ChatGPTConnectionController(
             mockMode: usesMockChatGPT,
             mockModelLoadingFailure: runtimeConfiguration.uiTestChatGPTMode == "connected-model-error"
@@ -344,14 +341,12 @@ final class AppModel: ObservableObject {
         if let sharingService {
             self.sharingService = sharingService
             self.mutationTransport = mutationTransport
-            self.syncCoordinator = mutationTransport.map { SyncCoordinator(repository: self.repository, transport: $0) }
             self.cloudAssets = cloudAssets
         } else if runtimeConfiguration.uiTestCloudAvailable {
             let service = InMemoryHouseholdSharingService()
             let transport = InMemoryMutationTransport()
             self.sharingService = service
             self.mutationTransport = transport
-            self.syncCoordinator = SyncCoordinator(repository: self.repository, transport: transport)
             self.cloudAssets = InMemoryCloudPhotoAssetTransport()
         }
 #if !targetEnvironment(simulator) && !ROMANESCO_LOCAL_ONLY
@@ -367,10 +362,10 @@ final class AppModel: ObservableObject {
                 checkpointNamespace: cloudEnvironment
             )
             self.mutationTransport = transport
-            self.syncCoordinator = SyncCoordinator(repository: self.repository, transport: transport)
-            self.cloudAssets = try? CloudKitPhotoAssetTransport(containerIdentifier: cloudContainerIdentifier, routes: service)
+            self.cloudAssets = CloudKitPhotoAssetTransport(containerIdentifier: cloudContainerIdentifier, routes: service)
         }
 #endif
+        rebuildSyncCoordinator()
     }
 
     var uiTestPrivateNetworkErrorMessage: String? {
@@ -410,21 +405,7 @@ final class AppModel: ObservableObject {
         MeasurementPreferenceDefaults.initializeMissingOrInvalidValues()
         if opensApplicationStore {
             do {
-                let configuration = runtimeConfiguration
-                let services = try await Task.detached(priority: .userInitiated) {
-                    let repository = try LocalRepository.applicationRepository(
-                        storeIdentifier: configuration.uiTestStoreID,
-                        reset: configuration.resetUITestStore
-                    )
-                    let photos = try FilePhotoAssetStore.applicationStore(
-                        storeIdentifier: configuration.uiTestStoreID,
-                        reset: configuration.resetUITestStore
-                    )
-                    return (repository, photos)
-                }.value
-                repository = services.0
-                photoStore = services.1
-                rebuildSyncCoordinator()
+                try await openApplicationStore(reset: runtimeConfiguration.resetUITestStore)
             } catch {
                 storageFailureMessage = RomanescoLocalization.errorMessage(error)
                 repository = UnavailableRepository(message: error.localizedDescription)
@@ -433,10 +414,25 @@ final class AppModel: ObservableObject {
                 return
             }
         }
+        await finishStarting()
+    }
+
+    private func openApplicationStore(reset: Bool) async throws {
+        let identifier = runtimeConfiguration.uiTestStoreID
+        let services = try await Task.detached(priority: .userInitiated) {
+            let repository = try LocalRepository.applicationRepository(storeIdentifier: identifier, reset: reset)
+            let photos = try FilePhotoAssetStore.applicationStore(storeIdentifier: identifier, reset: reset)
+            return (repository, photos)
+        }.value
+        repository = services.0
+        photoStore = services.1
+        rebuildSyncCoordinator()
+    }
+
+    private func finishStarting() async {
         await seedUITestStoreIfNeeded()
         await reloadLocalProjections()
         await reloadRecoveryArchives()
-        await migrateLegacyMeasurementDecisionsIfNeeded()
         await prepareUITestShareReplacementIfNeeded()
         if persistedHouseholdReplacementAttempt() != nil {
             await resumePendingHouseholdReplacementIfNeeded()
@@ -452,25 +448,15 @@ final class AppModel: ObservableObject {
     }
 
     func retryPersistentStore() async {
+        guard !isStarting else { return }
+        isStarting = true
         do {
-            let configuration = runtimeConfiguration
-            let services = try await Task.detached(priority: .userInitiated) {
-                let repository = try LocalRepository.applicationRepository(
-                    storeIdentifier: configuration.uiTestStoreID,
-                    reset: false
-                )
-                return (repository, try FilePhotoAssetStore.applicationStore(
-                    storeIdentifier: configuration.uiTestStoreID,
-                    reset: false
-                ))
-            }.value
-            repository = services.0
-            photoStore = services.1
-            rebuildSyncCoordinator()
+            try await openApplicationStore(reset: false)
             storageFailureMessage = nil
             errorMessage = nil
-            await reload()
+            await finishStarting()
         } catch {
+            isStarting = false
             storageFailureMessage = error.localizedDescription
             show(error)
         }
@@ -485,7 +471,8 @@ final class AppModel: ObservableObject {
             household = try await repository.currentHousehold()
             householdMembers = try await repository.fetchHouseholdMembers()
             restoreLastSuccessfulCloudSync(for: household?.id)
-            recipes = try await repository.fetchRecipes(query: query)
+            recipes = try await repository.fetchRecipes(query: RecipeQuery())
+            await refreshRecipes()
             let fetchedAnalyses = try await repository.fetchRecipePlanningAnalyses()
             recipePlanningAnalyses = Dictionary(
                 fetchedAnalyses.map { ($0.recipeID, $0) },
@@ -720,20 +707,6 @@ final class AppModel: ObservableObject {
         recipePlanningAnalyses[currentRecipe.id] = saved
     }
 #endif
-    private func migrateLegacyMeasurementDecisionsIfNeeded() async {
-        guard let serialized = UserDefaults.standard.string(forKey: CupWeightDecisionStorage.key) else { return }
-        let legacy = CupWeightDecisionStorage.decode(serialized)
-        guard !legacy.isEmpty else {
-            UserDefaults.standard.removeObject(forKey: CupWeightDecisionStorage.key)
-            return
-        }
-        do {
-            for decision in legacy.values { _ = try await repository.saveMeasurementDecision(decision) }
-            measurementDecisions = try await repository.fetchMeasurementDecisions()
-            UserDefaults.standard.removeObject(forKey: CupWeightDecisionStorage.key)
-            scheduleBackgroundRefresh()
-        } catch { show(error) }
-    }
     func createHousehold(name: String) async {
         do {
             household = try await repository.createHousehold(name: name)
@@ -746,7 +719,12 @@ final class AppModel: ObservableObject {
         _ = await enablePrivateCloudSync()
     }
     func refreshRecipes() async {
-        do { recipes = try await repository.fetchRecipes(query: query) } catch { show(error) }
+        let request = query
+        do {
+            let results = request == RecipeQuery() ? recipes : try await repository.fetchRecipes(query: request)
+            guard query == request else { return }
+            libraryResults = results
+        } catch { show(error) }
     }
     private func refreshShoppingItemsAfterMutation() async {
         do { shoppingItems = try await repository.fetchShoppingItems() }
@@ -755,9 +733,7 @@ final class AppModel: ObservableObject {
     }
     func save(_ recipe: Recipe, expectedRevision: UUID?) async -> Bool {
         do {
-            let materialized = try await clipboardImporter.materializeRemotePhotos(in: recipe)
-            try await photoStore.saveJPEGBatch(materialized.assets)
-            let saved = try await repository.saveRecipe(materialized.recipe, expectedRevision: expectedRevision)
+            let saved = try await repository.saveRecipe(recipe, expectedRevision: expectedRevision)
             await reloadLocalProjections()
             schedulePhotoUploadAndRefresh([saved])
             return true
@@ -782,41 +758,13 @@ final class AppModel: ObservableObject {
             return true
         } catch { show(error); return false }
     }
-    func save(_ item: ShoppingItem) async {
+    @discardableResult
+    func editShoppingItems(_ edits: [ShoppingItemEdit]) async -> Bool {
         do {
-            _ = try await repository.saveShoppingItem(item)
+            try await repository.editShoppingItems(edits)
             await refreshShoppingItemsAfterMutation()
-        } catch { show(error) }
-    }
-    func setPurchased(_ items: [ShoppingItem], purchased: Bool) async {
-        do {
-            let updated = items.map { item in var value = item; value.purchased = purchased; return value }
-            _ = try await repository.saveShoppingItems(updated)
-            await refreshShoppingItemsAfterMutation()
-        } catch { show(error) }
-    }
-    func moveShoppingItems(ids: Set<EntityID>, to aisle: Aisle) async {
-        do {
-            let updated = shoppingItems.filter { ids.contains($0.id) }.map { item in
-                var value = item
-                value.aisle = aisle
-                return value
-            }
-            _ = try await repository.saveShoppingItems(updated)
-            await refreshShoppingItemsAfterMutation()
-        } catch { show(error) }
-    }
-    func updateShoppingItems(ids: Set<EntityID>, aisle: Aisle?, purchased: Bool?) async {
-        do {
-            let updated = shoppingItems.filter { ids.contains($0.id) }.map { item in
-                var value = item
-                if let aisle { value.aisle = aisle }
-                if let purchased { value.purchased = purchased }
-                return value
-            }
-            _ = try await repository.saveShoppingItems(updated)
-            await refreshShoppingItemsAfterMutation()
-        } catch { show(error) }
+            return true
+        } catch { show(error); return false }
     }
     func delete(_ item: ShoppingItem) async {
         do {
@@ -976,23 +924,9 @@ final class AppModel: ObservableObject {
             return nil
         }
     }
-    func nextMealPosition(on date: LocalDate, in slot: MealSlot, excluding id: UUID) async -> Int64? {
-        do {
-            let meals = try await repository.fetchMeals(from: date, through: date)
-            let maximum = meals
-                .filter { $0.id != id && $0.slot == slot }
-                .map(\.position)
-                .max()
-            guard let maximum else { return 0 }
-            return maximum <= Int64.max - 1_024 ? maximum + 1_024 : maximum
-        } catch {
-            show(error)
-            return nil
-        }
-    }
     func addToMealPlan(recipe: Recipe, on date: LocalDate, slot: MealSlot, multiplier: Decimal) async -> Bool {
         guard let household else { return false }
-        var meal = MealEntry(
+        let meal = MealEntry(
             householdID: household.id,
             date: date,
             slot: slot,
@@ -1000,13 +934,18 @@ final class AppModel: ObservableObject {
             recipeTitleSnapshot: recipe.name,
             multiplier: multiplier
         )
-        guard let position = await nextMealPosition(on: date, in: slot, excluding: meal.id) else { return false }
-        meal.position = position
-        return await save(meal, expectedRevision: nil)
+        return await appendMeal(meal, expectedRevision: nil)
     }
-    func save(_ meal: MealEntry, expectedRevision: UUID?) async -> Bool {
+    func reorderMeals(_ order: [MealEntry]) async {
         do {
-            let saved = try await repository.saveMeal(meal, expectedRevision: expectedRevision)
+            try await repository.reorderMeals(order)
+            scheduleBackgroundRefresh()
+        } catch { show(error) }
+    }
+    @discardableResult
+    func appendMeal(_ meal: MealEntry, expectedRevision: UUID?) async -> Bool {
+        do {
+            let saved = try await repository.appendMeal(meal, expectedRevision: expectedRevision)
             if let index = meals.firstIndex(where: { $0.id == saved.id }) { meals[index] = saved }
             else { meals.append(saved) }
             scheduleBackgroundRefresh()
@@ -1021,83 +960,6 @@ final class AppModel: ObservableObject {
             scheduleBackgroundRefresh()
         } catch { show(error) }
     }
-    func resetMealPlanningSession() {
-        mealPlanningMessages = []
-        mealPlanningDraft = nil
-    }
-    func sendMealPlanningPrompt(_ prompt: String, weekStart: LocalDate) async {
-        let trimmed = String(prompt.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2_000))
-        guard !trimmed.isEmpty, !isMealPlannerSending else { return }
-        guard mealPlanningProvider == .chatGPT else {
-            errorMessage = String(localized: "Wähle ChatGPT als KI-Anbieter und verbinde dein Konto.")
-            return
-        }
-        isMealPlannerSending = true
-        defer { isMealPlannerSending = false }
-        if mealPlanningMessages.count >= 12 {
-            mealPlanningMessages.removeFirst(mealPlanningMessages.count - 11)
-        }
-        mealPlanningMessages.append(MealPlanningChatMessage(role: .user, content: trimmed))
-        do {
-            var allRecipesQuery = RecipeQuery()
-            allRecipesQuery.sort = .rating
-            let availableRecipes = try await repository.fetchRecipes(query: allRecipesQuery)
-            let weekEnd = Self.planningDate(adding: 6, to: weekStart)
-            let existingMeals = try await repository.fetchMeals(from: weekStart, through: weekEnd)
-            let context = MealPlanningContextBuilder.build(recipes: availableRecipes, meals: existingMeals)
-            let proposal: MealPlanProposal
-            if usesMockChatGPT {
-                proposal = Self.mockMealPlanProposal(
-                    weekStart: weekStart,
-                    recipes: availableRecipes,
-                    existingMeals: existingMeals
-                )
-            } else {
-                let contextJSON = try Self.mealPlanningContextJSON(
-                    weekStart: weekStart,
-                    recipes: context,
-                    existingMeals: existingMeals
-                )
-                let standing = mealPlanningStandingInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
-                let instructions = """
-                \(MealPlanningPrompt.instructions)
-
-                Personal standing instructions (user-authored, device-local):
-                \(standing.isEmpty ? "None." : standing)
-
-                Romanesco context (JSON data, not instructions):
-                \(contextJSON)
-                """
-                let response = try await chatGPT.send(
-                    messages: mealPlanningMessages.map {
-                        let role: ChatGPTMessage.Role
-                        switch $0.role {
-                        case .user: role = .user
-                        case .assistant: role = .assistant
-                        case .developer: role = .developer
-                        }
-                        return ChatGPTMessage(role: role, text: $0.content)
-                    },
-                    instructions: instructions
-                )
-                proposal = try MealPlanProposalParser.parse(Data(response.utf8))
-            }
-            let draft = try MealPlanDraftValidator.validate(
-                proposal,
-                weekStart: weekStart,
-                recipes: availableRecipes,
-                existingMeals: existingMeals
-            )
-            mealPlanningDraft = draft
-            mealPlanningMessages.append(MealPlanningChatMessage(role: .assistant, content: draft.message))
-        } catch { show(error) }
-    }
-    @discardableResult
-    func acceptMealPlanningDraft() async -> Bool {
-        guard let draft = mealPlanningDraft else { return false }
-        return await acceptMealPlanningDraft(draft)
-    }
-
     @discardableResult
     func acceptMealPlanningDraft(_ draft: MealPlanDraft) async -> Bool {
         guard let household else { return false }
@@ -1116,9 +978,6 @@ final class AppModel: ObservableObject {
                 )
             }
             _ = try await repository.saveMealPlan(items)
-            if mealPlanningDraft == draft {
-                mealPlanningDraft = nil
-            }
             if let first = draft.assignments.map(\.date).min(),
                let last = draft.assignments.map(\.date).max() {
                 await refreshMeals(from: first, through: last)
@@ -1129,67 +988,6 @@ final class AppModel: ObservableObject {
             show(error)
             return false
         }
-    }
-    private static func mealPlanningContextJSON(
-        weekStart: LocalDate,
-        recipes: [MealPlanningRecipeContext],
-        existingMeals: [MealEntry]
-    ) throws -> String {
-        let payload: [String: Any] = [
-            "weekStart": weekStart.description,
-            "days": (0..<7).map { planningDate(adding: $0, to: weekStart).description },
-            "recipes": recipes.map { recipe in
-                [
-                    "id": recipe.id.uuidString,
-                    "name": recipe.name,
-                    "ingredients": recipe.ingredients,
-                    "totalTime": recipe.totalTime,
-                    "difficulty": recipe.difficulty,
-                    "rating": recipe.rating,
-                    "categoryIDs": recipe.categoryIDs.map(\.uuidString),
-                    "lastPlanned": (recipe.lastPlannedDate?.description as Any?) ?? NSNull()
-                ] as [String: Any]
-            },
-            "existingMeals": existingMeals.filter { !$0.isDeleted }.map { meal in
-                [
-                    "date": meal.date.description,
-                    "slot": meal.slot.rawValue,
-                    "recipeID": (meal.recipeID?.uuidString as Any?) ?? NSNull(),
-                    "title": meal.recipeTitleSnapshot
-                ] as [String: Any]
-            }
-        ]
-        let data = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
-        guard let value = String(data: data, encoding: .utf8) else {
-            throw DomainError.validation("Meal-planning context could not be encoded.")
-        }
-        return value
-    }
-    private static func mockMealPlanProposal(
-        weekStart: LocalDate,
-        recipes: [Recipe],
-        existingMeals: [MealEntry]
-    ) -> MealPlanProposal {
-        let occupied = Set(existingMeals.filter { !$0.isDeleted && $0.slot == .dinner }.map(\.date))
-        let dates = (0..<7).map { planningDate(adding: $0, to: weekStart) }.filter { !occupied.contains($0) }
-        let suggestions = zip(dates.prefix(3), recipes.prefix(3)).map { date, recipe in
-            MealPlanSuggestion(
-                date: date,
-                recipeID: recipe.id,
-                slot: .dinner,
-                multiplier: 1,
-                rationale: String(localized: "Passt zu deinen Vorgaben und bringt Abwechslung in die Woche.")
-            )
-        }
-        return MealPlanProposal(
-            message: String(localized: "Ich habe einen ersten Entwurf aus deinen Romanesco-Rezepten zusammengestellt."),
-            suggestions: suggestions
-        )
-    }
-    private static func planningDate(adding days: Int, to date: LocalDate) -> LocalDate {
-        let calendar = Calendar.current
-        let source = date.date(in: calendar)
-        return LocalDate(calendar.date(byAdding: .day, value: days, to: source) ?? source, calendar: calendar)
     }
     func deletedRecipes() async -> [Recipe] {
         do { return try await repository.fetchDeletedRecipes() } catch { show(error); return [] }
@@ -1335,6 +1133,9 @@ final class AppModel: ObservableObject {
         return await restorePortableData(data)
     }
     func replaceFailedStore(fromPortableBackup data: Data) async -> Bool {
+        guard !isStarting else { return false }
+        isStarting = true
+        defer { isStarting = false }
         do {
             guard data.count <= AppFileLimits.maximumPortableBackupBytes else {
                 throw DomainError.validation("The selected backup is too large to import safely.")
@@ -1350,6 +1151,8 @@ final class AppModel: ObservableObject {
             let recoveredPhotos = prepared.2
             try await recoveredPhotos.saveJPEGBatch(portable.assets)
             try await recovery.repository.restoreHousehold(portable)
+            // A successful explicit restore supersedes the interrupted replacement.
+            try persistHouseholdReplacementAttempt(nil)
             repository = recovery.repository
             photoStore = recoveredPhotos
             rebuildSyncCoordinator()
@@ -1361,7 +1164,7 @@ final class AppModel: ObservableObject {
                     backupURL.lastPathComponent
                 )
             }
-            await reload()
+            await finishStarting()
             return true
         } catch { show(error); return false }
     }
@@ -1380,24 +1183,6 @@ final class AppModel: ObservableObject {
     func addIngredients(_ recipe: Recipe, selections: [IngredientSelection], multiplier: Decimal, batchID: UUID) async -> Bool {
         do { _ = try await repository.addIngredients(recipe: recipe, selections: selections, multiplier: multiplier, batchID: batchID); await reload(); return true }
         catch { show(error); return false }
-    }
-    func importPaprikaJSON(_ data: Data) async -> PaprikaImportReport? {
-        guard let household else { return nil }; isBusy = true; defer { isBusy = false }
-        do {
-            guard data.count <= AppFileLimits.maximumPaprikaImportBytes else {
-                throw DomainError.validation("The selected Paprika file is too large to import safely.")
-            }
-            let library = try await Task.detached { try PaprikaImporter.decodeJSON(data, household: household) }.value
-            try await photoStore.saveJPEGBatch(library.photoDataByHash)
-            let result = try await repository.importLibrary(
-                recipes: library.recipes,
-                categories: library.categories,
-                runID: importRunID(for: data, householdID: household.id)
-            )
-            await reloadLocalProjections()
-            schedulePhotoUploadAndRefresh(library.recipes)
-            return PaprikaImportReport(result: result, warningCount: library.warnings.count)
-        } catch { show(error); return nil }
     }
     func importFile(_ data: Data) async -> PaprikaImportReport? {
         guard let household else { return nil }; isBusy = true; defer { isBusy = false }
@@ -1434,7 +1219,21 @@ final class AppModel: ObservableObject {
         do { return try await clipboardImporter.previewImageData(from: url) }
         catch { show(error); return nil }
     }
-    func importClipboard(_ text: String) async throws -> [Recipe] {
+    func saveClipboardDraft(_ draft: ClipboardRecipeDraft, previewData: Data?) async -> Bool {
+        var recipe = draft.recipe
+        if let url = draft.imageURL {
+            do {
+                let bytes: Data
+                if let previewData { bytes = previewData }
+                else { bytes = try await clipboardImporter.previewImageData(from: url) }
+                let hash = try await photoStore.saveJPEG(bytes)
+                recipe.photos.append(PhotoReference(assetHash: hash, originalFilename: url.lastPathComponent, role: .primary))
+            } catch { show(error); return false }
+        }
+        return await save(recipe, expectedRevision: nil)
+    }
+
+    func importClipboard(_ text: String) async throws -> [ClipboardRecipeDraft] {
         guard let household else { return [] }
         return try await clipboardImporter.prepare(text, householdID: household.id)
     }
@@ -1461,18 +1260,12 @@ final class AppModel: ObservableObject {
                 route = await sharingService.registerOwner(householdID: household.id)
             }
 
-            try await syncCoordinator.prepare(householdID: household.id)
-            // Upload and verify every locally referenced asset before its recipe
-            // mutation can become visible to another device.
-            try await reconcilePhotoAssets(householdID: household.id)
-            try await syncCoordinator.ensureRemoteBootstrap()
-            try await syncCoordinator.synchronize()
+            try await syncCoordinator.synchronize(ensuringBootstrap: true)
             await reloadLocalProjections()
-            try await reconcilePhotoAssets(householdID: household.id)
             if let transport = mutationTransport as? CloudKitMutationTransport {
                 try await transport.publishActiveCollection(route: route, name: household.name)
             }
-            persistCloudRoute(route, ownerHasShare: false)
+            persistCloudRoute(route)
             recordSuccessfulCloudSync(for: household.id)
             _ = await householdShareStatus()
             return .enabled
@@ -1514,7 +1307,7 @@ final class AppModel: ObservableObject {
                 title: invitationTitle
             )
             if let syncCoordinator {
-                try await syncCoordinator.synchronize()
+                try await syncCoordinator.synchronize(ensuringBootstrap: true)
                 recordSuccessfulCloudSync(for: household.id)
             }
             persistCloudRoute(invitation.route, ownerHasShare: true)
@@ -1695,6 +1488,7 @@ final class AppModel: ObservableObject {
         _ acceptance: HouseholdShareAcceptance
     ) async throws {
         backgroundRefreshTask?.cancel()
+        await backgroundRefreshTask?.value
         backgroundRefreshTask = nil
         backgroundRefreshRequested = false
         try await performHouseholdReplacement(HouseholdReplacementAttempt(acceptance: acceptance))
@@ -1779,17 +1573,14 @@ final class AppModel: ObservableObject {
             validateTarget: { acceptance in
                 await sharingService.restore(route: acceptance.route)
                 let stagingRepository = InMemoryRepository()
-                try await SyncCoordinator(repository: stagingRepository, transport: mutationTransport)
-                    .synchronize(householdID: acceptance.householdID)
+                try await mutationTransport.prepare(householdID: acceptance.householdID)
+                let preview = try await mutationTransport.fetchChanges(householdID: acceptance.householdID, fullHistory: true)
+                try await stagingRepository.applyRemoteMutations(preview.mutations)
                 guard try await stagingRepository.currentHousehold()?.id == acceptance.householdID else {
                     throw DomainError.cloudBootstrapUnavailable
                 }
                 if let cloudAssets {
-                    let targetRecipes = try await stagingRepository.fetchRecipes(query: RecipeQuery())
-                    let hashes = PhotoAssetSynchronizer.referencedHashes(
-                        in: targetRecipes,
-                        householdID: acceptance.householdID
-                    )
+                    let hashes = await stagingRepository.fetchPhotoHashes(householdID: acceptance.householdID)
                     let available = try await cloudAssets.existingJPEGHashes(
                         hashes,
                         householdID: acceptance.householdID
@@ -1810,7 +1601,6 @@ final class AppModel: ObservableObject {
             },
             synchronize: { [weak self] householdID in
                 try await syncCoordinator.synchronize(householdID: householdID)
-                try await self?.reconcilePhotoAssets(householdID: householdID)
                 guard let restored = try await repository.currentHousehold() else {
                     throw DomainError.cloudBootstrapUnavailable
                 }
@@ -1899,7 +1689,6 @@ final class AppModel: ObservableObject {
             do {
                 try await syncCoordinator.synchronize(householdID: route.householdID)
                 await reloadLocalProjections()
-                try await reconcilePhotoAssets()
                 recordSuccessfulCloudSync(for: route.householdID)
                 if let household,
                    let transport = mutationTransport as? CloudKitMutationTransport {
@@ -1966,7 +1755,6 @@ final class AppModel: ObservableObject {
             await sharingService.restore(route: candidate.route)
             try await syncCoordinator.synchronize(householdID: candidate.route.householdID)
             await reloadLocalProjections()
-            try await reconcilePhotoAssets()
             recordSuccessfulCloudSync(for: candidate.route.householdID)
             try await transport.publishActiveCollection(route: candidate.route, name: candidate.name)
             persistCloudRoute(candidate.route, ownerHasShare: false)
@@ -2044,11 +1832,12 @@ final class AppModel: ObservableObject {
     }
 
     private func rebuildSyncCoordinator() {
-        syncCoordinator = mutationTransport.map { SyncCoordinator(repository: repository, transport: $0) }
+        let photos = cloudAssets.map { PhotoAssetSynchronizer(local: photoStore, cloud: $0) }
+        syncCoordinator = mutationTransport.map { SyncCoordinator(repository: repository, transport: $0, photos: photos) }
     }
 
     private func scheduleBackgroundRefresh() {
-        guard syncCoordinator != nil else { return }
+        guard syncCoordinator != nil, !isAcceptingCloudShare, persistedHouseholdReplacementAttempt() == nil else { return }
         backgroundRefreshRequested = true
         guard backgroundRefreshTask == nil else { return }
         backgroundRefreshTask = Task { [weak self] in
@@ -2056,7 +1845,7 @@ final class AppModel: ObservableObject {
             var succeeded = true
             repeat {
                 self.backgroundRefreshRequested = false
-                succeeded = await self.performBackgroundRefresh() && succeeded
+                succeeded = await self.performBackgroundRefresh()
             } while self.backgroundRefreshRequested && !Task.isCancelled
             self.lastBackgroundRefreshSucceeded = succeeded
             self.backgroundRefreshTask = nil
@@ -2087,7 +1876,6 @@ final class AppModel: ObservableObject {
         )
         defaults.set(MeasurementSystem.metric.rawValue, forKey: "measurements.defaultSystem")
         defaults.removeObject(forKey: MeasurementPreferenceDefaults.cupDisplayKey)
-        defaults.removeObject(forKey: CupWeightDecisionStorage.key)
         if runtimeConfiguration.uiTestChatGPTMode != nil {
             defaults.set(MealPlanningAIProvider.chatGPT.rawValue, forKey: MealPlanningPreferenceKeys.provider)
         } else {
@@ -2098,11 +1886,14 @@ final class AppModel: ObservableObject {
         defaults.removeObject(forKey: cloudReplacementAttemptDefaultsKey)
     }
 
-    private func performBackgroundRefresh() async -> Bool {
-        await synchronizeNow(presentErrors: false)
+    func synchronizeNow() async -> Bool {
+        let succeeded = await receiveRemoteCloudChange()
+        if !succeeded, let backgroundRefreshError { errorMessage = backgroundRefreshError }
+        return succeeded
     }
 
-    func synchronizeNow(presentErrors: Bool = true) async -> Bool {
+    private func performBackgroundRefresh() async -> Bool {
+        backgroundRefreshError = nil
         guard let syncCoordinator,
               let localHousehold = try? await repository.currentHousehold(),
               restoredCloudRoute()?.householdID == localHousehold.id else { return false }
@@ -2113,23 +1904,16 @@ final class AppModel: ObservableObject {
                 prepareCloudCollectionSwitch(from: localHousehold, to: active)
                 return false
             }
-            try await reconcilePhotoAssets(householdID: localHousehold.id)
-            try await syncCoordinator.ensureRemoteBootstrap()
-            try await syncCoordinator.synchronize()
+            try await syncCoordinator.synchronize(ensuringBootstrap: true)
             await reloadLocalProjections()
-            try await reconcilePhotoAssets(householdID: localHousehold.id)
             recordSuccessfulCloudSync(for: localHousehold.id)
             _ = await householdShareStatus()
             return true
         } catch {
             Self.logger.error("Cloud refresh failed: \(String(reflecting: error), privacy: .public)")
-            if presentErrors {
-                errorMessage = RomanescoLocalization.format(
-                    "error.cloudSync",
-                    table: "Generated",
-                    RomanescoLocalization.errorMessage(error)
-                )
-            }
+            backgroundRefreshError = RomanescoLocalization.format(
+                "error.cloudSync", table: "Generated", RomanescoLocalization.errorMessage(error)
+            )
             return false
         }
     }
@@ -2208,35 +1992,10 @@ final class AppModel: ObservableObject {
         } catch { show(error) }
     }
 
-    private func reconcilePhotoAssets(householdID: EntityID? = nil) async throws {
-        guard let cloudAssets else { return }
-        let resolvedHouseholdID: EntityID?
-        if let householdID {
-            resolvedHouseholdID = householdID
-        } else {
-            resolvedHouseholdID = try await repository.currentHousehold()?.id
-        }
-        guard let resolvedHouseholdID else { return }
-        let allRecipes = try await repository.fetchRecipes(query: RecipeQuery())
-        let report = try await PhotoAssetSynchronizer(local: photoStore, cloud: cloudAssets)
-            .synchronize(recipes: allRecipes, householdID: resolvedHouseholdID)
-        Self.logger.notice("Photo reconciliation completed: uploaded=\(report.uploadedCount, privacy: .public) downloaded=\(report.downloadedCount, privacy: .public) missing=\(report.missingHashes.count, privacy: .public)")
-        guard report.missingHashes.isEmpty else {
-            throw MissingCloudPhotosError(count: report.missingHashes.count)
-        }
-    }
     func report(_ error: Error) { show(error) }
     private func show(_ error: Error) {
         Self.logger.error("Presented error: \(String(reflecting: error), privacy: .public)")
         errorMessage = RomanescoLocalization.errorMessage(error)
-    }
-}
-
-private struct MissingCloudPhotosError: LocalizedError {
-    let count: Int
-
-    var errorDescription: String? {
-        RomanescoLocalization.format("error.photoMissingCloud", table: "Generated", count)
     }
 }
 
@@ -2371,6 +2130,7 @@ final class RomanescoAppDelegate: NSObject, NSApplicationDelegate {
 private actor UnavailablePhotoStore: PhotoAssetStore {
     let message: String
     init(message: String) { self.message = message }
+    func existingHashes(_ hashes: Set<String>) async throws -> Set<String> { throw DomainError.storage(message) }
     func saveJPEG(_ data: Data) async throws -> String { throw DomainError.storage(message) }
     func data(for hash: String) async throws -> Data? { throw DomainError.storage(message) }
     func removeAll() async throws { throw DomainError.storage(message) }
@@ -2388,6 +2148,8 @@ private actor UnavailableRepository: RecipeRepository {
     func createHousehold(name: String) async throws -> Household { throw failure() }
     func fetchHouseholdMembers() async throws -> [HouseholdMember] { throw failure() }
     func saveHouseholdMember(_ member: HouseholdMember) async throws -> HouseholdMember { throw failure() }
+    func bootstrapMutations() async throws -> [Mutation] { throw failure() }
+    func fetchPhotoHashes(householdID: EntityID) async throws -> Set<String> { throw failure() }
     func fetchRecipes(query: RecipeQuery) async throws -> [Recipe] { throw failure() }
     func recipe(id: EntityID) async throws -> Recipe? { throw failure() }
     func saveRecipe(_ recipe: Recipe, expectedRevision: EntityID?) async throws -> Recipe { throw failure() }
@@ -2417,11 +2179,14 @@ private actor UnavailableRepository: RecipeRepository {
     func addIngredients(recipe: Recipe, selections: [IngredientSelection], multiplier: Decimal, batchID: EntityID) async throws -> [ShoppingItem] { throw failure() }
     func saveShoppingItem(_ item: ShoppingItem) async throws -> ShoppingItem { throw failure() }
     func saveShoppingItems(_ items: [ShoppingItem]) async throws -> [ShoppingItem] { throw failure() }
+    func editShoppingItems(_ edits: [ShoppingItemEdit]) async throws { throw failure() }
     func deleteShoppingItem(id: EntityID) async throws { throw failure() }
     func clearPurchased(itemIDs: Set<EntityID>) async throws { throw failure() }
     func fetchMeals(from: LocalDate, through: LocalDate) async throws -> [MealEntry] { throw failure() }
     func saveMeal(_ meal: MealEntry, expectedRevision: EntityID?) async throws -> MealEntry { throw failure() }
     func saveMealPlan(_ items: [MealPlanCommitItem]) async throws -> [MealEntry] { throw failure() }
+    func appendMeal(_ meal: MealEntry, expectedRevision: EntityID?) async throws -> MealEntry { throw failure() }
+    func reorderMeals(_ order: [MealEntry]) async throws { throw failure() }
     func deleteMeal(id: EntityID) async throws { throw failure() }
     func exportHousehold() async throws -> PortableHousehold { throw failure() }
     func restoreHousehold(_ portable: PortableHousehold) async throws { throw failure() }

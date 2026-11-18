@@ -1,31 +1,6 @@
 import SwiftUI
 import RomanescoKit
 
-enum CupWeightDecisionStorage {
-    static let key = "measurements.cupWeightDecisions"
-
-    static func decode(_ value: String) -> [String: CupWeightDecision] {
-        guard let data = value.data(using: .utf8),
-              let decisions = try? JSONDecoder().decode([String: CupWeightDecision].self, from: data) else {
-            return [:]
-        }
-        return decisions
-    }
-
-    static func encode(_ decisions: [String: CupWeightDecision]) -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        guard let data = try? encoder.encode(decisions) else { return "{}" }
-        return String(decoding: data, as: UTF8.self)
-    }
-
-    static func saving(_ decision: CupWeightDecision, in serialized: String) -> String {
-        var decisions = decode(serialized)
-        decisions[decision.ingredientIdentity] = decision
-        return encode(decisions)
-    }
-}
-
 /// Compact display-mode toggle placed beside ingredient headings.
 struct MeasurementSystemToggleButton: View {
     @Binding var isConverted: Bool

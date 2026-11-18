@@ -234,6 +234,11 @@ public struct RecipeCategory: Codable, Hashable, Sendable, Identifiable {
         self.parentID = parentID; self.sortPosition = sortPosition; self.createdAt = createdAt
         self.updatedAt = updatedAt; self.isDeleted = isDeleted
     }
+
+    func hasSameContent(as other: RecipeCategory) -> Bool {
+        name == other.name && parentID == other.parentID &&
+            sortPosition == other.sortPosition && isDeleted == other.isDeleted
+    }
 }
 
 public enum Aisle: String, Codable, CaseIterable, Hashable, Sendable {
@@ -308,6 +313,18 @@ public struct ShoppingListSettings: Codable, Hashable, Sendable {
     ) {
         self.aisleOrder = Aisle.normalizedOrder(aisleOrder)
         self.aisleCustomizations = aisleCustomizations
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(aisleOrder, forKey: .aisleOrder)
+        // Codable represents enum-keyed dictionaries as alternating keys and values.
+        // Keep that wire shape while making immutable sync records byte-identical on retry.
+        var customizations = container.nestedUnkeyedContainer(forKey: .aisleCustomizations)
+        for (aisle, value) in aisleCustomizations.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+            try customizations.encode(aisle)
+            try customizations.encode(value)
+        }
     }
 
     public func validated() throws -> ShoppingListSettings {
@@ -454,6 +471,74 @@ public struct MealEntry: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+extension MealEntry {
+    /// Order used by the weekly planner across all meal slots.
+    public static func precedesInDay(_ lhs: Self, _ rhs: Self) -> Bool {
+        if lhs.position != rhs.position { return lhs.position < rhs.position }
+        if lhs.slot != rhs.slot {
+            return MealSlot.allCases.firstIndex(of: lhs.slot)! < MealSlot.allCases.firstIndex(of: rhs.slot)!
+        }
+        return lhs.id.uuidString < rhs.id.uuidString
+    }
+
+    func appended(to day: [MealEntry]) throws -> Self {
+        let last = day.lazy.filter { $0.id != self.id }.map(\.position).max() ?? -1_024
+        guard last < Int64.max else { throw DomainError.conflict }
+        var result = self
+        result.position = min(last, Int64.max - 1_024) + 1_024
+        return result
+    }
+
+    static func reordered(_ order: [MealEntry], current: [MealEntry]) throws -> [MealEntry] {
+        let byID = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
+        guard Set(order.map(\.id)).count == order.count, order.count == current.count else {
+            throw DomainError.conflict
+        }
+        return try order.enumerated().compactMap { index, expected in
+            guard var meal = byID[expected.id], meal.revisionID == expected.revisionID else {
+                throw DomainError.conflict
+            }
+            let position = Int64(index) * 1_024
+            guard meal.position != position else { return nil }
+            meal.position = position
+            return meal
+        }
+    }
+}
+
+/// A shopping editor changes only the fields the user actually touched.
+public struct ShoppingItemEdit: Sendable {
+    public let original: ShoppingItem
+    private let text: String?
+    private let aisle: Aisle?
+    private let purchased: Bool?
+
+    public init(_ original: ShoppingItem, text: String? = nil, aisle: Aisle? = nil, purchased: Bool? = nil) {
+        self.original = original
+        self.text = text == original.displayText ? nil : text
+        self.aisle = aisle == original.aisle ? nil : aisle
+        self.purchased = purchased == original.purchased ? nil : purchased
+    }
+
+    func applying(to current: ShoppingItem?) throws -> ShoppingItem? {
+        guard var item = current, !item.isDeleted, item.householdID == original.householdID else {
+            throw DomainError.notFound
+        }
+        if let text, text != item.displayText {
+            guard item.displayText == original.displayText else { throw DomainError.conflict }
+            item.rawText = text
+            item.displayText = text
+            item.multiplier = 1
+        }
+        if let aisle, aisle != item.aisle {
+            guard item.aisle == original.aisle else { throw DomainError.conflict }
+            item.aisle = aisle
+        }
+        if let purchased { item.purchased = purchased }
+        return item == current ? nil : item
+    }
+}
+
 public struct MealPlanCommitItem: Sendable, Hashable {
     public var meal: MealEntry
     public var expectedRecipeRevision: EntityID
@@ -502,45 +587,10 @@ public struct PortableHousehold: Codable, Sendable {
         self.measurementDecisions = measurementDecisions
         self.assets = assets
     }
-
-    private enum CodingKeys: String, CodingKey {
-        case formatVersion, exportedAt, household, recipes, categories, shoppingItems, members, meals
-        case aisleOrder, aisleCustomizations, measurementDecisions, assets
-    }
-
-    public init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        formatVersion = try values.decode(Int.self, forKey: .formatVersion)
-        exportedAt = try values.decode(Date.self, forKey: .exportedAt)
-        household = try values.decode(Household.self, forKey: .household)
-        recipes = try values.decode([Recipe].self, forKey: .recipes)
-        categories = try values.decode([RecipeCategory].self, forKey: .categories)
-        shoppingItems = try values.decode([ShoppingItem].self, forKey: .shoppingItems)
-        members = try values.decodeIfPresent([HouseholdMember].self, forKey: .members) ?? []
-        meals = try values.decode([MealEntry].self, forKey: .meals)
-        aisleOrder = Aisle.normalizedOrder(
-            try values.decodeIfPresent([Aisle].self, forKey: .aisleOrder) ?? Aisle.defaultOrder
-        )
-        aisleCustomizations = try values.decodeIfPresent(
-            [Aisle: AisleCustomization].self,
-            forKey: .aisleCustomizations
-        ) ?? [:]
-        let settings = try ShoppingListSettings(
-            aisleOrder: aisleOrder,
-            aisleCustomizations: aisleCustomizations
-        ).validated()
-        aisleOrder = settings.aisleOrder
-        aisleCustomizations = settings.aisleCustomizations
-        measurementDecisions = try values.decodeIfPresent(
-            [String: CupWeightDecision].self,
-            forKey: .measurementDecisions
-        ) ?? [:]
-        assets = try values.decodeIfPresent([String: Data].self, forKey: .assets) ?? [:]
-    }
 }
 
 public struct Mutation: Codable, Hashable, Sendable, Identifiable {
-    public enum EntityKind: String, Codable, Sendable { case household, householdMember, recipe, category, shoppingItem, shoppingBatch, shoppingListSettings, measurementDecision, meal }
+    public enum EntityKind: String, Codable, Sendable { case household, householdMember, recipe, category, shoppingItem, shoppingListSettings, measurementDecision, meal }
     public var id: EntityID
     public var householdID: EntityID
     public var entityKind: EntityKind
