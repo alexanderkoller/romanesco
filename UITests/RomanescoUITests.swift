@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 @MainActor
 final class RomanescoUITests: XCTestCase {
@@ -764,11 +765,240 @@ final class RomanescoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Löschen"].waitForExistence(timeout: 3))
     }
 
+    func testMealPlanShowsFullWeekOfMealsWithoutScrolling() throws {
+        launch(reset: true, seed: "planner-week")
+        tab("Wochenplan", id: "tab.planning").tap()
+        let meals = plannerElements("planning.meal.")
+        XCTAssertTrue(meals.firstMatch.waitForExistence(timeout: 3))
+        let ids = Set(meals.allElementsBoundByIndex.map(\.identifier))
+        XCTAssertEqual(ids.count, 7)
+        let rows = ids.map { meals.matching(identifier: $0).firstMatch }.sorted { $0.frame.minY < $1.frame.minY }
+        let top = app.navigationBars["Wochenplan"].frame.maxY
+        let bottom = app.tabBars.firstMatch.frame.minY
+        for meal in rows {
+            XCTAssertTrue(meal.isHittable)
+            XCTAssertGreaterThanOrEqual(meal.frame.minY, top)
+            XCTAssertLessThanOrEqual(meal.frame.maxY, bottom, "The whole meal should fit above the tab bar")
+        }
+        attachScreenshot(named: "planner-seven-single-meal-days")
+
+        // The middle meal has occupied dates on both sides to expose global append rows during a hold.
+        guard rows.count == 7 else { return }
+        let initialFrames = rows.map(\.frame)
+        rows[3].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 2.0)
+        for (row, frame) in zip(rows, initialFrames) {
+            XCTAssertEqual(row.frame.minY, frame.minY, accuracy: 1)
+        }
+        XCTAssertFalse(plannerElements("planning.dropZone.").firstMatch.exists)
+
+        // The adjacent day stays at this screen position on pickup. Expanding every occupied day
+        // would place this same release point several days away from its intended destination.
+        let source = rows[2]
+        let resident = rows[3]
+        let destinationDay = try XCTUnwrap(resident.value as? String)
+        let appendPoint = resident.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+            .withOffset(CGVector(dx: 0, dy: source.frame.height / 2))
+        source.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+            forDuration: 0.7, thenDragTo: appendPoint, withVelocity: .slow, thenHoldForDuration: 0.3
+        )
+        XCTAssertTrue(waitUntil(timeout: 3) { source.value as? String == destinationDay })
+        XCTAssertGreaterThan(source.frame.midY, resident.frame.midY)
+    }
+
+    func testMealDragToEmptyDayPreservesLayoutAndPersists() throws {
+        launch(reset: true, seed: "demo")
+        tab("Wochenplan", id: "tab.planning").tap()
+        let meal = app.buttons["planning.meal.30000000-0000-0000-0000-000000000001"]
+        XCTAssertTrue(meal.waitForExistence(timeout: 3))
+        let originalDay = try XCTUnwrap(meal.value as? String)
+        let headers = plannerElements("planning.dayHeader.")
+        let sourceHeader = headers.matching(NSPredicate(format: "label == %@", originalDay)).firstMatch
+        let slot = try visibleEmptyPlannerSlot(near: meal)
+        let slotID = slot.identifier
+        let date = String(slotID.dropFirst("planning.emptySlot.".count))
+        let targetHeader = headers.matching(identifier: "planning.dayHeader.\(date)").firstMatch
+        let targetDay = targetHeader.label
+        let initialDistance = targetHeader.frame.minY - sourceHeader.frame.minY
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        let handle = meal.coordinate(withNormalizedOffset: center)
+
+        XCTAssertEqual(slot.label, "Keine Mahlzeit")
+        handle.press(forDuration: 2.0)
+        XCTAssertEqual(meal.value as? String, originalDay, "Lifting without moving must restore the meal on release")
+        XCTAssertFalse(plannerElements("planning.dropZone.").firstMatch.exists)
+
+        // A day header sits outside its receiving box.
+        handle.press(forDuration: 0.7, thenDragTo: targetHeader.coordinate(withNormalizedOffset: center),
+                     withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertEqual(meal.value as? String, originalDay)
+        XCTAssertTrue(slot.exists)
+
+        // Release inside the visible edge without waiting for a display-link tick.
+        let offCenterGrab = meal.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.8))
+        let nearEdge = slot.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.15))
+        offCenterGrab.press(forDuration: 0.7, thenDragTo: nearEdge,
+                            withVelocity: .default, thenHoldForDuration: 0)
+        XCTAssertTrue(waitUntil(timeout: 3) { meal.value as? String == targetDay })
+        XCTAssertFalse(app.descendants(matching: .any)[slotID].firstMatch.exists)
+        let sourceSlotID = sourceHeader.identifier.replacingOccurrences(of: ".dayHeader.", with: ".emptySlot.")
+        XCTAssertTrue(app.descendants(matching: .any)[sourceSlotID].firstMatch.exists)
+        XCTAssertEqual(targetHeader.frame.minY - sourceHeader.frame.minY, initialDistance, accuracy: 1,
+                       "Moving a one-line meal between single slots must preserve day spacing")
+        attachScreenshot(named: "planner-after-drop-in-empty-slot")
+
+        relaunch()
+        tab("Wochenplan", id: "tab.planning").tap()
+        let restored = app.buttons["planning.meal.30000000-0000-0000-0000-000000000001"]
+        XCTAssertTrue(restored.waitForExistence(timeout: 3))
+        XCTAssertEqual(restored.value as? String, targetDay)
+    }
+
+    func testMealDragAppendsOnlyInsideOccupiedDayDropZone() throws {
+        launch(reset: true, seed: "demo")
+        app.buttons["recipes.row.20000000-0000-0000-0000-000000000001"].tap()
+        app.buttons["recipe.addToMealPlan"].tap()
+        app.buttons["mealPlanQuickAdd.save"].tap()
+        tab("Wochenplan", id: "tab.planning").tap()
+        let mealID = "planning.meal.30000000-0000-0000-0000-000000000001"
+        let seeded = app.buttons[mealID]
+        let other = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'planning.meal.' AND identifier != %@", mealID
+        )).firstMatch
+        XCTAssertTrue(other.waitForExistence(timeout: 3))
+        let slot = try visibleEmptyPlannerSlot(near: seeded)
+        let date = String(slot.identifier.dropFirst("planning.emptySlot.".count))
+        let day = plannerElements("planning.dayHeader.").matching(identifier: "planning.dayHeader.\(date)").firstMatch.label
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        seeded.coordinate(withNormalizedOffset: center).press(
+            forDuration: 0.7, thenDragTo: slot.coordinate(withNormalizedOffset: center),
+            withVelocity: .slow, thenHoldForDuration: 0.2
+        )
+        XCTAssertTrue(waitUntil(timeout: 3) { seeded.value as? String == day })
+
+        // Enter the occupied day through its header and meal before releasing in the append box.
+        let seededIsAbove = seeded.frame.midY < other.frame.midY
+        let moving = seededIsAbove ? seeded : other
+        let resident = seededIsAbove ? other : seeded
+        let originDay = try XCTUnwrap(moving.value as? String)
+        let occupiedDay = try XCTUnwrap(resident.value as? String)
+        let handle = moving.coordinate(withNormalizedOffset: center)
+        handle.press(forDuration: 0.7, thenDragTo: resident.coordinate(withNormalizedOffset: center),
+                     withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertEqual(moving.value as? String, originDay, "Releasing over the resident meal must cancel")
+
+        let appendPoint = resident.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+            .withOffset(CGVector(dx: 0, dy: resident.frame.height / 2))
+        handle.press(forDuration: 0.7, thenDragTo: appendPoint, withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(waitUntil(timeout: 3) { moving.value as? String == occupiedDay })
+        XCTAssertGreaterThan(moving.frame.midY, resident.frame.midY)
+        attachScreenshot(named: "planner-after-append-to-occupied-day")
+
+        // The original slot cancels; the append box also works within the source day.
+        resident.coordinate(withNormalizedOffset: center).press(
+            forDuration: 0.7, thenDragTo: resident.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)),
+            withVelocity: .slow, thenHoldForDuration: 0.2
+        )
+        XCTAssertLessThan(resident.frame.midY, moving.frame.midY)
+        let endOfSameDay = moving.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+            .withOffset(CGVector(dx: 0, dy: moving.frame.height / 2))
+        resident.coordinate(withNormalizedOffset: center).press(
+            forDuration: 0.7, thenDragTo: endOfSameDay, withVelocity: .slow, thenHoldForDuration: 0.2
+        )
+        XCTAssertTrue(waitUntil(timeout: 3) { resident.frame.midY > moving.frame.midY })
+        XCTAssertEqual(resident.value as? String, occupiedDay)
+    }
+
+    func testMealDragExpandsOnlyDatesBelowTallMeal() throws {
+        launch(reset: true, seed: "planner-tall")
+        tab("Wochenplan", id: "tab.planning").tap()
+        let meal = app.buttons["planning.meal.30000000-0000-0000-0000-000000000001"].firstMatch
+        XCTAssertTrue(meal.waitForExistence(timeout: 3))
+        let headers = plannerElements("planning.dayHeader.")
+        let dateIDs = Array(Set(headers.allElementsBoundByIndex.map(\.identifier))).sorted()
+        XCTAssertGreaterThanOrEqual(dateIDs.count, 4)
+        guard dateIDs.count >= 4 else { return }
+        let above = headers.matching(identifier: dateIDs[0]).firstMatch
+        let destination = headers.matching(identifier: dateIDs[1]).firstMatch
+        let below = headers.matching(identifier: dateIDs[2]).firstMatch
+        XCTAssertEqual(meal.value as? String, below.label)
+        let slotID = dateIDs[1].replacingOccurrences(of: ".dayHeader.", with: ".emptySlot.")
+        let slot = app.descendants(matching: .any)[slotID].firstMatch
+        let extraHeight = meal.frame.height - slot.frame.height
+        XCTAssertGreaterThan(extraHeight, 1, "The test meal must actually wrap beyond the slot height")
+        let spacingAbove = destination.frame.minY - above.frame.minY
+        let spacingBelow = below.frame.minY - destination.frame.minY
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        meal.coordinate(withNormalizedOffset: center).press(
+            forDuration: 0.7, thenDragTo: slot.coordinate(withNormalizedOffset: center),
+            withVelocity: .slow, thenHoldForDuration: 0.2
+        )
+        XCTAssertTrue(waitUntil(timeout: 3) { meal.value as? String == destination.label })
+        XCTAssertEqual(destination.frame.minY - above.frame.minY, spacingAbove, accuracy: 1)
+        XCTAssertEqual(below.frame.minY - destination.frame.minY, spacingBelow + extraHeight, accuracy: 1)
+        attachScreenshot(named: "planner-after-multiline-drop")
+    }
+
+    func testMealDragScrollsToOffscreenDayAndCancelsOutsideList() throws {
+        launch(
+            reset: true, seed: "demo", appearance: "dark",
+            contentSizeCategory: UIContentSizeCategory.accessibilityExtraExtraExtraLarge.rawValue
+        )
+        tab("Wochenplan", id: "tab.planning").tap()
+        let meal = app.buttons["planning.meal.30000000-0000-0000-0000-000000000001"].firstMatch
+        if !meal.isHittable { app.swipeUp() }
+        XCTAssertTrue(meal.isHittable)
+        let originalDay = try XCTUnwrap(meal.value as? String)
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        let topBar = app.navigationBars["Wochenplan"]
+        meal.coordinate(withNormalizedOffset: center).press(
+            forDuration: 0.7, thenDragTo: topBar.coordinate(withNormalizedOffset: center),
+            withVelocity: .slow, thenHoldForDuration: 0.2
+        )
+        XCTAssertEqual(meal.value as? String, originalDay)
+        XCTAssertFalse(plannerElements("planning.dropZone.").firstMatch.exists)
+
+        let calendar = Calendar(identifier: .gregorian)
+        let today = Date()
+        let daysSinceSaturday = calendar.component(.weekday, from: today) % 7
+        let firstDate = try XCTUnwrap(calendar.date(byAdding: .day, value: -daysSinceSaturday, to: today))
+        let lastDate = try XCTUnwrap(calendar.date(byAdding: .day, value: 6, to: firstDate))
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        let first = app.descendants(matching: .any)["planning.dayHeader.\(formatter.string(from: firstDate))"].firstMatch
+        let last = app.descendants(matching: .any)["planning.dayHeader.\(formatter.string(from: lastDate))"].firstMatch
+        let scrollDown = !last.isHittable
+        let offscreenDay = scrollDown ? last : first
+        XCTAssertFalse(offscreenDay.isHittable, "An offscreen day is required to exercise scrolling during a lift")
+        let edge = scrollDown
+            ? app.tabBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+                .withOffset(CGVector(dx: 0, dy: -10))
+            : topBar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+                .withOffset(CGVector(dx: 0, dy: 10))
+        meal.coordinate(withNormalizedOffset: center).press(
+            forDuration: 0.7, thenDragTo: edge, withVelocity: .slow, thenHoldForDuration: 3
+        )
+        XCTAssertTrue(offscreenDay.isHittable, "Holding the lifted meal at the edge must reveal the offscreen date")
+        attachScreenshot(named: "planner-dark-accessibility-after-edge-scroll")
+    }
+
+    private func plannerElements(_ prefix: String) -> XCUIElementQuery {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix))
+    }
+
+    private func visibleEmptyPlannerSlot(near meal: XCUIElement) throws -> XCUIElement {
+        if !meal.isHittable { app.swipeUp() }
+        XCTAssertTrue(meal.isHittable)
+        let slots = plannerElements("planning.emptySlot.").allElementsBoundByIndex.filter { $0.isHittable }
+        return try XCTUnwrap(slots.min { abs($0.frame.midY - meal.frame.midY) < abs($1.frame.midY - meal.frame.midY) })
+    }
+
     func testMealPlanSupportsAccessibilityTextSizes() throws {
         launch(
             reset: true,
             seed: "demo",
-            contentSizeCategory: "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge"
+            contentSizeCategory: UIContentSizeCategory.accessibilityExtraExtraExtraLarge.rawValue
         )
         tab("Wochenplan", id: "tab.planning").tap()
 
@@ -783,7 +1013,8 @@ final class RomanescoUITests: XCTestCase {
             identifier: "planning.dayHeader.\(dateFormatter.string(from: Date()))"
         ).firstMatch
 
-        XCTAssertTrue(meal.waitForExistence(timeout: 3))
+        if !meal.isHittable { app.swipeUp() }
+        XCTAssertTrue(meal.isHittable)
         XCTAssertTrue(todayHeader.exists)
         XCTAssertTrue(meal.label.contains("Test-Pasta"), "The meal title must remain exposed in full")
         XCTAssertTrue(app.buttons["planning.today"].isHittable)

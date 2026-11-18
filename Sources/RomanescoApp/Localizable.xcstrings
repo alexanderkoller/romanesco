@@ -2309,6 +2309,22 @@
         }
       }
     },
+    "Die letzte Mahlzeit dieses Tages hat bereits die höchste mögliche Position." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die letzte Mahlzeit dieses Tages hat bereits die höchste mögliche Position."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The last meal on this day already has the highest possible position."
+          }
+        }
+      }
+    },
     "Diese ausstehende Einladung wird ungültig." : {
       "localizations" : {
         "de" : {
@@ -4296,7 +4312,6 @@
       }
     },
     "Hier ablegen" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5057,6 +5072,22 @@
         }
       }
     },
+    "Keine Mahlzeit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Mahlzeit"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No meal"
+          }
+        }
+      }
+    },
     "Keine Treffer" : {
       "localizations" : {
         "de" : {
@@ -5567,6 +5598,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Meal planned"
+          }
+        }
+      }
+    },
+    "Mahlzeit hier ablegen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mahlzeit hier ablegen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop meal here"
           }
         }
       }

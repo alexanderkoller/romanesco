@@ -2140,7 +2140,9 @@ final class AppModel: ObservableObject {
     }
 
     private func seedUITestStoreIfNeeded() async {
-        guard runtimeConfiguration.uiTestSeed == "demo",
+        let tallPlannerMeal = runtimeConfiguration.uiTestSeed == "planner-tall"
+        let fullPlannerWeek = runtimeConfiguration.uiTestSeed == "planner-week"
+        guard runtimeConfiguration.uiTestSeed == "demo" || tallPlannerMeal || fullPlannerWeek,
               (try? await repository.currentHousehold()) == nil else { return }
         do {
             let household = try await repository.createHousehold(name: "Romanesco Testküche")
@@ -2153,7 +2155,9 @@ final class AppModel: ObservableObject {
             let recipe = Recipe(
                 id: UUID(uuidString: "20000000-0000-0000-0000-000000000001")!,
                 householdID: household.id,
-                name: "Test-Pasta",
+                name: tallPlannerMeal
+                    ? "Hausgemachte Bandnudeln mit geröstetem Romanesco, karamellisierten Zwiebeln und frischen Gartenkräutern"
+                    : "Test-Pasta",
                 rawIngredients: "250 g Pasta\n1 EL Olivenöl\n1 cup Mehl",
                 directions: "Pasta kochen.",
                 servingsText: "2 Portionen",
@@ -2161,11 +2165,41 @@ final class AppModel: ObservableObject {
             )
             _ = try await repository.saveRecipe(recipe, expectedRevision: nil)
             _ = try await repository.addManualShoppingItem("1 l Milch")
+            var mealDate = LocalDate(Date())
+            if fullPlannerWeek {
+                let titles = [
+                    "Linsensuppe",
+                    "Ofenkürbis mit schwarzen Bohnen und gerösteten Kürbiskernen",
+                    "Kartoffelgratin",
+                    "Pasta mit Zitronen, gebratenem Brokkoli und Parmesan",
+                    "Pilzrisotto",
+                    "Gebackene Auberginen mit Kichererbsen und Tahin-Joghurt",
+                    "Gemüsecurry"
+                ]
+                let calendar = Calendar.current
+                let start = MealPlanningWeekStart.stored().startOfWeek(containing: mealDate)
+                for (offset, title) in titles.enumerated() {
+                    let day = calendar.date(byAdding: .day, value: offset, to: start.date(in: calendar))!
+                    _ = try await repository.saveMeal(
+                        MealEntry(householdID: household.id, date: LocalDate(day, calendar: calendar),
+                                  recipeTitleSnapshot: title),
+                        expectedRevision: nil
+                    )
+                }
+                return
+            }
+            if tallPlannerMeal {
+                let weekStart = MealPlanningWeekStart.stored().startOfWeek(containing: mealDate)
+                let calendar = Calendar.current
+                if let thirdDay = calendar.date(byAdding: .day, value: 2, to: weekStart.date(in: calendar)) {
+                    mealDate = LocalDate(thirdDay, calendar: calendar)
+                }
+            }
             _ = try await repository.saveMeal(
                 MealEntry(
                     id: UUID(uuidString: "30000000-0000-0000-0000-000000000001")!,
                     householdID: household.id,
-                    date: LocalDate(Date()),
+                    date: mealDate,
                     recipeID: recipe.id,
                     recipeTitleSnapshot: recipe.name
                 ),
