@@ -1,4 +1,5 @@
 import Foundation
+@preconcurrency import CloudKit
 
 /// The durable CloudKit configuration for one Romanesco collection.
 ///
@@ -152,5 +153,73 @@ public final class HouseholdCloudConfigurationStore {
             return nil
         }
         return configuration
+    }
+}
+
+/// The account’s selection in its private default zone, independent of the selected replication engine.
+struct CloudCollectionDirectory: Sendable {
+    let database: CKDatabase
+    let environment: String
+    private struct ActiveCollectionManifest: Codable {
+        var route: HouseholdCloudRoute
+        var name: String
+        var environment: String
+        var updatedAt: Date
+    }
+
+    static let legacyManifest = "romanesco-active-collection-v1"
+
+    func activeCollection(recordName: String = Self.legacyManifest) async throws -> CloudCollectionCandidate? {
+        let recordID = CKRecord.ID(recordName: recordName)
+        let record: CKRecord
+        do {
+            record = try await database.record(for: recordID)
+        } catch let error as CKError where error.code == .unknownItem {
+            return nil
+        }
+        guard let data = record["payload"] as? Data else {
+            throw DomainError.storage("The active iCloud collection record has no payload.")
+        }
+        let manifest = try JSONDecoder.storage.decode(ActiveCollectionManifest.self, from: data)
+        guard manifest.environment == environment else { return nil }
+        return CloudCollectionCandidate(
+            route: manifest.route,
+            name: manifest.name,
+            lastMutationAt: manifest.updatedAt
+        )
+    }
+
+    func publishActiveCollection(route: HouseholdCloudRoute, name: String, replacing expectedHouseholdID: EntityID?,
+                                 recordName: String = Self.legacyManifest, priorRoute: HouseholdCloudRoute? = nil) async throws {
+        let recordID = CKRecord.ID(recordName: recordName)
+        let record: CKRecord
+        do {
+            let existing = try await database.record(for: recordID)
+            guard let data = existing["payload"] as? Data else {
+                throw DomainError.storage("The active iCloud collection record has no payload.")
+            }
+            let manifest = try JSONDecoder.storage.decode(ActiveCollectionManifest.self, from: data)
+            if manifest.environment == environment, manifest.route != route {
+                if recordName != Self.legacyManifest, manifest.route != priorRoute {
+                    throw DomainError.conflict
+                }
+                if manifest.route.householdID != route.householdID && manifest.route.householdID != expectedHouseholdID {
+                    throw DomainError.conflict
+                }
+            }
+            record = existing
+        } catch let error as CKError where error.code == .unknownItem {
+            record = CKRecord(recordType: "Mutation", recordID: recordID)
+        }
+        let manifest = ActiveCollectionManifest(
+            route: route,
+            name: name,
+            environment: environment,
+            updatedAt: Date()
+        )
+        record["householdID"] = route.householdID.uuidString as CKRecordValue
+        record["createdAt"] = manifest.updatedAt as CKRecordValue
+        record["payload"] = try JSONEncoder.storage.encode(manifest) as CKRecordValue
+        _ = try await database.save(record)
     }
 }

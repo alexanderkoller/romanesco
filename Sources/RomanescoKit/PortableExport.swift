@@ -212,3 +212,40 @@ public extension JSONDecoder {
         return decoder
     }
 }
+
+extension PortableHousehold {
+    /// Compare an independent Ensembles download with the migration source. Core Data
+    /// timestamps can round by a fraction of a microsecond during cloud serialization.
+    /// Legacy import source bytes are local; photo references include their content hashes.
+    public func hasSameReplicatedContent(as expected: Self) -> Bool {
+        func same<T: Equatable & Identifiable>(
+            _ actual: [T], _ expected: [T], dates: [WritableKeyPath<T, Date>],
+            normalize: (inout T) -> Void = { _ in }
+        ) -> Bool where T.ID == UUID {
+            guard actual.count == expected.count else { return false }
+            let one = actual.sorted { $0.id.uuidString < $1.id.uuidString }
+            let two = expected.sorted { $0.id.uuidString < $1.id.uuidString }
+            return zip(one, two).allSatisfy { left, right in
+                var lhs = left
+                var rhs = right
+                for field in dates {
+                    guard abs(lhs[keyPath: field].timeIntervalSince(rhs[keyPath: field])) <= 0.000001 else { return false }
+                    lhs[keyPath: field] = rhs[keyPath: field]
+                }
+                normalize(&lhs)
+                normalize(&rhs)
+                return lhs == rhs
+            }
+        }
+
+        return same([household], [expected.household], dates: [\.createdAt])
+            && same(recipes, expected.recipes, dates: [\.createdAt, \.updatedAt]) { $0.originalJSON = nil }
+            && same(categories, expected.categories, dates: [\.createdAt, \.updatedAt])
+            && same(shoppingItems, expected.shoppingItems, dates: [\.createdAt, \.updatedAt])
+            && same(members, expected.members, dates: [\.updatedAt])
+            && same(meals, expected.meals, dates: [\.createdAt, \.updatedAt])
+            && aisleOrder == expected.aisleOrder
+            && aisleCustomizations == expected.aisleCustomizations
+            && measurementDecisions == expected.measurementDecisions
+    }
+}

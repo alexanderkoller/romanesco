@@ -19,6 +19,26 @@ public func validateJPEGData(_ data: Data) throws {
 }
 
 public extension PhotoAssetStore {
+    /// Repairs only absent content-addressed assets, using a staged replica first.
+    func recoverMissingJPEGs(_ hashes: Set<String>, householdID: EntityID,
+                             replica: (any PhotoAssetStore)?, cloud: (any CloudPhotoAssetTransport)?) async throws -> Set<String> {
+        let absent = try await hashes.subtracting(existingHashes(hashes)).sorted()
+        var unavailable = Set<String>()
+        for start in stride(from: 0, to: absent.count, by: 8) {
+            let batch = Set(absent[start..<min(start + 8, absent.count)])
+            var recovered: [String: Data] = [:]
+            for hash in batch { recovered[hash] = try await replica?.data(for: hash) }
+            let remaining = batch.subtracting(recovered.keys)
+            if let cloud, !remaining.isEmpty {
+                let downloads = try await cloud.downloadJPEGs(hashes: remaining, householdID: householdID)
+                for hash in remaining { recovered[hash] = downloads[hash] }
+            }
+            if !recovered.isEmpty { try await saveJPEGBatch(recovered) }
+            unavailable.formUnion(batch.subtracting(recovered.keys))
+        }
+        return unavailable
+    }
+
     func saveJPEGBatch(_ assets: [String: Data]) async throws {
         for (expectedHash, data) in assets {
             try validateJPEGData(data)

@@ -716,6 +716,25 @@ final class RomanescoUITests: XCTestCase {
                        "The recipe-detail meal must persist across restart")
     }
 
+    func testLibrarySearchMatchesTitleOnly() throws {
+        launch(reset: true, seed: "demo")
+        tab("Rezepte", id: "tab.recipes").tap()
+        let title = app.staticTexts["Test-Pasta"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        let field = app.searchFields.firstMatch
+        if !field.isHittable {
+            let search = app.buttons["Suchen"]
+            if search.isHittable { search.tap() } else { app.swipeDown() }
+        }
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        field.typeText("Mehl")
+        XCTAssertTrue(app.staticTexts["Keine Treffer"].waitForExistence(timeout: 5))
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "Pasta")
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        attachScreenshot(named: "library-title-search")
+    }
+
     func testFilteredLibraryStillOpensLinkedMealRecipe() throws {
         launch(reset: true, seed: "demo")
         tab("Rezepte", id: "tab.recipes").tap()

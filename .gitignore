@@ -7,3 +7,6 @@ xcuserdata/
 Export *.paprikarecipes
 recipes-json/
 
+
+# Licensed binary SDKs installed by Scripts/install-ensembles.sh
+/Vendor/Ensembles3/

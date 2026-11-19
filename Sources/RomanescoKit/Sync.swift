@@ -1,6 +1,38 @@
 import Foundation
 @preconcurrency import CloudKit
 
+/// Retry an interrupted live fetch while its caller is still active. A new attempt
+/// rechecks the route and resumes replication from the engine's durable state.
+@MainActor
+public enum CloudRefreshRetry {
+    public static func run(_ refresh: () async throws -> Bool) async throws -> Bool {
+        try await run(sleep: { try await Task.sleep(for: .seconds($0)) }, refresh: refresh)
+    }
+
+    static func run(sleep: (TimeInterval) async throws -> Void,
+                    refresh: () async throws -> Bool) async throws -> Bool {
+        let delays: [TimeInterval] = [2, 5, 15]
+        var retries = 0
+        while true {
+            try Task.checkCancellation()
+            do {
+                return try await refresh()
+            } catch let error as CKError {
+                switch error.code {
+                case .internalError, .networkFailure, .networkUnavailable, .serviceUnavailable, .requestRateLimited, .zoneBusy:
+                    guard retries < delays.count else { throw error }
+                    let serverDelay = (error.userInfo[CKErrorRetryAfterKey] as? NSNumber)?.doubleValue ?? error.retryAfterSeconds ?? 0
+                    let delay = max(delays[retries], serverDelay)
+                    retries += 1
+                    try await sleep(delay)
+                default:
+                    throw error
+                }
+            }
+        }
+    }
+}
+
 public struct CloudCollectionCandidate: Identifiable, Hashable, Sendable {
     public var route: HouseholdCloudRoute
     public var name: String
@@ -176,14 +208,6 @@ public actor SyncCoordinator {
 /// CloudKit transport for the shared household zone. The app target must supply a real
 /// container identifier and iCloud entitlements before physical-device validation.
 public actor CloudKitMutationTransport: MutationTransport {
-    private struct ActiveCollectionManifest: Codable {
-        var route: HouseholdCloudRoute
-        var name: String
-        var environment: String
-        var updatedAt: Date
-    }
-
-    private static let activeCollectionRecordName = "romanesco-active-collection-v1"
     public static let databaseChangeSubscriptionPrefix = "romanesco-database-changes-v1"
     public static let maximumInlineMutationBytes = 750_000
     private static let uploadBatchSize = 200
@@ -191,6 +215,7 @@ public actor CloudKitMutationTransport: MutationTransport {
     private let containerIdentifier: String
     private let checkpointNamespace: String
     private let routes: any HouseholdCloudRouteProvider
+    private let directory: CloudCollectionDirectory
     private let checkpointStore: CloudMutationCheckpointStore
     private static let bootstrapRecordName = "romanesco-bootstrap-complete-v1"
 
@@ -202,6 +227,7 @@ public actor CloudKitMutationTransport: MutationTransport {
         self.checkpointNamespace = checkpointNamespace
         self.routes = routes
         self.checkpointStore = checkpointStore
+        directory = CloudCollectionDirectory(database: container.privateCloudDatabase, environment: checkpointNamespace)
     }
 
     public nonisolated static func encodedInlineMutation(_ mutation: Mutation) throws -> Data {
@@ -245,6 +271,18 @@ public actor CloudKitMutationTransport: MutationTransport {
         value?.hasPrefix("\(databaseChangeSubscriptionPrefix)-") == true
     }
 
+    public nonisolated static func recognizesRemoteChange(container: String?, expectedContainer: String,
+                                                         type: CKNotification.NotificationType,
+                                                         subscriptionID: String?) -> Bool {
+        // A push only schedules a fetch on the persisted route. Both Ensembles and
+        // Romanesco subscriptions can announce a change in this container.
+        if let container {
+            guard container == expectedContainer else { return false }
+            return type == .database || type == .recordZone || type == .query
+        }
+        return isDatabaseChangeSubscriptionID(subscriptionID)
+    }
+
     public func prepare(householdID: EntityID) async throws {
         let route = try await routes.route(for: householdID)
         if route.role == .owner {
@@ -255,9 +293,13 @@ public actor CloudKitMutationTransport: MutationTransport {
     }
 
     private func ensureDatabaseChangeSubscription(for target: HouseholdCloudDatabase) async throws {
-        let database = database(for: target)
+        try await Self.ensureDatabaseChangeSubscription(in: database(for: target), namespace: checkpointNamespace, target: target)
+    }
+
+    static func ensureDatabaseChangeSubscription(in database: CKDatabase, namespace: String,
+                                                 target: HouseholdCloudDatabase) async throws {
         let subscriptionID = Self.databaseChangeSubscriptionID(
-            checkpointNamespace: checkpointNamespace,
+            checkpointNamespace: namespace,
             database: target
         )
         do {
@@ -410,23 +452,7 @@ public actor CloudKitMutationTransport: MutationTransport {
     }
 
     public func activeCollection() async throws -> CloudCollectionCandidate? {
-        let recordID = CKRecord.ID(recordName: Self.activeCollectionRecordName)
-        let record: CKRecord
-        do {
-            record = try await container.privateCloudDatabase.record(for: recordID)
-        } catch let error as CKError where error.code == .unknownItem {
-            return nil
-        }
-        guard let data = record["payload"] as? Data else {
-            throw DomainError.storage("The active iCloud collection record has no payload.")
-        }
-        let manifest = try JSONDecoder.storage.decode(ActiveCollectionManifest.self, from: data)
-        guard manifest.environment == checkpointNamespace else { return nil }
-        return CloudCollectionCandidate(
-            route: manifest.route,
-            name: manifest.name,
-            lastMutationAt: manifest.updatedAt
-        )
+        try await directory.activeCollection()
     }
 
     public func publishActiveCollection(
@@ -434,32 +460,7 @@ public actor CloudKitMutationTransport: MutationTransport {
         name: String,
         replacing expectedHouseholdID: EntityID? = nil
     ) async throws {
-        let database = container.privateCloudDatabase
-        let recordID = CKRecord.ID(recordName: Self.activeCollectionRecordName)
-        let record: CKRecord
-        do {
-            let existing = try await database.record(for: recordID)
-            if let data = existing["payload"] as? Data,
-               let manifest = try? JSONDecoder.storage.decode(ActiveCollectionManifest.self, from: data),
-               manifest.environment == checkpointNamespace,
-               manifest.route.householdID != route.householdID,
-               manifest.route.householdID != expectedHouseholdID {
-                throw DomainError.conflict
-            }
-            record = existing
-        } catch let error as CKError where error.code == .unknownItem {
-            record = CKRecord(recordType: "Mutation", recordID: recordID)
-        }
-        let manifest = ActiveCollectionManifest(
-            route: route,
-            name: name,
-            environment: checkpointNamespace,
-            updatedAt: Date()
-        )
-        record["householdID"] = route.householdID.uuidString as CKRecordValue
-        record["createdAt"] = manifest.updatedAt as CKRecordValue
-        record["payload"] = try JSONEncoder.storage.encode(manifest) as CKRecordValue
-        _ = try await database.save(record)
+        try await directory.publishActiveCollection(route: route, name: name, replacing: expectedHouseholdID)
     }
 
     public nonisolated static func householdID(fromZoneName zoneName: String) -> EntityID? {

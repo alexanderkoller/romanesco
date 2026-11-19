@@ -520,6 +520,23 @@
         }
       }
     },
+    "error.backupMissingPhotos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Sicherung konnte nicht erstellt werden. Es fehlen Fotos für folgende Rezepte: %@. Synchronisiere ein Gerät, auf dem die Fotos vorhanden sind, und versuche es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The backup could not be created. Photos are missing for these recipes: %@. Sync a device that has the photos and try again."
+          }
+        }
+      }
+    },
     "error.photoMissingCloud" : {
       "extractionState" : "manual",
       "localizations" : {

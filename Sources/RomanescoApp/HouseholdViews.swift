@@ -455,6 +455,7 @@ private struct SharingAndSyncView: View {
     @State private var isCreatingInvitation = false
     @State private var invitationFeedback: InvitationFeedback?
     @State private var isSynchronizing = false
+    @State private var confirmSyncUpgrade = false
     @State private var syncFeedback: SyncFeedback?
     @State private var editingParticipant: HouseholdCloudParticipant?
 
@@ -475,7 +476,9 @@ private struct SharingAndSyncView: View {
                     Text(lastSuccessfulSyncText)
                 }
                 .accessibilityIdentifier("sync.lastSuccessful")
-                LabeledContent("Lokale Änderungen", value: "\(pending)")
+                if model.supportsPendingMutationCount {
+                    LabeledContent("Lokale Änderungen", value: "\(pending)")
+                }
                 Button {
                     synchronize()
                 } label: {
@@ -508,6 +511,12 @@ private struct SharingAndSyncView: View {
                 Text("iCloud")
             } footer: {
                 Text(syncFooterText)
+            }
+            if model.canUpgradeLegacyCloud {
+                Section {
+                    Button("Sammlung auf Ensembles umstellen") { confirmSyncUpgrade = true }
+                        .accessibilityIdentifier("sync.upgrade")
+                }
             }
             Section("Personen") {
                 if model.cloudParticipants.isEmpty {
@@ -578,6 +587,12 @@ private struct SharingAndSyncView: View {
         .refreshable { await refreshStatus(reloadLocal: false) }
         .romanescoSettingsPageTitle("Teilen & Synchronisieren")
         .task { await refreshStatus(reloadLocal: true) }
+        .alert("Synchronisierung umstellen?", isPresented: $confirmSyncUpgrade) {
+            Button("Abbrechen", role: .cancel) {}
+            Button("Sammlung umstellen") { Task { await model.upgradeLegacyCloudCollection() } }
+        } message: {
+            Text("Aktualisiere Romanesco auf allen Geräten. Synchronisiere jedes Gerät und beende Romanesco dort, bevor du hier fortfährst. Romanesco sichert die Sammlung und kopiert sie in die neue Synchronisierung. Lade andere Personen anschließend erneut ein. Änderungen in der bisherigen Sammlung werden nach der Umstellung nicht mehr übernommen.")
+        }
         .onChange(of: model.cloudStatus) { _, newStatus in
             if newStatus.state != .localOnly, syncFeedback == .setupFailed {
                 syncFeedback = nil
@@ -720,7 +735,7 @@ private struct SharingAndSyncView: View {
 
     private func refreshStatus(reloadLocal: Bool) async {
         if reloadLocal { await model.reload() }
-        pending = await model.pendingMutationCount()
+        if model.supportsPendingMutationCount { pending = await model.pendingMutationCount() }
         _ = await model.householdShareStatus()
         await model.refreshHouseholdParticipants()
     }

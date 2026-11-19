@@ -27,6 +27,10 @@ final class SQLiteRepositoryStorage {
         }
     }
 
+    func setReadOnlyForCutover(_ readOnly: Bool) throws {
+        try database.execute(readOnly ? "PRAGMA query_only = ON" : "PRAGMA query_only = OFF")
+    }
+
     func checkpoint() throws { try database.checkpoint() }
     func closeForTesting() { database.close() }
 
@@ -581,14 +585,14 @@ final class SQLiteRepositoryStorage {
     }
 
     func bootstrapMutations() throws -> [Mutation] {
-        try database.transaction {
+        try database.transaction(readOnly: true) {
             guard let household = try currentHousehold() else { throw DomainError.notFound }
             return try StoreState.bootstrapMutations(from: readPortableHousehold(household), versions: readWinningVersions())
         }
     }
 
     func exportHousehold() throws -> PortableHousehold {
-        try database.transaction {
+        try database.transaction(readOnly: true) {
             guard let household = try currentHousehold() else { throw DomainError.notFound }
             return try readPortableHousehold(household)
         }
@@ -1473,6 +1477,10 @@ final class SQLiteRepositoryStorage {
             aisleOrder: settings.aisleOrder, aisleCustomizations: settings.aisleCustomizations,
             measurementDecisions: try fetchMeasurementDecisions()
         )
+    }
+
+    func migrationSnapshot() throws -> StoreState {
+        try database.transaction(readOnly: true) { try loadCompleteState() }
     }
 
     private func loadCompleteState() throws -> StoreState {

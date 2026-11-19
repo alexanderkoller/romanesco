@@ -118,6 +118,7 @@
       }
     },
     "%lld Mahlzeiten übernehmen" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -166,6 +167,7 @@
       }
     },
     "%lld Rezepte, Bewertungen und zuletzt eingeplante Mahlzeiten" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -386,6 +388,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turn on iCloud to sync the collection privately across your devices."
+          }
+        }
+      }
+    },
+    "Aktualisiere Romanesco auf allen Geräten. Synchronisiere jedes Gerät und beende Romanesco dort, bevor du hier fortfährst. Romanesco sichert die Sammlung und kopiert sie in die neue Synchronisierung. Lade andere Personen anschließend erneut ein. Änderungen in der bisherigen Sammlung werden nach der Umstellung nicht mehr übernommen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktualisiere Romanesco auf allen Geräten. Synchronisiere jedes Gerät und beende Romanesco dort, bevor du hier fortfährst. Romanesco sichert die Sammlung und kopiert sie in die neue Synchronisierung. Lade andere Personen anschließend erneut ein. Änderungen in der bisherigen Sammlung werden nach der Umstellung nicht mehr übernommen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update Romanesco on every device. Sync each device and quit Romanesco there before continuing here. Romanesco backs up the collection and copies it to the new sync engine. Invite other people again afterward. Later edits to the old collection will stay there."
           }
         }
       }
@@ -811,6 +829,7 @@
       }
     },
     "Apple Intelligence ist nur auf unterstützten Geräten verfügbar." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1280,6 +1299,7 @@
       }
     },
     "Bestehende Mahlzeiten bleiben unverändert." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1440,6 +1460,7 @@
       }
     },
     "ChatGPT antwortet …" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1827,6 +1848,7 @@
       }
     },
     "Dauerhafte Vorgaben" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2037,6 +2059,7 @@
       }
     },
     "Die Auswahl und die Verbindung werden nur auf diesem Gerät gespeichert." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2228,6 +2251,23 @@
         }
       }
     },
+    "Die letzte Mahlzeit dieses Tages hat bereits die höchste mögliche Position." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die letzte Mahlzeit dieses Tages hat bereits die höchste mögliche Position."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The last meal on this day already has the highest possible position."
+          }
+        }
+      }
+    },
     "Die Nutzung deines ChatGPT-Plans wurde nicht freigegeben." : {
       "localizations" : {
         "de" : {
@@ -2305,22 +2345,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The conversation is too long. Start a new draft and try again."
-          }
-        }
-      }
-    },
-    "Die letzte Mahlzeit dieses Tages hat bereits die höchste mögliche Position." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die letzte Mahlzeit dieses Tages hat bereits die höchste mögliche Position."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The last meal on this day already has the highest possible position."
           }
         }
       }
@@ -3297,6 +3321,7 @@
       }
     },
     "Erst beim Übernehmen wird der gemeinsame Wochenplan geändert." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3313,6 +3338,7 @@
       }
     },
     "Erst dann wird der gemeinsame Wochenplan geändert." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4410,6 +4436,7 @@
       }
     },
     "Ich habe einen ersten Entwurf aus deinen Romanesco-Rezepten zusammengestellt." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4505,18 +4532,18 @@
         }
       }
     },
-    "iCloud-Sammlung auf diesem Mac verwenden?" : {
+    "iCloud-Sammlung auf diesem Gerät verwenden?" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud-Sammlung auf diesem Mac verwenden?"
+            "value" : "iCloud-Sammlung auf diesem Gerät verwenden?"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use the iCloud collection on this Mac?"
+            "value" : "Use the iCloud collection on this device?"
           }
         }
       }
@@ -4700,18 +4727,18 @@
         }
       }
     },
-    "In iCloud wurde bereits „%@“ gefunden. „%@“ auf diesem Mac wird nicht zusammengeführt oder überschrieben: Romanesco erstellt zuerst eine vollständige Wiederherstellungssicherung und prüft die iCloud-Sammlung einschließlich ihrer Fotos. In iCloud werden keine Daten gelöscht." : {
+    "In iCloud wurde bereits „%@“ gefunden. „%@“ auf diesem Gerät wird vor dem Wechsel gesichert. Nur hier vorhandene Änderungen bleiben in der Sicherung. Romanesco prüft die iCloud-Sammlung einschließlich ihrer Fotos. In iCloud werden keine Daten gelöscht." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In iCloud wurde bereits „%1$@“ gefunden. „%2$@“ auf diesem Mac wird nicht zusammengeführt oder überschrieben: Romanesco erstellt zuerst eine vollständige Wiederherstellungssicherung und prüft die iCloud-Sammlung einschließlich ihrer Fotos. In iCloud werden keine Daten gelöscht."
+            "value" : "In iCloud wurde bereits „%1$@“ gefunden. „%2$@“ auf diesem Gerät wird vor dem Wechsel gesichert. Nur hier vorhandene Änderungen bleiben in der Sicherung. Romanesco prüft die iCloud-Sammlung einschließlich ihrer Fotos. In iCloud werden keine Daten gelöscht."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%1$@” already exists in iCloud. “%2$@” on this Mac will not be merged or overwritten: Romanesco first creates a complete recovery backup and validates the iCloud collection, including its photos. No data is deleted from iCloud."
+            "value" : "“%1$@” already exists in iCloud. “%2$@” on this device will be backed up before switching. Edits that exist only here are kept in the backup. Romanesco verifies the iCloud collection, including its photos. No data is deleted from iCloud."
           }
         }
       }
@@ -5025,6 +5052,7 @@
       }
     },
     "Keine KI" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5121,6 +5149,7 @@
       }
     },
     "KI-Anbieter" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5137,6 +5166,7 @@
       }
     },
     "KI-gestützte Planung ist ausgeschaltet." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5974,6 +6004,7 @@
       }
     },
     "Modelle erneut laden" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6038,6 +6069,7 @@
       }
     },
     "Nachricht an ChatGPT" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6895,6 +6927,7 @@
       }
     },
     "Passt zu deinen Vorgaben und bringt Abwechslung in die Woche." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7746,6 +7779,38 @@
         }
       }
     },
+    "Sammlung auf Ensembles umstellen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammlung auf Ensembles umstellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Migrate collection to Ensembles"
+          }
+        }
+      }
+    },
+    "Sammlung umstellen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammlung umstellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Migrate collection"
+          }
+        }
+      }
+    },
     "Schiefer" : {
       "localizations" : {
         "de" : {
@@ -7812,6 +7877,7 @@
       }
     },
     "Senden" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -8148,6 +8214,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Synchronizing…"
+          }
+        }
+      }
+    },
+    "Synchronisierung umstellen?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisierung umstellen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Migrate sync?"
           }
         }
       }
@@ -8541,6 +8623,7 @@
       }
     },
     "Unter der Woche schnell, am Wochenende aufwendiger." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9136,6 +9219,7 @@
       }
     },
     "Wähle ChatGPT als KI-Anbieter und verbinde dein Konto." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9185,6 +9269,7 @@
       }
     },
     "Was ist nächste Woche wichtig?" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9557,6 +9642,7 @@
       }
     },
     "Zum Beispiel: Mittwoch sind wir unterwegs, Sonntag kommen vier Gäste." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9589,6 +9675,7 @@
       }
     },
     "Zur Anmeldung wird der Browser geöffnet. Romanesco sendet nur den für deine Anfrage ausgewählten Planungskontext. Die Nutzung des ChatGPT-Tarifs hängt von der Berechtigung des gewählten Kontos und Workspace ab." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {

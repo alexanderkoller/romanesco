@@ -154,14 +154,20 @@ struct RomanescoApp: App {
 
     private var appRoot: some View {
         RootView().environmentObject(model).task {
+            await model.start()
             CloudShareAcceptanceBridge.handler = { metadata in
                 Task { await model.receiveCloudShareInvitation(metadata) }
             }
-            await model.start()
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             model.scheduleAutomaticCloudRefresh()
+#if os(macOS)
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                model.refreshIfCloudIsIdle()
+            }
+#endif
         }
     }
 }
@@ -259,9 +265,28 @@ final class AppModel: ObservableObject {
     private(set) var photoStore: any PhotoAssetStore
     private(set) var sharingService: (any HouseholdSharingService)?
     private var syncCoordinator: SyncCoordinator?
+    private var ensemblesService: EnsemblesHouseholdSharingService?
+    private var ensemblesEngine: EnsemblesReplication?
+    private var engineRoute: HouseholdCloudRoute?
+    private var selectedStorage: ApplicationCollectionStorage?
+    private var cloudEnvironment: String {
+        Bundle.main.object(forInfoDictionaryKey: "RomanescoCloudEnvironment") as? String ?? "unspecified"
+    }
+    private func selectionURL() throws -> URL {
+        try ApplicationCollectionStorage.selectionURL(identifier: runtimeConfiguration.uiTestStoreID,
+                                                     environment: cloudEnvironment)
+    }
+    var supportsPendingMutationCount: Bool { !(repository is CoreDataRecipeRepository) }
+    var canUpgradeLegacyCloud: Bool {
+        ensemblesService != nil && selectedStorage?.format == .sqlite && restoredCloudRoute()?.role == .owner
+    }
     private var mutationTransport: (any MutationTransport)?
     private var cloudAssets: (any CloudPhotoAssetTransport)?
-    private let cloudConfigurationStore: HouseholdCloudConfigurationStore
+    private let legacyConfigurationStore: HouseholdCloudConfigurationStore
+    private let ensemblesConfigurationStore: HouseholdCloudConfigurationStore
+    private var cloudConfigurationStore: HouseholdCloudConfigurationStore {
+        selectedStorage?.format == .coreData ? ensemblesConfigurationStore : legacyConfigurationStore
+    }
     private let recoveryArchiveStore: HouseholdRecoveryArchiveStore?
     private let ubiquitousCloudStore: NSUbiquitousKeyValueStore?
     private var ubiquitousConfigurationObserver: NSObjectProtocol?
@@ -291,6 +316,7 @@ final class AppModel: ObservableObject {
     private var recipePlanningAnalysisUnavailableThisLaunch = false
     private var attemptedRecipePlanningAnalysisInputs: Set<String> = []
 #endif
+    private var startupShareMetadata: CKShare.Metadata?
     private var pendingCloudShareMetadata: CKShare.Metadata?
     private var pendingDirectCloudShareAcceptance: HouseholdShareAcceptance?
 
@@ -327,7 +353,10 @@ final class AppModel: ObservableObject {
         let ubiquitousStore = useUbiquitousConfiguration ? NSUbiquitousKeyValueStore.default : nil
 #endif
         self.ubiquitousCloudStore = ubiquitousStore
-        self.cloudConfigurationStore = HouseholdCloudConfigurationStore(
+        self.ensemblesConfigurationStore = HouseholdCloudConfigurationStore(
+            local: UserDefaults.standard, shared: ubiquitousStore, namespace: "\(cloudEnvironment).ensembles.v1"
+        )
+        self.legacyConfigurationStore = HouseholdCloudConfigurationStore(
             local: UserDefaults.standard,
             shared: ubiquitousStore,
             // v2 deliberately does not inherit the old unscoped route. That
@@ -354,15 +383,9 @@ final class AppModel: ObservableObject {
            repository == nil,
            !runtimeConfiguration.disableCloud,
            hasCloudKitEntitlement {
-            let service = CloudKitHouseholdSharingService(containerIdentifier: cloudContainerIdentifier)
+            let service = EnsemblesHouseholdSharingService(containerIdentifier: cloudContainerIdentifier, environment: cloudEnvironment)
+            self.ensemblesService = service
             self.sharingService = service
-            let transport = CloudKitMutationTransport(
-                containerIdentifier: cloudContainerIdentifier,
-                routes: service,
-                checkpointNamespace: cloudEnvironment
-            )
-            self.mutationTransport = transport
-            self.cloudAssets = CloudKitPhotoAssetTransport(containerIdentifier: cloudContainerIdentifier, routes: service)
         }
 #endif
         rebuildSyncCoordinator()
@@ -419,14 +442,120 @@ final class AppModel: ObservableObject {
 
     private func openApplicationStore(reset: Bool) async throws {
         let identifier = runtimeConfiguration.uiTestStoreID
+        let pointer = try selectionURL()
+        if reset, identifier != nil, FileManager.default.fileExists(atPath: pointer.path) {
+            try FileManager.default.removeItem(at: pointer)
+        }
+        var selection: ApplicationCollectionStorage
+        let hasSelection = FileManager.default.fileExists(atPath: pointer.path)
+        if hasSelection {
+            selection = try JSONDecoder().decode(ApplicationCollectionStorage.self, from: Data(contentsOf: pointer))
+        } else {
+            let original = ApplicationCollectionStorage(format: .sqlite)
+            let hasLegacyFile = FileManager.default.fileExists(atPath: try original.legacyURL(identifier: identifier).path)
+            let old = legacyConfigurationStore.load()?.route
+            let modern = ensemblesConfigurationStore.load()?.route
+            let savedRoute = hasLegacyFile ? old ?? modern : modern ?? old
+            let hasLegacyRoute = savedRoute.map { !EnsemblesHouseholdSharingService.isEnsemblesRoute($0) } ?? false
+            let legacy = hasLegacyRoute || persistedHouseholdReplacementAttempt() != nil
+                || runtimeConfiguration.uiTestCloudAvailable
+            selection = ApplicationCollectionStorage(format: legacy ? .sqlite : .coreData, route: savedRoute)
+        }
+        let opening = selection
         let services = try await Task.detached(priority: .userInitiated) {
-            let repository = try LocalRepository.applicationRepository(storeIdentifier: identifier, reset: reset)
-            let photos = try FilePhotoAssetStore.applicationStore(storeIdentifier: identifier, reset: reset)
-            return (repository, photos)
+            try opening.open(identifier: identifier, reset: reset, mustExist: hasSelection)
         }.value
-        repository = services.0
-        photoStore = services.1
+        if let route = selection.route {
+            let modernRoute = EnsemblesHouseholdSharingService.isEnsemblesRoute(route)
+            if hasSelection, (selection.format == .coreData) != modernRoute {
+                throw DomainError.storage("Stored collection route does not match its database.")
+            }
+            if let stored = try await services.recipes.currentHousehold() {
+                if hasSelection, route.householdID != stored.id { throw DomainError.conflict }
+                if !hasSelection, route.householdID != stored.id || modernRoute {
+                    // KVS can arrive before the first upgraded launch. A populated local
+                    // library must never seed another installation’s published ensemble.
+                    selection.route = nil
+                }
+            }
+        }
+        try activateStorage(selection, services: services)
+    }
+
+    private func activateStorage(_ selection: ApplicationCollectionStorage,
+                                 services: ApplicationCollectionStorage.Services, preparedEngine: EnsemblesReplication? = nil) throws {
+        var nextEngine = preparedEngine
+        if nextEngine == nil, ensemblesService != nil, let route = selection.route,
+           EnsemblesHouseholdSharingService.isEnsemblesRoute(route),
+           let database = services.recipes as? CoreDataRecipeRepository {
+            nextEngine = try EnsemblesReplication(repository: database, route: route,
+                containerIdentifier: cloudContainerIdentifier, environment: cloudEnvironment)
+        }
+        try saveSelection(selection)
+        repository = services.recipes
+        photoStore = services.photos
+        if let ensemblesService {
+            if selection.format == .coreData {
+                sharingService = ensemblesService
+                mutationTransport = nil
+                cloudAssets = nil
+            } else {
+                let legacy = CloudKitHouseholdSharingService(containerIdentifier: cloudContainerIdentifier)
+                sharingService = legacy
+                mutationTransport = legacyTransport(legacy)
+                cloudAssets = CloudKitPhotoAssetTransport(containerIdentifier: cloudContainerIdentifier, routes: legacy)
+            }
+        }
+        ensemblesEngine = nextEngine
+        engineRoute = nextEngine == nil ? nil : selection.route
         rebuildSyncCoordinator()
+    }
+
+    private func saveSelection(_ selection: ApplicationCollectionStorage) throws {
+        try JSONEncoder().encode(selection).write(to: selectionURL(), options: .atomic)
+        selectedStorage = selection
+    }
+
+    private func legacyTransport(_ service: CloudKitHouseholdSharingService) -> CloudKitMutationTransport {
+        CloudKitMutationTransport(containerIdentifier: cloudContainerIdentifier, routes: service,
+                                  checkpointNamespace: cloudEnvironment)
+    }
+
+    private func synchronize(route: HouseholdCloudRoute) async throws {
+        if EnsemblesHouseholdSharingService.isEnsemblesRoute(route), ensemblesService != nil {
+            guard let database = repository as? CoreDataRecipeRepository else {
+                throw DomainError.cloudBootstrapUnavailable
+            }
+            if engineRoute != route || ensemblesEngine == nil {
+                ensemblesEngine = try EnsemblesReplication(repository: database, route: route,
+                    containerIdentifier: cloudContainerIdentifier, environment: cloudEnvironment)
+                engineRoute = route
+            }
+            guard let ensemblesEngine else { throw DomainError.cloudBootstrapUnavailable }
+            try await ensemblesEngine.synchronize()
+        } else if let syncCoordinator {
+            if try await repository.currentHousehold() == nil {
+                try await syncCoordinator.synchronize(householdID: route.householdID)
+            } else {
+                try await syncCoordinator.synchronize(ensuringBootstrap: true)
+            }
+        } else {
+            throw DomainError.cloudBootstrapUnavailable
+        }
+    }
+
+    private func activeCloudCollection() async throws -> CloudCollectionCandidate? {
+        if let ensemblesService { return try await ensemblesService.activeCollection() }
+        return try await (mutationTransport as? CloudKitMutationTransport)?.activeCollection()
+    }
+
+    private func publish(route: HouseholdCloudRoute, name: String, replacing: EntityID? = nil) async throws {
+        if EnsemblesHouseholdSharingService.isEnsemblesRoute(route), let ensemblesService {
+            try await ensemblesService.publishActiveCollection(route: route, name: name, replacing: replacing)
+        } else if let transport = mutationTransport as? CloudKitMutationTransport {
+            try await transport.publishActiveCollection(route: route, name: name, replacing: replacing)
+            try await ensemblesService?.publishActiveCollection(route: route, name: name, replacing: replacing)
+        }
     }
 
     private func finishStarting() async {
@@ -434,6 +563,11 @@ final class AppModel: ObservableObject {
         await reloadLocalProjections()
         await reloadRecoveryArchives()
         await prepareUITestShareReplacementIfNeeded()
+        if selectedStorage?.format == .coreData, persistedHouseholdReplacementAttempt() != nil {
+            // The local store pointer commits a completed recovery even if the app
+            // exited before it could clear an older SQLite replacement checkpoint.
+            try? persistHouseholdReplacementAttempt(nil)
+        }
         if persistedHouseholdReplacementAttempt() != nil {
             await resumePendingHouseholdReplacementIfNeeded()
         } else {
@@ -442,6 +576,10 @@ final class AppModel: ObservableObject {
         }
         observeUbiquitousCloudConfiguration()
         isStarting = false
+        if let metadata = startupShareMetadata {
+            startupShareMetadata = nil
+            await receiveCloudShareInvitation(metadata)
+        }
         if persistedHouseholdReplacementAttempt() == nil {
             scheduleBackgroundRefresh()
         }
@@ -1031,12 +1169,34 @@ final class AppModel: ObservableObject {
         catch { show(error); return nil }
     }
 
-    private func portableHouseholdWithAssets() async throws -> PortableHousehold {
+    private func portableHouseholdWithAssets(replica: (any PhotoAssetStore)? = nil) async throws -> PortableHousehold {
         var portable = try await repository.exportHousehold()
+        let hashes = Set(portable.recipes.flatMap { $0.photos.map(\.assetHash) })
+        let householdID = portable.household.id
+        let route = restoredCloudRoute()
+        var cloud: (any CloudPhotoAssetTransport)?
+        if route?.householdID == householdID { cloud = cloudAssets }
+        if cloud == nil, ensemblesService != nil,
+           let legacy = legacyConfigurationStore.load(for: householdID)?.route,
+           CloudKitMutationTransport.householdID(fromZoneName: legacy.zoneName) == householdID {
+            let service = CloudKitHouseholdSharingService(containerIdentifier: cloudContainerIdentifier)
+            await service.restore(route: legacy)
+            cloud = CloudKitPhotoAssetTransport(containerIdentifier: cloudContainerIdentifier, routes: service)
+        }
+        let missing = try await photoStore.recoverMissingJPEGs(hashes, householdID: householdID, replica: replica, cloud: cloud)
+        func missingPhotoError(_ hashes: Set<String>) -> NSError {
+            let titles = Set(portable.recipes.filter { recipe in
+                recipe.photos.contains { hashes.contains($0.assetHash) }
+            }.map(\.name)).sorted().joined(separator: ", ")
+            return NSError(domain: "Romanesco.Backup", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: RomanescoLocalization.format("error.backupMissingPhotos", table: "Generated", titles)
+            ])
+        }
+        guard missing.isEmpty else { throw missingPhotoError(missing) }
         var totalAssetBytes = 0
-        for hash in Set(portable.recipes.flatMap { $0.photos.map(\.assetHash) }) {
+        for hash in hashes {
             guard let data = try await photoStore.data(for: hash) else {
-                throw DomainError.storage("Backup aborted because photo \(hash) is missing.")
+                throw missingPhotoError([hash])
             }
             let (nextTotal, overflow) = totalAssetBytes.addingReportingOverflow(data.count)
             guard !overflow, nextTotal <= AppFileLimits.maximumPortableAssetBytes else {
@@ -1048,11 +1208,11 @@ final class AppModel: ObservableObject {
         return portable
     }
 
-    private func createRecoveryArchive() async throws -> EntityID {
+    private func createRecoveryArchive(replica: (any PhotoAssetStore)? = nil) async throws -> EntityID {
         guard let recoveryArchiveStore else {
             throw DomainError.storage("Recovery archive storage is unavailable.")
         }
-        let summary = try await recoveryArchiveStore.save(try await portableHouseholdWithAssets())
+        let summary = try await recoveryArchiveStore.save(try await portableHouseholdWithAssets(replica: replica))
         await reloadRecoveryArchives()
         return summary.id
     }
@@ -1072,26 +1232,26 @@ final class AppModel: ObservableObject {
         do {
             let target = try await recoveryArchiveStore.load(id: summary.id)
             let rollbackID = household == nil ? nil : try await createRecoveryArchive()
-            // Choosing recovery explicitly supersedes any interrupted household
-            // replacement. Clear it before touching the repository so a restart
-            // cannot resume the rejected transition over the recovered data.
-            try persistHouseholdReplacementAttempt(nil)
-            do {
-                try await repository.resetForHouseholdReplacement()
-                try await photoStore.removeAll()
-                try await photoStore.saveJPEGBatch(target.assets)
-                try await repository.restoreHousehold(target)
-            } catch {
-                if let rollbackID {
-                    let rollback = try await recoveryArchiveStore.load(id: rollbackID)
+            if opensApplicationStore {
+                try await activateRecoveredCollection(target)
+            } else {
+                do {
                     try await repository.resetForHouseholdReplacement()
                     try await photoStore.removeAll()
-                    try await photoStore.saveJPEGBatch(rollback.assets)
-                    try await repository.restoreHousehold(rollback)
+                    try await photoStore.saveJPEGBatch(target.assets)
+                    try await repository.restoreHousehold(target)
+                } catch {
+                    if let rollbackID {
+                        let rollback = try await recoveryArchiveStore.load(id: rollbackID)
+                        try await repository.resetForHouseholdReplacement()
+                        try await photoStore.saveJPEGBatch(rollback.assets)
+                        try await repository.restoreHousehold(rollback)
+                    }
+                    throw error
                 }
-                throw error
+                cloudConfigurationStore.clear()
             }
-            cloudConfigurationStore.clear()
+            try persistHouseholdReplacementAttempt(nil)
             cloudStatus = HouseholdShareStatus(state: .localOnly)
             await reloadLocalProjections()
             await reloadRecoveryArchives()
@@ -1132,6 +1292,22 @@ final class AppModel: ObservableObject {
         guard let data = await preparePortableImport(from: url) else { return false }
         return await restorePortableData(data)
     }
+    private func activateRecoveredCollection(_ portable: PortableHousehold) async throws {
+        backgroundRefreshTask?.cancel()
+        await backgroundRefreshTask?.value
+        let next = ApplicationCollectionStorage(format: .coreData, generation: UUID())
+        let identifier = runtimeConfiguration.uiTestStoreID
+        let services = try await Task.detached(priority: .userInitiated) {
+            try next.open(identifier: identifier)
+        }.value
+        try await services.photos.saveJPEGBatch(portable.assets)
+        try await services.recipes.restoreHousehold(portable)
+        guard let database = services.recipes as? CoreDataRecipeRepository else { throw DomainError.cloudBootstrapUnavailable }
+        try database.verifySynchronizedCollection(householdID: portable.household.id)
+        try activateStorage(next, services: services)
+        lastSuccessfulCloudSyncAt = nil
+    }
+
     func replaceFailedStore(fromPortableBackup data: Data) async -> Bool {
         guard !isStarting else { return false }
         isStarting = true
@@ -1140,30 +1316,12 @@ final class AppModel: ObservableObject {
             guard data.count <= AppFileLimits.maximumPortableBackupBytes else {
                 throw DomainError.validation("The selected backup is too large to import safely.")
             }
-            let prepared = try await Task.detached(priority: .userInitiated) {
-                let portable = try PortableHouseholdCodec.decode(data)
-                let recovery = try LocalRepository.recoverApplicationRepository()
-                let photos = try FilePhotoAssetStore.applicationStore()
-                return (portable, recovery, photos)
+            let portable = try await Task.detached(priority: .userInitiated) {
+                try PortableHouseholdCodec.decode(data)
             }.value
-            let portable = prepared.0
-            let recovery = prepared.1
-            let recoveredPhotos = prepared.2
-            try await recoveredPhotos.saveJPEGBatch(portable.assets)
-            try await recovery.repository.restoreHousehold(portable)
-            // A successful explicit restore supersedes the interrupted replacement.
+            try await activateRecoveredCollection(portable)
             try persistHouseholdReplacementAttempt(nil)
-            repository = recovery.repository
-            photoStore = recoveredPhotos
-            rebuildSyncCoordinator()
             storageFailureMessage = nil
-            if let backupURL = recovery.backupURL {
-                errorMessage = RomanescoLocalization.format(
-                    "recovery.restored",
-                    table: "Generated",
-                    backupURL.lastPathComponent
-                )
-            }
             await finishStarting()
             return true
         } catch { show(error); return false }
@@ -1239,13 +1397,18 @@ final class AppModel: ObservableObject {
     }
 
     func enablePrivateCloudSync() async -> CloudActivationResult {
-        guard let household, let sharingService, let syncCoordinator else {
+        guard let household, let sharingService else {
             errorMessage = String(localized: "iCloud ist auf diesem Gerät nicht verfügbar.")
             return .failed
         }
         do {
             let route: HouseholdCloudRoute
-            let active = try await (mutationTransport as? CloudKitMutationTransport)?.activeCollection()
+            let active = try await activeCloudCollection()
+            if let active, requiresIndependentStore(for: active.route) ||
+                (ensemblesService != nil && selectedStorage?.route == nil) {
+                prepareCloudCollectionSwitch(from: household, to: active)
+                return .confirmationRequired
+            }
             switch CloudActivationDecision.decide(
                 localHouseholdID: household.id,
                 activeCollection: active
@@ -1260,12 +1423,18 @@ final class AppModel: ObservableObject {
                 route = await sharingService.registerOwner(householdID: household.id)
             }
 
-            try await syncCoordinator.synchronize(ensuringBootstrap: true)
-            await reloadLocalProjections()
-            if let transport = mutationTransport as? CloudKitMutationTransport {
-                try await transport.publishActiveCollection(route: route, name: household.name)
+            if EnsemblesHouseholdSharingService.isEnsemblesRoute(route) {
+                // Reopen the same capture history after a crash, even if the first upload
+                // had not finished when the process exited.
+                if var selection = selectedStorage, selection.route != route {
+                    selection.route = route
+                    try saveSelection(selection)
+                }
             }
-            persistCloudRoute(route)
+            try await synchronize(route: route)
+            await reloadLocalProjections()
+            try await publish(route: route, name: household.name)
+            try persistCloudRoute(route)
             recordSuccessfulCloudSync(for: household.id)
             _ = await householdShareStatus()
             return .enabled
@@ -1280,10 +1449,40 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private func requiresIndependentStore(for route: HouseholdCloudRoute) -> Bool {
+        guard ensemblesService != nil, let selectedStorage else { return false }
+        let newFormat: ApplicationCollectionStorage.Format = EnsemblesHouseholdSharingService.isEnsemblesRoute(route) ? .coreData : .sqlite
+        return newFormat != selectedStorage.format || selectedStorage.route.map { $0 != route } == true
+    }
+
+    func upgradeLegacyCloudCollection() async {
+        guard canUpgradeLegacyCloud, !isAcceptingCloudShare, let oldRoute = restoredCloudRoute(),
+              let oldStorage = selectedStorage, let ensemblesService else { return }
+        isAcceptingCloudShare = true
+        defer { isAcceptingCloudShare = false }
+        backgroundRefreshTask?.cancel()
+        await backgroundRefreshTask?.value
+        do {
+            if let active = try await activeCloudCollection(), active.route != oldRoute {
+                guard let household else { throw DomainError.cloudBootstrapUnavailable }
+                prepareCloudCollectionSwitch(from: household, to: active)
+                return
+            }
+            try await synchronize(route: oldRoute)
+            let newRoute = await ensemblesService.registerMigratedOwner(householdID: oldRoute.householdID)
+            try await switchProductionCollection(to: newRoute,
+                importing: oldStorage.legacyURL(identifier: runtimeConfiguration.uiTestStoreID))
+            await reloadLocalProjections()
+            _ = await householdShareStatus()
+            await refreshHouseholdParticipants()
+        } catch { show(error) }
+    }
+
     private func prepareCloudCollectionSwitch(
         from localHousehold: Household,
         to candidate: CloudCollectionCandidate
     ) {
+        guard pendingCloudShareMetadata == nil else { return }
         pendingCloudShareAcceptance = PendingCloudShareAcceptance(
             existingCollectionName: localHousehold.name,
             invitedCollectionName: candidate.name,
@@ -1301,16 +1500,24 @@ final class AppModel: ObservableObject {
         }
         guard let household, let sharingService else { return nil }
         do {
+            if ensemblesService != nil, restoredCloudRoute() == nil {
+                guard await enablePrivateCloudSync() == .enabled else { return nil }
+            }
+            if let route = restoredCloudRoute() {
+                try await synchronize(route: route)
+                try await publish(route: route, name: household.name)
+                recordSuccessfulCloudSync(for: household.id)
+            }
             let invitationTitle = "Open in Romanesco: " + household.name
             let invitation = try await sharingService.createShare(
                 householdID: household.id,
                 title: invitationTitle
             )
-            if let syncCoordinator {
-                try await syncCoordinator.synchronize(ensuringBootstrap: true)
+            if restoredCloudRoute() == nil {
+                try await synchronize(route: invitation.route)
                 recordSuccessfulCloudSync(for: household.id)
             }
-            persistCloudRoute(invitation.route, ownerHasShare: true)
+            try persistCloudRoute(invitation.route, ownerHasShare: true)
             cloudStatus = HouseholdShareStatus(state: .ownerShared, route: invitation.route)
             _ = await householdShareStatus()
             return invitation.url
@@ -1319,10 +1526,13 @@ final class AppModel: ObservableObject {
 
     func householdShareControllerPreparation() async -> CloudKitShareControllerPreparation? {
         if runtimeConfiguration.uiTestParticipants { return nil }
-        guard let household,
-              let sharingService = sharingService as? CloudKitHouseholdSharingService else { return nil }
-        do { return try await sharingService.controllerPreparation(for: household.id) }
-        catch { show(error); return nil }
+        guard let household else { return nil }
+        do {
+            if let service = sharingService as? EnsemblesHouseholdSharingService {
+                return try await service.controllerPreparation(for: household.id)
+            }
+            return try await (sharingService as? CloudKitHouseholdSharingService)?.controllerPreparation(for: household.id)
+        } catch { show(error); return nil }
     }
 
     func householdShareStatus() async -> HouseholdShareStatus {
@@ -1331,7 +1541,7 @@ final class AppModel: ObservableObject {
             cloudStatus = value
             return value
         }
-        guard let household, let sharingService else {
+        guard let household, let sharingService, ensemblesService == nil || restoredCloudRoute() != nil else {
             let value = HouseholdShareStatus(state: .localOnly)
             cloudStatus = value
             return value
@@ -1339,7 +1549,7 @@ final class AppModel: ObservableObject {
         do {
             var value = try await sharingService.status(for: household.id)
             if let route = value.route, route.role == .owner {
-                persistCloudRoute(route, ownerHasShare: value.state == .ownerShared)
+                try persistCloudRoute(route, ownerHasShare: value.state == .ownerShared)
             }
             if value.state == .ownerPrivate,
                cloudConfigurationStore.lastSuccessfulSync(for: household.id) == nil {
@@ -1438,17 +1648,33 @@ final class AppModel: ObservableObject {
         } catch { show(error); return false }
     }
 
+    private func invitationService(_ metadata: CKShare.Metadata) -> (any HouseholdSharingService)? {
+        guard let ensemblesService else { return sharingService }
+        if EnsemblesHouseholdSharingService.isEnsemblesInvitation(metadata) { return ensemblesService }
+        return CloudKitHouseholdSharingService(containerIdentifier: cloudContainerIdentifier)
+    }
+
     func receiveCloudShareInvitation(_ metadata: CKShare.Metadata) async {
-        guard let sharingService else { return }
+        if isStarting {
+            startupShareMetadata = metadata
+            return
+        }
+        guard storageFailureMessage == nil, let sharingService = invitationService(metadata) else { return }
         do {
+            if ensemblesService != nil, metadata.containerIdentifier != cloudContainerIdentifier {
+                throw DomainError.accessDenied
+            }
             let invitedHouseholdID = try await sharingService.invitationHouseholdID(from: metadata)
             if let currentHousehold = try await repository.currentHousehold(),
-               currentHousehold.id != invitedHouseholdID {
+               (currentHousehold.id != invitedHouseholdID || (ensemblesService != nil &&
+                    (selectedStorage?.route?.zoneID != metadata.share.recordID.zoneID ||
+                     selectedStorage?.route?.role != .participant))) {
                 pendingCloudShareAcceptance = PendingCloudShareAcceptance(
                     existingCollectionName: currentHousehold.name,
                     invitedCollectionName: metadata.share[CKShare.SystemFieldKey.title] as? String
                         ?? String(localized: "Geteilte Sammlung")
                 )
+                pendingDirectCloudShareAcceptance = nil
                 pendingCloudShareMetadata = metadata
                 return
             }
@@ -1491,7 +1717,11 @@ final class AppModel: ObservableObject {
         await backgroundRefreshTask?.value
         backgroundRefreshTask = nil
         backgroundRefreshRequested = false
-        try await performHouseholdReplacement(HouseholdReplacementAttempt(acceptance: acceptance))
+        if ensemblesService != nil {
+            try await switchProductionCollection(to: acceptance.route)
+        } else {
+            try await performHouseholdReplacement(HouseholdReplacementAttempt(acceptance: acceptance))
+        }
         await reload()
         _ = await householdShareStatus()
         await refreshHouseholdParticipants()
@@ -1501,19 +1731,17 @@ final class AppModel: ObservableObject {
         _ metadata: CKShare.Metadata,
         replacingExistingCollection: Bool
     ) async {
-        guard let sharingService, let syncCoordinator else { return }
+        guard let sharingService = invitationService(metadata) else { return }
         guard !isAcceptingCloudShare else { return }
         isAcceptingCloudShare = true
         defer { isAcceptingCloudShare = false }
         do {
             let acceptance = try await sharingService.acceptShare(metadata: metadata)
-            if replacingExistingCollection {
-                // TODO(sync-reconciliation): replace destructive household replacement with
-                // deterministic database reconciliation once merge semantics are defined.
+            if replacingExistingCollection || (ensemblesService != nil && selectedStorage?.route != acceptance.route) {
                 try await completeAcceptedCloudShareReplacement(acceptance)
                 return
             } else {
-                try await syncCoordinator.synchronize(householdID: acceptance.householdID)
+                try await synchronize(route: acceptance.route)
                 recordSuccessfulCloudSync(for: acceptance.householdID)
                 if let transport = mutationTransport as? CloudKitMutationTransport,
                    let restored = try await repository.currentHousehold() {
@@ -1524,13 +1752,110 @@ final class AppModel: ObservableObject {
                         replacing: previousActiveID
                     )
                 }
-                persistCloudRoute(acceptance.route)
+                try persistCloudRoute(acceptance.route)
                 cloudStatus = HouseholdShareStatus(state: .participant, route: acceptance.route)
             }
             await reload()
             _ = await householdShareStatus()
             await refreshHouseholdParticipants()
         } catch { show(error) }
+    }
+
+    /// Download into independent stores. Until the candidate verifies and has a local
+    /// recovery archive, every application entry point still points at the original.
+    private func switchProductionCollection(to route: HouseholdCloudRoute,
+                                            importing legacyURL: URL? = nil) async throws {
+        let source = repository
+        let legacySource = source as? LocalRepository
+        let modernSource = source as? CoreDataRecipeRepository
+        try await legacySource?.setReadOnlyForCutover(true)
+        modernSource?.setReadOnlyForCutover(true)
+        do {
+            if legacyURL != nil, let legacySource, !(try await legacySource.pendingMutations()).isEmpty {
+                throw DomainError.conflict
+            }
+            try await prepareAndSelectCollection(route, importing: legacyURL)
+        } catch {
+            try await legacySource?.setReadOnlyForCutover(false)
+            modernSource?.setReadOnlyForCutover(false)
+            throw error
+        }
+    }
+
+    private func prepareAndSelectCollection(_ route: HouseholdCloudRoute, importing legacyURL: URL?) async throws {
+        guard let ensemblesService else { throw DomainError.cloudBootstrapUnavailable }
+        let isEnsembles = EnsemblesHouseholdSharingService.isEnsemblesRoute(route)
+        let previousActive = try await activeCloudCollection()
+        let candidate = ApplicationCollectionStorage(format: isEnsembles ? .coreData : .sqlite,
+                                                     generation: UUID(), route: route)
+        let identifier = runtimeConfiguration.uiTestStoreID
+        let services = try await Task.detached(priority: .userInitiated) {
+            try candidate.open(identifier: identifier, importing: legacyURL)
+        }.value
+        let nextEngine: EnsemblesReplication?
+        let candidateTransport: CloudKitMutationTransport?
+        if isEnsembles, let store = services.recipes as? CoreDataRecipeRepository {
+            let engine = try EnsemblesReplication(repository: store, route: route,
+                containerIdentifier: cloudContainerIdentifier, environment: cloudEnvironment)
+            nextEngine = engine
+            candidateTransport = nil
+            try await engine.synchronize()
+            if legacyURL != nil {
+                try await verifyPublishedMigration(route: route, source: repository)
+            }
+        } else {
+            let legacy = CloudKitHouseholdSharingService(containerIdentifier: cloudContainerIdentifier)
+            await legacy.restore(route: route)
+            let transport = legacyTransport(legacy)
+            candidateTransport = transport
+            let assets = CloudKitPhotoAssetTransport(containerIdentifier: cloudContainerIdentifier, routes: legacy)
+            let sync = SyncCoordinator(repository: services.recipes, transport: transport,
+                                       photos: PhotoAssetSynchronizer(local: services.photos, cloud: assets))
+            try await sync.synchronize(householdID: route.householdID)
+            nextEngine = nil
+        }
+        guard let restored = try await services.recipes.currentHousehold(), restored.id == route.householdID else {
+            throw DomainError.cloudBootstrapUnavailable
+        }
+        guard try await activeCloudCollection()?.route == previousActive?.route else { throw DomainError.conflict }
+        if isEnsembles, legacyURL == nil, let source = selectedStorage,
+           try await repository.currentHousehold()?.id == route.householdID,
+           let destination = services.recipes as? CoreDataRecipeRepository {
+            if let modern = repository as? CoreDataRecipeRepository {
+                try destination.preserveLocalHistory(from: modern)
+            } else if source.format == .sqlite {
+                try destination.preserveLocalHistory(fromLegacyURL: source.legacyURL(identifier: identifier))
+            }
+        }
+        let previousID = previousActive?.id
+        if let current = try await repository.currentHousehold() {
+            _ = try await createRecoveryArchive(replica: current.id == restored.id ? services.photos : nil)
+        }
+        if isEnsembles {
+            try await ensemblesService.publishActiveCollection(route: route, name: restored.name, replacing: previousID)
+        } else {
+            try await candidateTransport?.publishActiveCollection(route: route, name: restored.name, replacing: previousID)
+            try await ensemblesService.publishActiveCollection(route: route, name: restored.name, replacing: previousID)
+        }
+        try activateStorage(candidate, services: services, preparedEngine: nextEngine)
+        await sharingService?.restore(route: route)
+        try persistCloudRoute(route)
+        recordSuccessfulCloudSync(for: route.householdID)
+        availableCloudCollections = []
+    }
+
+    private func verifyPublishedMigration(route: HouseholdCloudRoute, source: any RecipeRepository) async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let replica = try CoreDataRecipeRepository(storeURL: directory.appendingPathComponent("verification.sqlite"))
+        let engine = try EnsemblesReplication(repository: replica, route: route,
+            containerIdentifier: cloudContainerIdentifier, environment: cloudEnvironment)
+        try await engine.synchronize()
+        let expected = try await source.exportHousehold()
+        let recovered = try await replica.exportHousehold()
+        guard recovered.hasSameReplicatedContent(as: expected) else {
+            throw DomainError.cloudBootstrapUnavailable
+        }
     }
 
     private func prepareUITestShareReplacementIfNeeded() async {
@@ -1611,8 +1936,8 @@ final class AppModel: ObservableObject {
                         replacing: sourceHouseholdID
                     )
                 }
-                await MainActor.run {
-                    self?.persistCloudRoute(attempt.acceptance.route)
+                try await MainActor.run {
+                    try self?.persistCloudRoute(attempt.acceptance.route)
                     self?.recordSuccessfulCloudSync(for: householdID)
                 }
             },
@@ -1670,145 +1995,107 @@ final class AppModel: ObservableObject {
             cloudStatus = HouseholdShareStatus(state: .localOnly)
             return
         }
-        guard let configuration = cloudConfigurationStore.load(
-                for: household?.id,
-                preferShared: preferShared
-              ) else {
+        let saved = cloudConfigurationStore.load(for: household?.id, preferShared: preferShared)
+        // An explicitly restored local backup stays local until the user enables sync.
+        if selectedStorage?.generation != nil, selectedStorage?.route == nil {
+            cloudStatus = HouseholdShareStatus(state: .localOnly)
+            return
+        }
+        let route = selectedStorage?.route ?? saved?.route
+        guard let route else {
             cloudStatus = HouseholdShareStatus(state: .localOnly)
             if household == nil { await discoverCloudCollections() }
             return
         }
-        let route = configuration.route
+        if let household, household.id != route.householdID { return }
+        if let household, let incoming = saved?.route, incoming != route || selectedStorage?.route == nil {
+            prepareCloudCollectionSwitch(from: household, to: CloudCollectionCandidate(route: incoming, name: household.name))
+            return
+        }
+        if requiresIndependentStore(for: route) {
+            if let household {
+                prepareCloudCollectionSwitch(from: household, to: CloudCollectionCandidate(route: route, name: household.name))
+            } else {
+                availableCloudCollections = [CloudCollectionCandidate(route: route, name: String(localized: "Geteilte Sammlung"))]
+            }
+            return
+        }
         await sharingService.restore(route: route)
-        let restoredState = configuration.statusState == .ownerPrivate
-            && cloudConfigurationStore.lastSuccessfulSync(for: route.householdID) == nil
-            ? HouseholdShareStatus.State.localOnly
-            : configuration.statusState
-        cloudStatus = HouseholdShareStatus(state: restoredState, route: route)
-        if household == nil, let syncCoordinator {
-            do {
-                try await syncCoordinator.synchronize(householdID: route.householdID)
-                await reloadLocalProjections()
-                recordSuccessfulCloudSync(for: route.householdID)
-                if let household,
-                   let transport = mutationTransport as? CloudKitMutationTransport {
-                    do {
-                        try await transport.publishActiveCollection(route: route, name: household.name)
-                    } catch DomainError.conflict {
-                        Self.logger.notice("A different active iCloud collection is already registered")
-                    }
-                }
-                availableCloudCollections = []
-            } catch {
-                Self.logger.error("Cloud route restoration failed: \(String(reflecting: error), privacy: .public)")
-                await logCloudZoneDiagnostics(route: route)
-                if error as? DomainError == .cloudBootstrapUnavailable,
-                   let transport = mutationTransport as? CloudKitMutationTransport {
-                    do {
-                        availableCloudCollections = try await transport.discoverBootstrapCollections()
-                        if !availableCloudCollections.isEmpty { return }
-                    } catch {
-                        Self.logger.error(
-                            "Cloud route discovery failed: \(String(reflecting: error), privacy: .public)"
-                        )
-                    }
-                }
-                cloudStatus = HouseholdShareStatus(state: .localOnly)
-                errorMessage = RomanescoLocalization.format(
-                    "error.cloudSync",
-                    table: "Generated",
-                    RomanescoLocalization.errorMessage(error)
-                )
+        if household != nil {
+            // A saved collection is usable immediately, including when iCloud is unreachable.
+            // Restore the actual last result here; the foreground refresh updates it separately.
+            let configuration = saved?.route == route ? saved : nil
+            let state = configuration?.statusState ?? (route.role == .participant ? .participant : .ownerPrivate)
+            let neverSynced = cloudConfigurationStore.lastSuccessfulSync(for: route.householdID) == nil
+            cloudStatus = HouseholdShareStatus(state: state == .ownerPrivate && neverSynced ? .localOnly : state,
+                                               route: route)
+            return
+        }
+        do {
+            if let active = try await activeCloudCollection(), active.route != route {
+                availableCloudCollections = [active]
                 return
             }
+            try await synchronize(route: route)
+            await reloadLocalProjections()
+            guard household?.id == route.householdID else { throw DomainError.cloudBootstrapUnavailable }
+            try persistCloudRoute(route)
+            recordSuccessfulCloudSync(for: route.householdID)
+            availableCloudCollections = []
+        } catch {
+            Self.logger.error("Cloud route restoration failed: \(String(reflecting: error), privacy: .public)")
+            await discoverCloudCollections()
+            errorMessage = RomanescoLocalization.format("error.cloudSync", table: "Generated",
+                                                        RomanescoLocalization.errorMessage(error))
+            return
         }
         _ = await householdShareStatus()
     }
 
     private func discoverCloudCollections() async {
-        guard household == nil,
-              let transport = mutationTransport as? CloudKitMutationTransport else { return }
+        guard household == nil, let ensemblesService else { return }
         do {
-            if let active = try await transport.activeCollection() {
+            if let active = try await activeCloudCollection() {
                 availableCloudCollections = [active]
             } else {
-                availableCloudCollections = try await transport.discoverBootstrapCollections()
+                availableCloudCollections = try await ensemblesService.discoverBootstrapCollections()
+                let legacy = CloudKitHouseholdSharingService(containerIdentifier: cloudContainerIdentifier)
+                let old = try await legacyTransport(legacy).discoverBootstrapCollections()
+                let ids = Set(availableCloudCollections.map(\.id))
+                availableCloudCollections.append(contentsOf: old.filter { !ids.contains($0.id) })
             }
         } catch {
             Self.logger.error("Cloud collection discovery failed: \(String(reflecting: error), privacy: .public)")
-            do {
-                availableCloudCollections = try await transport.discoverBootstrapCollections()
-            } catch {
-                Self.logger.error("Cloud zone fallback discovery failed: \(String(reflecting: error), privacy: .public)")
-            }
         }
     }
 
     func useCloudCollection(_ candidate: CloudCollectionCandidate) async {
-        guard household == nil,
-              let sharingService,
-              let syncCoordinator,
-              let transport = mutationTransport as? CloudKitMutationTransport else { return }
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            await sharingService.restore(route: candidate.route)
-            try await syncCoordinator.synchronize(householdID: candidate.route.householdID)
-            await reloadLocalProjections()
-            recordSuccessfulCloudSync(for: candidate.route.householdID)
-            try await transport.publishActiveCollection(route: candidate.route, name: candidate.name)
-            persistCloudRoute(candidate.route, ownerHasShare: false)
-            availableCloudCollections = []
-            _ = await householdShareStatus()
-        } catch { show(error) }
-    }
-
-    private func logCloudZoneDiagnostics(route: HouseholdCloudRoute) async {
-        let role = String(describing: route.role)
-        let databaseName = String(describing: route.database)
-        let routeSummary = "household=\(route.householdID.uuidString) role=\(role) database=\(databaseName) "
-            + "zone=\(route.zoneName) owner=\(route.ownerRecordName)"
-        Self.logger.error("Attempted CloudKit route \(routeSummary, privacy: .public)")
-        let container = CKContainer(identifier: cloudContainerIdentifier)
-        for (name, database) in [
-            ("private", container.privateCloudDatabase),
-            ("shared", container.sharedCloudDatabase)
-        ] {
-            do {
-                let zones = try await database.allRecordZones()
-                let summary = zones.map {
-                    "\($0.zoneID.zoneName):\($0.zoneID.ownerName)"
-                }.joined(separator: ",")
-                Self.logger.error("Available \(name, privacy: .public) CloudKit zones: \(summary, privacy: .public)")
-            } catch {
-                let detail = String(reflecting: error)
-                Self.logger.error(
-                    "Could not inspect \(name, privacy: .public) CloudKit zones: \(detail, privacy: .public)"
-                )
-            }
-        }
+        guard household == nil, !isAcceptingCloudShare else { return }
+        await replaceWithAcceptedCloudShare(HouseholdShareAcceptance(householdID: candidate.id, route: candidate.route))
     }
 
     private func restoredCloudRoute() -> HouseholdCloudRoute? {
-        cloudConfigurationStore.load(for: household?.id)?.route
+        if let selectedStorage { return selectedStorage.route }
+        return cloudConfigurationStore.load(for: household?.id)?.route
     }
 
-    private func persistCloudRoute(_ route: HouseholdCloudRoute, ownerHasShare: Bool? = nil) {
+    private func persistCloudRoute(_ route: HouseholdCloudRoute, ownerHasShare: Bool? = nil) throws {
         let existing = cloudConfigurationStore.load(for: route.householdID)
         let configuration = HouseholdCloudConfiguration(
             route: route,
             ownerHasShare: ownerHasShare ?? existing?.ownerHasShare ?? false
         )
-        do {
-            try cloudConfigurationStore.save(configuration)
-            ubiquitousCloudStore?.synchronize()
-        } catch {
-            show(error)
+        if var selection = selectedStorage, selection.route != route {
+            selection.route = route
+            try saveSelection(selection)
         }
+        try cloudConfigurationStore.save(configuration)
+        ubiquitousCloudStore?.synchronize()
     }
 
     private func restoreLastSuccessfulCloudSync(for householdID: EntityID?) {
-        lastSuccessfulCloudSyncAt = householdID.flatMap(cloudConfigurationStore.lastSuccessfulSync(for:))
+        lastSuccessfulCloudSyncAt = selectedStorage?.generation != nil && selectedStorage?.route == nil
+            ? nil : householdID.flatMap(cloudConfigurationStore.lastSuccessfulSync(for:))
     }
 
     private func recordSuccessfulCloudSync(for householdID: EntityID) {
@@ -1837,7 +2124,7 @@ final class AppModel: ObservableObject {
     }
 
     private func scheduleBackgroundRefresh() {
-        guard syncCoordinator != nil, !isAcceptingCloudShare, persistedHouseholdReplacementAttempt() == nil else { return }
+        guard syncCoordinator != nil || ensemblesService != nil, !isAcceptingCloudShare, persistedHouseholdReplacementAttempt() == nil else { return }
         backgroundRefreshRequested = true
         guard backgroundRefreshTask == nil else { return }
         backgroundRefreshTask = Task { [weak self] in
@@ -1857,6 +2144,15 @@ final class AppModel: ObservableObject {
     func scheduleAutomaticCloudRefresh() {
         scheduleBackgroundRefresh()
     }
+
+#if os(macOS)
+    func refreshIfCloudIsIdle() {
+        guard !isStarting, backgroundRefreshTask == nil, pendingCloudShareAcceptance == nil,
+              restoredCloudRoute() != nil,
+              lastSuccessfulCloudSyncAt.map({ Date().timeIntervalSince($0) >= 55 }) ?? true else { return }
+        scheduleBackgroundRefresh()
+    }
+#endif
 
     func receiveRemoteCloudChange() async -> Bool {
         scheduleBackgroundRefresh()
@@ -1882,7 +2178,8 @@ final class AppModel: ObservableObject {
             defaults.removeObject(forKey: MealPlanningPreferenceKeys.provider)
         }
         defaults.removeObject(forKey: "mealPlanning.standingInstructions")
-        cloudConfigurationStore.clear()
+        legacyConfigurationStore.clear()
+        ensemblesConfigurationStore.clear()
         defaults.removeObject(forKey: cloudReplacementAttemptDefaultsKey)
     }
 
@@ -1894,21 +2191,10 @@ final class AppModel: ObservableObject {
 
     private func performBackgroundRefresh() async -> Bool {
         backgroundRefreshError = nil
-        guard let syncCoordinator,
-              let localHousehold = try? await repository.currentHousehold(),
-              restoredCloudRoute()?.householdID == localHousehold.id else { return false }
         do {
-            if let transport = mutationTransport as? CloudKitMutationTransport,
-               let active = try await transport.activeCollection(),
-               active.id != localHousehold.id {
-                prepareCloudCollectionSwitch(from: localHousehold, to: active)
-                return false
-            }
-            try await syncCoordinator.synchronize(ensuringBootstrap: true)
-            await reloadLocalProjections()
-            recordSuccessfulCloudSync(for: localHousehold.id)
-            _ = await householdShareStatus()
-            return true
+            return try await CloudRefreshRetry.run { try await self.refreshCurrentCloudCollection() }
+        } catch is CancellationError {
+            return false
         } catch {
             Self.logger.error("Cloud refresh failed: \(String(reflecting: error), privacy: .public)")
             backgroundRefreshError = RomanescoLocalization.format(
@@ -1916,6 +2202,23 @@ final class AppModel: ObservableObject {
             )
             return false
         }
+    }
+
+    private func refreshCurrentCloudCollection() async throws -> Bool {
+        guard !isAcceptingCloudShare, persistedHouseholdReplacementAttempt() == nil else { return false }
+        guard let localHousehold = try await repository.currentHousehold(),
+              let route = restoredCloudRoute(), route.householdID == localHousehold.id else { return false }
+        let active = try await activeCloudCollection()
+        if let active, active.id != localHousehold.id || requiresIndependentStore(for: active.route) {
+            prepareCloudCollectionSwitch(from: localHousehold, to: active)
+            return false
+        }
+        try await synchronize(route: route)
+        if active == nil, ensemblesService != nil { try await publish(route: route, name: localHousehold.name) }
+        await reloadLocalProjections()
+        recordSuccessfulCloudSync(for: localHousehold.id)
+        _ = await householdShareStatus()
+        return true
     }
 
     private func schedulePhotoUploadAndRefresh(_ recipes: [Recipe]) {
@@ -2040,10 +2343,10 @@ private enum CloudRemoteChangeBridge {
     }
 
     nonisolated static func recognizes(_ userInfo: [AnyHashable: Any]) -> Bool {
-        guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo) else {
-            return false
-        }
-        return CloudKitMutationTransport.isDatabaseChangeSubscriptionID(notification.subscriptionID)
+        guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo) else { return false }
+        return CloudKitMutationTransport.recognizesRemoteChange(container: notification.containerIdentifier,
+            expectedContainer: "iCloud.de.akoller.saffron", type: notification.notificationType,
+            subscriptionID: notification.subscriptionID)
     }
 }
 
@@ -2111,6 +2414,17 @@ final class RomanescoSceneDelegate: NSObject, UIWindowSceneDelegate {
 }
 #else
 final class RomanescoAppDelegate: NSObject, NSApplicationDelegate {
+    private static let logger = Logger(subsystem: "de.akoller.romanesco", category: "CloudPush")
+
+    func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Self.logger.notice("Registered for remote notifications")
+    }
+
+    func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        let error = error as NSError
+        Self.logger.error("Remote notification registration failed: \(error.domain, privacy: .public) \(error.code)")
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.registerForRemoteNotifications()
     }
@@ -2122,7 +2436,11 @@ final class RomanescoAppDelegate: NSObject, NSApplicationDelegate {
 
     func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
         guard CloudRemoteChangeBridge.recognizes(userInfo) else { return }
-        Task { @MainActor in _ = await CloudRemoteChangeBridge.receive() }
+        Self.logger.notice("Received CloudKit change notification")
+        Task { @MainActor in
+            let result = await CloudRemoteChangeBridge.receive()
+            Self.logger.notice("Push refresh: \(result.map { $0 ? "completed" : "incomplete" } ?? "queued", privacy: .public)")
+        }
     }
 }
 #endif

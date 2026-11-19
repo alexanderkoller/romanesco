@@ -1,3 +1,4 @@
+import CloudKit
 import XCTest
 @testable import RomanescoKit
 
@@ -178,6 +179,58 @@ final class IncrementalSyncTests: XCTestCase {
         XCTAssertFalse(CloudKitMutationTransport.isDatabaseChangeSubscriptionID(
             "romanesco-database-changes-v10-production-privateDatabase"
         ))
+    }
+
+    @MainActor
+    func testInterruptedRefreshRetriesWithoutAnotherPushAndHonorsServerDelay() async throws {
+        var delays: [TimeInterval] = []
+        var attempts = 0
+        let result = try await CloudRefreshRetry.run(sleep: { delays.append($0) }) {
+            attempts += 1
+            switch attempts {
+            case 1: throw CKError(.internalError)
+            case 2: throw CKError(.requestRateLimited, userInfo: [CKErrorRetryAfterKey: 20])
+            default: return true
+            }
+        }
+        XCTAssertTrue(result)
+        XCTAssertEqual(attempts, 3)
+        XCTAssertEqual(delays, [2, 20])
+    }
+
+    @MainActor
+    func testLiveRefreshStopsForPermanentErrorsAndBoundsTransientFailures() async {
+        for (code, expected) in [(CKError.Code.permissionFailure, 1), (.internalError, 4)] {
+            var attempts = 0
+            do {
+                _ = try await CloudRefreshRetry.run(sleep: { _ in }) {
+                    attempts += 1
+                    throw CKError(code)
+                }
+                XCTFail("Expected the final failure to reach the caller")
+            } catch {
+                XCTAssertEqual((error as? CKError)?.code, code)
+            }
+            XCTAssertEqual(attempts, expected)
+        }
+    }
+
+    func testPushRoutingAcceptsContainerChangesAndRestrictsUnscopedNotifications() {
+        let container = "iCloud.de.akoller.saffron"
+        let legacyID = CloudKitMutationTransport.databaseChangeSubscriptionID(checkpointNamespace: "Production",
+                                                                              database: .privateDatabase)
+        for (source, type, subscription, expected) in [
+            (container as String?, CKNotification.NotificationType.database, nil as String?, true),
+            (container, .query, "CDEFileAddedSubscription", true),
+            (container, .recordZone, "new-zone-subscription", true),
+            (container, .readNotification, nil, false),
+            ("iCloud.other", .database, legacyID, false),
+            (nil, .database, legacyID, true),
+            (nil, .query, "unknown", false)
+        ] {
+            XCTAssertEqual(CloudKitMutationTransport.recognizesRemoteChange(container: source, expectedContainer: container,
+                type: type, subscriptionID: subscription), expected)
+        }
     }
 
     func testCheckpointResumesAcrossRepositoryAndTransportRestart() async throws {

@@ -84,8 +84,8 @@ struct RootView: View {
                 )
             case .existingICloudCollection:
                 Alert(
-                    title: Text("iCloud-Sammlung auf diesem Mac verwenden?"),
-                    message: Text("In iCloud wurde bereits „\(pending.invitedCollectionName)“ gefunden. „\(pending.existingCollectionName)“ auf diesem Mac wird nicht zusammengeführt oder überschrieben: Romanesco erstellt zuerst eine vollständige Wiederherstellungssicherung und prüft die iCloud-Sammlung einschließlich ihrer Fotos. In iCloud werden keine Daten gelöscht."),
+                    title: Text("iCloud-Sammlung auf diesem Gerät verwenden?"),
+                    message: Text("In iCloud wurde bereits „\(pending.invitedCollectionName)“ gefunden. „\(pending.existingCollectionName)“ auf diesem Gerät wird vor dem Wechsel gesichert. Nur hier vorhandene Änderungen bleiben in der Sicherung. Romanesco prüft die iCloud-Sammlung einschließlich ihrer Fotos. In iCloud werden keine Daten gelöscht."),
                     primaryButton: .default(Text("Sichern & iCloud verwenden")) {
                         model.confirmCloudShareReplacement()
                     },

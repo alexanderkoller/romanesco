@@ -2,6 +2,25 @@ import XCTest
 @testable import RomanescoKit
 
 final class RecoveryExportTests: XCTestCase {
+    func testBackupRecoversExactPhotoAndKeepsUnrecoverableReferences() async throws {
+        let household = UUID()
+        let jpeg = try makeTestJPEG()
+        let hash = sha256(jpeg)
+        let absent = String(repeating: "0", count: 64)
+        let cloud = InMemoryCloudPhotoAssetTransport()
+        try await cloud.uploadJPEG(jpeg, hash: hash, householdID: household)
+        let local = InMemoryPhotoAssetStore()
+        let missing = try await local.recoverMissingJPEGs([hash, absent], householdID: household, replica: nil, cloud: cloud)
+        XCTAssertEqual(missing, [absent])
+        let restored = try await local.data(for: hash)
+        XCTAssertEqual(restored, jpeg)
+        let second = InMemoryPhotoAssetStore()
+        let remaining = try await second.recoverMissingJPEGs([hash], householdID: household, replica: local, cloud: nil)
+        XCTAssertTrue(remaining.isEmpty)
+        let replicaBytes = try await second.data(for: hash)
+        XCTAssertEqual(replicaBytes, jpeg)
+    }
+
     func testPortableCodecRoundTripsEveryCollection() throws {
         let household = Household(name: "Familie")
         let category = RecipeCategory(householdID: household.id, name: "Abendessen")
@@ -84,5 +103,32 @@ final class RecoveryExportTests: XCTestCase {
         let today = LocalDate(Date())
         let restoredMeals = try await target.fetchMeals(from: today, through: today)
         XCTAssertEqual(restoredMeals.map(\.recipeTitleSnapshot), ["Brot"])
+    }
+}
+
+extension RecoveryExportTests {
+    func testCutoverComparesSharedContentAcrossCloudTimestampPrecision() {
+        let time = Date(timeIntervalSinceReferenceDate: 800_000_000.123456)
+        let household = Household(name: "Family", createdAt: time)
+        let recipe = Recipe(householdID: household.id, name: "Potatoes", photos: [
+            PhotoReference(assetHash: String(repeating: "0", count: 64))
+        ], createdAt: time, updatedAt: time, originalJSON: Data("source".utf8))
+        let source = PortableHousehold(household: household, recipes: [recipe], categories: [], shoppingItems: [], meals: [])
+        var restored = source
+        restored.household.createdAt.addTimeInterval(-0.0000004)
+        restored.recipes[0].updatedAt.addTimeInterval(0.0000005)
+        restored.recipes[0].originalJSON = nil
+        XCTAssertTrue(restored.hasSameReplicatedContent(as: source))
+        restored.recipes[0].updatedAt.addTimeInterval(0.001)
+        XCTAssertFalse(restored.hasSameReplicatedContent(as: source))
+        restored = source
+        restored.recipes[0].revisionID = UUID()
+        XCTAssertFalse(restored.hasSameReplicatedContent(as: source))
+        restored = source
+        restored.recipes[0].photos = []
+        XCTAssertFalse(restored.hasSameReplicatedContent(as: source))
+        restored = source
+        restored.measurementDecisions["salt"] = CupWeightDecision(ingredientIdentity: "salt", kind: .keepOriginal)
+        XCTAssertFalse(restored.hasSameReplicatedContent(as: source))
     }
 }

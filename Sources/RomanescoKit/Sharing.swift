@@ -414,6 +414,10 @@ public actor CloudKitHouseholdSharingService: HouseholdSharingService {
         let route = try route(for: householdID)
         guard let share = try await existingShare(for: route) ?? shares[householdID] else { return [] }
         shares[householdID] = share
+        return await Self.participants(of: share, route: route, container: container)
+    }
+
+    static func participants(of share: CKShare, route: HouseholdCloudRoute, container: CKContainer) async -> [HouseholdCloudParticipant] {
         let currentRecordName = (try? await container.userRecordID())?.recordName
         let currentParticipantID = share.currentUserParticipant?.participantID
         var ownerMetadataNameComponents: PersonNameComponents?
@@ -462,7 +466,7 @@ public actor CloudKitHouseholdSharingService: HouseholdSharingService {
         guard let share = try await existingShare(for: route) ?? shares[householdID] else {
             throw DomainError.validation("The pending CloudKit invitation was not found.")
         }
-        let updated = try await removingPendingParticipant(
+        let updated = try await Self.removingPendingParticipant(
             cloudIdentity: cloudIdentity,
             from: share,
             in: privateDatabase
@@ -470,7 +474,7 @@ public actor CloudKitHouseholdSharingService: HouseholdSharingService {
         shares[householdID] = updated
     }
 
-    private func removingPendingParticipant(
+    static func removingPendingParticipant(
         cloudIdentity: String,
         from share: CKShare,
         in database: CKDatabase

@@ -374,6 +374,8 @@ public actor LocalRepository: RecipeRepository {
     public func acknowledgeMutations(_ ids: Set<EntityID>) async throws { try storage.acknowledgeMutations(ids) }
     public func applyRemoteMutations(_ mutations: [Mutation]) async throws { try storage.applyRemoteMutations(mutations) }
 
+    public func setReadOnlyForCutover(_ readOnly: Bool) throws { try storage.setReadOnlyForCutover(readOnly) }
+
     func sqliteIntegrityCheck() throws -> Bool { try storage.integrityCheck() }
     func sqliteCheckpoint() throws { try storage.checkpoint() }
     func closeSQLiteForTesting() { storage.closeForTesting() }
@@ -385,7 +387,9 @@ public actor LocalRepository: RecipeRepository {
     }
 }
 
-public struct StoreState: Sendable {
+public struct StoreState: Sendable, Equatable {
+    // The Core Data store records changes through context saves.
+    var recordsLegacyMutations = true
     public var deviceID: EntityID
     public var logicalCounter: Int64
     public var household: Household?
@@ -462,13 +466,22 @@ public struct StoreState: Sendable {
         return value
     }
 
+    /// The archived source is stored once on its recipe. Keep private history
+    /// snapshots small even when a Paprika original contains embedded images.
+    private func historyEntry(recipe: Recipe, recordedAt: Date = .now, source: String) -> RecipeRevision {
+        var snapshot = recipe
+        if !recordsLegacyMutations { snapshot.originalJSON = nil }
+        return RecipeRevision(recipe: snapshot, recordedAt: recordedAt, source: source)
+    }
+
     mutating func saveRecipe(_ input: Recipe, expectedRevision: EntityID?) throws -> Recipe {
         guard household?.id == input.householdID else { throw DomainError.accessDenied }
         if let current = recipes[input.id], let expectedRevision, current.revisionID != expectedRevision { throw DomainError.conflict }
         var recipe = try input.validated()
+        if recipe.originalJSON == nil { recipe.originalJSON = recipes[recipe.id]?.originalJSON }
         recipe.revisionID = UUID(); recipe.updatedAt = .now
         recipes[recipe.id] = recipe
-        recipeRevisions[recipe.id, default: []].append(RecipeRevision(recipe: recipe, source: "local"))
+        recipeRevisions[recipe.id, default: []].append(historyEntry(recipe: recipe, source: "local"))
         try enqueue(recipe, kind: .recipe, id: recipe.id, field: "content")
         return recipe
     }
@@ -496,14 +509,14 @@ public struct StoreState: Sendable {
         guard var value = recipes[id] else { throw DomainError.notFound }
         value.isDeleted = true; value.revisionID = UUID(); value.updatedAt = .now
         recipes[id] = value
-        recipeRevisions[id, default: []].append(RecipeRevision(recipe: value, source: "local-delete"))
+        recipeRevisions[id, default: []].append(historyEntry(recipe: value, source: "local-delete"))
         try enqueue(value, kind: .recipe, id: id, field: "deleted")
     }
 
     mutating func restoreRecipe(id: EntityID) throws -> Recipe {
         guard var value = recipes[id] else { throw DomainError.notFound }
         value.isDeleted = false; value.revisionID = UUID(); value.updatedAt = .now
-        recipes[id] = value; recipeRevisions[id, default: []].append(RecipeRevision(recipe: value, source: "local-restore"))
+        recipes[id] = value; recipeRevisions[id, default: []].append(historyEntry(recipe: value, source: "local-restore"))
         try enqueue(value, kind: .recipe, id: id, field: "deleted")
         return value
     }
@@ -531,7 +544,7 @@ public struct StoreState: Sendable {
             recipe.categoryIDs.removeAll { $0 == id }
             recipe.revisionID = UUID(); recipe.updatedAt = .now
             recipes[recipeID] = recipe
-            recipeRevisions[recipeID, default: []].append(RecipeRevision(recipe: recipe, source: "local-category-delete"))
+            recipeRevisions[recipeID, default: []].append(historyEntry(recipe: recipe, source: "local-category-delete"))
             try enqueue(recipe, kind: .recipe, id: recipeID, field: "content")
         }
         try enqueue(value, kind: .category, id: id, field: "deleted")
@@ -766,7 +779,7 @@ public struct StoreState: Sendable {
             measurementDecisions = portable.measurementDecisions
             meals = Dictionary(uniqueKeysWithValues: portable.meals.map { ($0.id, $0) })
             recipeRevisions = Dictionary(uniqueKeysWithValues: portable.recipes.map {
-                ($0.id, [RecipeRevision(recipe: $0, recordedAt: portable.exportedAt, source: "backup-restore")])
+                ($0.id, [historyEntry(recipe: $0, recordedAt: portable.exportedAt, source: "backup-restore")])
             })
             conflictingRecipeIDs = []
             batchIDs.formUnion(portable.shoppingItems.map(\.batchID))
@@ -841,7 +854,7 @@ public struct StoreState: Sendable {
     }
 
     private mutating func enqueue<T: Encodable>(_ value: T, kind: Mutation.EntityKind, id: EntityID, field: String) throws {
-        guard let household else { return }
+        guard recordsLegacyMutations, let household else { return }
         logicalCounter += 1
         let mutation = Mutation(id: UUID(), householdID: household.id, entityKind: kind, entityID: id,
                                 fieldGroup: field, payload: try JSONEncoder.storage.encode(value), logicalCounter: logicalCounter,
@@ -855,9 +868,10 @@ public struct StoreState: Sendable {
     /// That archival source stays in the local/portable recipe, while CloudKit
     /// mutations carry the normalized recipe and transfer photos as CKAssets.
     private mutating func enqueue(_ value: Recipe, kind: Mutation.EntityKind, id: EntityID, field: String) throws {
+        guard recordsLegacyMutations else { return }
         var synchronized = value
         synchronized.originalJSON = nil
-        guard let household else { return }
+        guard recordsLegacyMutations, let household else { return }
         logicalCounter += 1
         let mutation = Mutation(id: UUID(), householdID: household.id, entityKind: kind, entityID: id,
                                 fieldGroup: field, payload: try JSONEncoder.storage.encode(synchronized),
@@ -898,10 +912,10 @@ public struct StoreState: Sendable {
                 }
                 if hasPendingLocalEdit, !conflictingRecipeIDs.contains(value.id),
                    let current = recipes[value.id], current.revisionID != value.revisionID {
-                    recipeRevisions[value.id, default: []].append(RecipeRevision(recipe: current, source: "local-before-remote"))
+                    recipeRevisions[value.id, default: []].append(historyEntry(recipe: current, source: "local-before-remote"))
                     conflictingRecipeIDs.insert(value.id)
                 }
-                recipes[value.id] = value; recipeRevisions[value.id, default: []].append(RecipeRevision(recipe: value, source: "remote"))
+                recipes[value.id] = value; recipeRevisions[value.id, default: []].append(historyEntry(recipe: value, source: "remote"))
             case .category:
                 let value = try decodeRemoteEntity(RecipeCategory.self, from: mutation, householdID: \.householdID)
                 categories[value.id] = value

@@ -169,6 +169,7 @@ and do not quietly replace them with generic recipe-app conventions.
 
 ### Recipe, measurement, and import semantics
 
+- Recipe search matches the recipe title only. Keep matching case- and accent-insensitive.
 - A recipe has an independent cooking-time scale control near the top of its
   detail view. Scale visible ingredients while cooking, not only when adding to
   the shopping list. When servings are known, show both scaled servings and the
@@ -268,6 +269,10 @@ and do not quietly replace them with generic recipe-app conventions.
   iCloud. Inspect the finished bundle with `codesign -d --entitlements :-` and
   verify `iCloud.de.akoller.saffron`, the `CloudKit` service, and the
   `Production` container environment are embedded in the signature.
+- When diagnosing the Mac app, check the running executable path and build number.
+  Launch the intended signed bundle by absolute path. Multiple Xcode builds
+  share its bundle ID. Build in a separate directory if the handoff copy is
+  running, and quit it normally before replacing that bundle.
 - Always put the final signed Mac handoff build at
   `/private/tmp/romanesco-mac-production-final/Build/Products/Release/Romanesco.app`.
   Reuse this exact location for every handoff instead of inventing a new
