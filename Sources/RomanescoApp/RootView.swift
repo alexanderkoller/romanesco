@@ -60,6 +60,7 @@ struct RootView: View {
 #endif
             }
         }
+        .accessibilityHidden(model.isAcceptingCloudShare)
         .alert("Fehler", isPresented: Binding(
             get: { model.errorMessage != nil },
             set: { visible in
@@ -96,23 +97,68 @@ struct RootView: View {
             }
         }
         .overlay {
-            if model.isAcceptingCloudShare {
+            if let progress = model.cloudCollectionProgress {
                 ZStack {
-                    RomanescoTheme.canvas.opacity(0.94).ignoresSafeArea()
-                    VStack(spacing: 14) {
-                        ProgressView()
-                        Text("Gemeinsame Sammlung wird geladen …")
+                    RomanescoTheme.canvas.ignoresSafeArea()
+                    VStack(spacing: 12) {
+                        Text("Gemeinsame Sammlung wird geladen")
+                            .font(.headline)
                             .foregroundStyle(RomanescoTheme.primaryInk)
+                        ProgressView(value: progress.value, total: progress.total)
+                            .progressViewStyle(.linear)
+                            .accessibilityLabel(Text("Gemeinsame Sammlung wird geladen"))
+                            .accessibilityIdentifier("cloudShare.progress")
+                        HStack(spacing: 8) {
+                            ProgressView()
+                                .controlSize(.small)
+                                .accessibilityHidden(true)
+                            Text(progress.stage.title)
+                                .font(.subheadline)
+                                .foregroundStyle(RomanescoTheme.secondaryInk)
+                        }
                     }
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 300)
                     .padding(24)
                 }
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("cloudShare.accepting")
             }
         }
         .tint(RomanescoTheme.accent)
         .background(RomanescoTheme.canvas.ignoresSafeArea())
         .preferredColorScheme(preferredAppearance)
+    }
+}
+
+struct CloudCollectionProgress {
+    enum Stage: Int, CaseIterable {
+        case preparing, attaching, synchronizing, verifying, backingUp, opening
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .preparing: "Wechsel wird vorbereitet …"
+            case .attaching: "iCloud-Sammlung wird verbunden …"
+            case .synchronizing: "Sammlung wird synchronisiert …"
+            case .verifying: "Sammlung wird geprüft …"
+            case .backingUp: "Wiederherstellungssicherung wird erstellt …"
+            case .opening: "Sammlung wird geöffnet …"
+            }
+        }
+    }
+
+    let id = UUID()
+    private(set) var stage: Stage = .preparing
+    private(set) var value = 0.0
+    var total: Double { Double(Stage.allCases.count) }
+
+    mutating func advance(to stage: Stage, fraction: Double) -> Bool {
+        let next = Double(stage.rawValue) + fraction
+        guard stage.rawValue > self.stage.rawValue || (stage == self.stage && next > value) else { return false }
+        self.stage = stage
+        value = next
+        return true
     }
 }
 

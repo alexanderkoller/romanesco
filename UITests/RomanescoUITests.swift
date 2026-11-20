@@ -99,10 +99,16 @@ final class RomanescoUITests: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
         alert.buttons["Sichern & wechseln"].tap()
 
+        let progress = app.descendants(matching: .any)["cloudShare.progress"].firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Sammlung wird geprüft …"].exists)
+        attachScreenshot(named: "cloud-collection-loading-progress")
+
         XCTAssertTrue(
             app.staticTexts["Geteiltes Testrezept"].waitForExistence(timeout: 5),
             "Confirming after SwiftUI dismisses the alert must still consume the pending invitation"
         )
+        XCTAssertFalse(progress.exists)
         XCTAssertFalse(app.staticTexts["Test-Pasta"].exists)
 
         relaunch()

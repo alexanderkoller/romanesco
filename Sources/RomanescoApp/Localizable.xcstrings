@@ -199,6 +199,102 @@
         }
       }
     },
+    "Sammlung wird geprüft …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammlung wird geprüft …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifying collection…"
+          }
+        }
+      }
+    },
+    "Sammlung wird geöffnet …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammlung wird geöffnet …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening collection…"
+          }
+        }
+      }
+    },
+    "Sammlung wird synchronisiert …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammlung wird synchronisiert …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Syncing collection…"
+          }
+        }
+      }
+    },
+    "Wechsel wird vorbereitet …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wechsel wird vorbereitet …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing to switch…"
+          }
+        }
+      }
+    },
+    "Wiederherstellungssicherung wird erstellt …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiederherstellungssicherung wird erstellt …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creating recovery backup…"
+          }
+        }
+      }
+    },
+    "iCloud-Sammlung wird verbunden …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud-Sammlung wird verbunden …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting to the iCloud collection…"
+          }
+        }
+      }
+    },
     "× %@" : {
       "localizations" : {
         "de" : {
@@ -4063,18 +4159,18 @@
         }
       }
     },
-    "Gemeinsame Sammlung wird geladen …" : {
+    "Gemeinsame Sammlung wird geladen" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gemeinsame Sammlung wird geladen …"
+            "value" : "Gemeinsame Sammlung wird geladen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loading Shared Collection…"
+            "value" : "Loading Shared Collection"
           }
         }
       }

@@ -9,6 +9,11 @@ import EnsemblesCloudKit
 /// Keep one instance alive for every open, cloud-enabled store, including while offline.
 /// The ensemble captures local saves between calls to synchronize().
 public actor EnsemblesReplication {
+    public enum SynchronizationProgress: Sendable {
+        case attaching(Double)
+        case synchronizing(Double)
+    }
+
     private let repository: CoreDataRecipeRepository
     private let householdID: UUID
     private let backend: any CloudFileSystem
@@ -111,7 +116,7 @@ public actor EnsemblesReplication {
 
     deinit { ensemble.dismantle() }
 
-    public func synchronize() async throws {
+    public func synchronize(progress: (@Sendable (SynchronizationProgress) -> Void)? = nil) async throws {
         // A request made while the previous pass is uploading may include a newer
         // local save. Give it a pass of its own before returning success.
         if running {
@@ -121,11 +126,31 @@ public actor EnsemblesReplication {
             if waiters.isEmpty { running = false }
             else { waiters.removeFirst().resume() }
         }
+        let observer = progress.map { report in
+            NotificationCenter.default.addObserver(
+                forName: .coreDataEnsembleDidMakeProgressWithActivity, object: ensemble, queue: nil
+            ) { notification in
+                guard let value = notification.userInfo?[EnsembleNotificationKey.progressFraction] as? NSNumber,
+                      (0...1).contains(value.doubleValue) else { return }
+                let activity = notification.userInfo?[EnsembleNotificationKey.ensembleActivity]
+                let kind = (activity as? EnsembleActivity)
+                    ?? (activity as? NSNumber).flatMap { EnsembleActivity(rawValue: $0.uintValue) }
+                switch kind {
+                case .attaching: report(.attaching(value.doubleValue))
+                case .syncing: report(.synchronizing(value.doubleValue))
+                default: break
+                }
+            }
+        }
+        defer {
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+        }
         try Task.checkCancellation()
         let localID = try await repository.currentHousehold()?.id
         guard localID == nil || localID == householdID else { throw DomainError.conflict }
         try await prepare()
         if !ensemble.isAttached {
+            progress?(.attaching(0))
             // Reattaching an existing store as a new replica can discard edits made after a
             // forced detach. Preserve the store for recovery instead of silently reseeding.
             guard !FileManager.default.fileExists(atPath: attachmentMarker.path) else {
@@ -146,6 +171,7 @@ public actor EnsemblesReplication {
             try Data().write(to: attachmentMarker, options: .atomic)
         }
         delegate.rejected.withLock { $0 = false }
+        progress?(.synchronizing(0))
         try await ensemble.sync()
         guard !delegate.rejected.withLock({ $0 }) else { throw DomainError.accessDenied }
         try repository.verifySynchronizedCollection(householdID: householdID)

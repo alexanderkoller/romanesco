@@ -258,7 +258,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var availableCloudCollections: [CloudCollectionCandidate] = []
     @Published private(set) var recoveryArchives: [HouseholdRecoveryArchiveSummary] = []
     @Published var pendingCloudShareAcceptance: PendingCloudShareAcceptance?
-    @Published private(set) var isAcceptingCloudShare = false
+    @Published private(set) var cloudCollectionProgress: CloudCollectionProgress?
+    var isAcceptingCloudShare: Bool { cloudCollectionProgress != nil }
     private(set) var repository: any RecipeRepository
     var canUseCloudSync: Bool { sharingService != nil }
     let clipboardImporter = ClipboardImportService()
@@ -1458,8 +1459,8 @@ final class AppModel: ObservableObject {
     func upgradeLegacyCloudCollection() async {
         guard canUpgradeLegacyCloud, !isAcceptingCloudShare, let oldRoute = restoredCloudRoute(),
               let oldStorage = selectedStorage, let ensemblesService else { return }
-        isAcceptingCloudShare = true
-        defer { isAcceptingCloudShare = false }
+        cloudCollectionProgress = CloudCollectionProgress()
+        defer { cloudCollectionProgress = nil }
         backgroundRefreshTask?.cancel()
         await backgroundRefreshTask?.value
         do {
@@ -1703,8 +1704,8 @@ final class AppModel: ObservableObject {
 
     private func replaceWithAcceptedCloudShare(_ acceptance: HouseholdShareAcceptance) async {
         guard !isAcceptingCloudShare else { return }
-        isAcceptingCloudShare = true
-        defer { isAcceptingCloudShare = false }
+        cloudCollectionProgress = CloudCollectionProgress()
+        defer { cloudCollectionProgress = nil }
         do {
             try await completeAcceptedCloudShareReplacement(acceptance)
         } catch { show(error) }
@@ -1722,6 +1723,7 @@ final class AppModel: ObservableObject {
         } else {
             try await performHouseholdReplacement(HouseholdReplacementAttempt(acceptance: acceptance))
         }
+        advanceCloudCollectionProgress(to: .opening)
         await reload()
         _ = await householdShareStatus()
         await refreshHouseholdParticipants()
@@ -1733,14 +1735,15 @@ final class AppModel: ObservableObject {
     ) async {
         guard let sharingService = invitationService(metadata) else { return }
         guard !isAcceptingCloudShare else { return }
-        isAcceptingCloudShare = true
-        defer { isAcceptingCloudShare = false }
+        cloudCollectionProgress = CloudCollectionProgress()
+        defer { cloudCollectionProgress = nil }
         do {
             let acceptance = try await sharingService.acceptShare(metadata: metadata)
             if replacingExistingCollection || (ensemblesService != nil && selectedStorage?.route != acceptance.route) {
                 try await completeAcceptedCloudShareReplacement(acceptance)
                 return
             } else {
+                advanceCloudCollectionProgress(to: .synchronizing)
                 try await synchronize(route: acceptance.route)
                 recordSuccessfulCloudSync(for: acceptance.householdID)
                 if let transport = mutationTransport as? CloudKitMutationTransport,
@@ -1755,6 +1758,7 @@ final class AppModel: ObservableObject {
                 try persistCloudRoute(acceptance.route)
                 cloudStatus = HouseholdShareStatus(state: .participant, route: acceptance.route)
             }
+            advanceCloudCollectionProgress(to: .opening)
             await reload()
             _ = await householdShareStatus()
             await refreshHouseholdParticipants()
@@ -1799,11 +1803,12 @@ final class AppModel: ObservableObject {
                 containerIdentifier: cloudContainerIdentifier, environment: cloudEnvironment)
             nextEngine = engine
             candidateTransport = nil
-            try await engine.synchronize()
+            try await engine.synchronize(progress: cloudCollectionProgressReporter())
             if legacyURL != nil {
                 try await verifyPublishedMigration(route: route, source: repository)
             }
         } else {
+            advanceCloudCollectionProgress(to: .synchronizing)
             let legacy = CloudKitHouseholdSharingService(containerIdentifier: cloudContainerIdentifier)
             await legacy.restore(route: route)
             let transport = legacyTransport(legacy)
@@ -1814,6 +1819,7 @@ final class AppModel: ObservableObject {
             try await sync.synchronize(householdID: route.householdID)
             nextEngine = nil
         }
+        advanceCloudCollectionProgress(to: .verifying)
         guard let restored = try await services.recipes.currentHousehold(), restored.id == route.householdID else {
             throw DomainError.cloudBootstrapUnavailable
         }
@@ -1829,8 +1835,10 @@ final class AppModel: ObservableObject {
         }
         let previousID = previousActive?.id
         if let current = try await repository.currentHousehold() {
+            advanceCloudCollectionProgress(to: .backingUp)
             _ = try await createRecoveryArchive(replica: current.id == restored.id ? services.photos : nil)
         }
+        advanceCloudCollectionProgress(to: .opening)
         if isEnsembles {
             try await ensemblesService.publishActiveCollection(route: route, name: restored.name, replacing: previousID)
         } else {
@@ -1845,16 +1853,41 @@ final class AppModel: ObservableObject {
     }
 
     private func verifyPublishedMigration(route: HouseholdCloudRoute, source: any RecipeRepository) async throws {
+        advanceCloudCollectionProgress(to: .verifying)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let replica = try CoreDataRecipeRepository(storeURL: directory.appendingPathComponent("verification.sqlite"))
         let engine = try EnsemblesReplication(repository: replica, route: route,
             containerIdentifier: cloudContainerIdentifier, environment: cloudEnvironment)
-        try await engine.synchronize()
+        try await engine.synchronize(progress: cloudCollectionProgressReporter(verifying: true))
         let expected = try await source.exportHousehold()
         let recovered = try await replica.exportHousehold()
         guard recovered.hasSameReplicatedContent(as: expected) else {
             throw DomainError.cloudBootstrapUnavailable
+        }
+    }
+
+    private func advanceCloudCollectionProgress(to stage: CloudCollectionProgress.Stage, fraction: Double = 0) {
+        guard var progress = cloudCollectionProgress, progress.advance(to: stage, fraction: fraction) else { return }
+        cloudCollectionProgress = progress
+    }
+
+    private func cloudCollectionProgressReporter(
+        verifying: Bool = false
+    ) -> (@Sendable (EnsemblesReplication.SynchronizationProgress) -> Void)? {
+        guard let operationID = cloudCollectionProgress?.id else { return nil }
+        return { [weak self] event in
+            Task { @MainActor in
+                guard let self, self.cloudCollectionProgress?.id == operationID else { return }
+                switch event {
+                case .attaching(let fraction):
+                    self.advanceCloudCollectionProgress(to: verifying ? .verifying : .attaching,
+                                                        fraction: verifying ? fraction / 2 : fraction)
+                case .synchronizing(let fraction):
+                    self.advanceCloudCollectionProgress(to: verifying ? .verifying : .synchronizing,
+                                                        fraction: verifying ? (1 + fraction) / 2 : fraction)
+                }
+            }
         }
     }
 
@@ -1893,9 +1926,14 @@ final class AppModel: ObservableObject {
         guard let sharingService, let syncCoordinator, let mutationTransport else { return }
         let repository = repository
         let cloudAssets = cloudAssets
+        let usesUITestInvitation = runtimeConfiguration.uiTestShareReplacementWarning && mutationTransport is InMemoryMutationTransport
         let sourceHouseholdID = try await repository.currentHousehold()?.id
         let actions = HouseholdReplacementActions(
             validateTarget: { acceptance in
+                if usesUITestInvitation {
+                    // Keep the real progress overlay observable while this in-memory fixture validates.
+                    try await Task.sleep(for: .seconds(3))
+                }
                 await sharingService.restore(route: acceptance.route)
                 let stagingRepository = InMemoryRepository()
                 try await mutationTransport.prepare(householdID: acceptance.householdID)
@@ -1953,6 +1991,11 @@ final class AppModel: ObservableObject {
             checkpoint: { [weak self] value in
                 try await MainActor.run {
                     try self?.persistHouseholdReplacementAttempt(value)
+                    switch value?.phase {
+                    case .acceptedRemotely: self?.advanceCloudCollectionProgress(to: .verifying)
+                    case .targetValidated: self?.advanceCloudCollectionProgress(to: .backingUp)
+                    default: self?.advanceCloudCollectionProgress(to: .opening)
+                    }
                 }
             }
         )
@@ -1961,8 +2004,8 @@ final class AppModel: ObservableObject {
     private func resumePendingHouseholdReplacementIfNeeded() async {
         guard let attempt = persistedHouseholdReplacementAttempt(),
               !isAcceptingCloudShare else { return }
-        isAcceptingCloudShare = true
-        defer { isAcceptingCloudShare = false }
+        cloudCollectionProgress = CloudCollectionProgress()
+        defer { cloudCollectionProgress = nil }
         do {
             try await performHouseholdReplacement(attempt)
             await reload()

@@ -1,5 +1,6 @@
 import XCTest
 import EnsemblesLocalFile
+import os
 @testable import RomanescoKit
 
 private actor TestRecoveryWitness {
@@ -39,7 +40,18 @@ final class EnsemblesReplicationTests: XCTestCase {
         ), expectedRevision: nil)
         let owner = try engine(a), partner = try engine(b)
         try await owner.synchronize()
-        try await partner.synchronize()
+        let activity = OSAllocatedUnfairLock(initialState: (attaching: false, synchronizing: false))
+        try await partner.synchronize { progress in
+            activity.withLock { received in
+                switch progress {
+                case .attaching(let fraction): received.attaching = received.attaching || (0 < fraction && fraction < 1)
+                case .synchronizing(let fraction): received.synchronizing = received.synchronizing || (0 < fraction && fraction < 1)
+                }
+            }
+        }
+        let received = activity.withLock { $0 }
+        XCTAssertTrue(received.attaching, "The initial attachment must report intermediate progress")
+        XCTAssertTrue(received.synchronizing, "Synchronization must report intermediate progress")
         let baseline = try await b.recipe(id: recipe.id)
         var partnerEdit = try XCTUnwrap(baseline)
         partnerEdit.directions = "Simmer"
