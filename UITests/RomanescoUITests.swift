@@ -1237,6 +1237,7 @@ final class RomanescoUITests: XCTestCase {
         XCTAssertTrue(scale.waitForExistence(timeout: 3))
         scale.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertTrue(((scale.value as? String) ?? "").contains("1,25"))
+        XCTAssertTrue(app.staticTexts["150 g Mehl"].exists)
 
         app.buttons["recipe.addToShopping"].tap()
         XCTAssertTrue(app.navigationBars["Zur Einkaufsliste hinzufügen"].waitForExistence(timeout: 3))
@@ -1260,6 +1261,15 @@ final class RomanescoUITests: XCTestCase {
         XCTAssertEqual(pastaSelection.value as? String, "Nicht ausgewählt")
         XCTAssertTrue(addSelected.isEnabled)
         attachScreenshot(named: "add-to-shopping-list")
+        addSelected.tap()
+        XCTAssertTrue(app.buttons["recipe.addToShopping"].waitForExistence(timeout: 5))
+
+        tab("Einkauf", id: "tab.shopping").tap()
+        let flour = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "150 g Mehl")).firstMatch
+        XCTAssertTrue(flour.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "shopping.item.", " g Pasta"
+        )).firstMatch.exists)
     }
 
     func testMeasurementConversionAndAisleOrderingControls() throws {

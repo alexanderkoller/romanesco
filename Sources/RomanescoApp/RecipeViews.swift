@@ -180,7 +180,9 @@ struct RecipeDetailView: View {
                 }
                 .help("Zum Wochenplan hinzufügen")
                 .accessibilityIdentifier("recipe.addToMealPlan")
-                Button { presentedSheet = .ingredients } label: {
+                Button {
+                    presentedSheet = .ingredients(multiplier: Decimal(multiplier), convertToDefault: convertToDefault)
+                } label: {
                     Label("Zur Einkaufsliste hinzufügen", systemImage: "cart.badge.plus").labelStyle(.iconOnly)
                 }
                 .help("Zur Einkaufsliste hinzufügen")
@@ -192,7 +194,7 @@ struct RecipeDetailView: View {
                 switch sheet {
                 case .editor:
                     RecipeEditorView(recipe: recipe, isNew: false)
-                case .ingredients:
+                case let .ingredients(multiplier, convertToDefault):
                     IngredientSelectionView(recipe: recipe, multiplier: multiplier, convertToDefault: convertToDefault)
                 case .categories:
                     RecipeCategoryPicker(selection: $categorySelection)
@@ -211,23 +213,45 @@ struct RecipeDetailView: View {
             VStack(alignment: .leading, spacing: 20) {
 #if os(macOS)
                 if !recipe.photos.isEmpty {
-                    recipeHero(recipe)
+                    ZStack(alignment: .bottomLeading) {
+                        recipeHero(recipe)
+                        macRecipeTitle(recipe)
+                            .padding(24)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .foregroundStyle(RomanescoTheme.photoCaption)
+                            .background {
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: RomanescoTheme.photoShade.opacity(0), location: 0),
+                                        .init(color: RomanescoTheme.photoShade.opacity(0.72), location: 0.45),
+                                        .init(color: RomanescoTheme.photoShade.opacity(0.88), location: 1)
+                                    ],
+                                    startPoint: .top, endPoint: .bottom
+                                )
+                                .padding(.top, -56)
+                            }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
 #else
                 recipeHero(recipe)
 #endif
                 VStack(alignment: .leading, spacing: 18) {
+#if os(macOS)
+                    if recipe.photos.isEmpty { macRecipeTitle(recipe) }
+                    metadata(recipe)
+                    if !recipe.descriptionText.isEmpty { Text(recipe.descriptionText).foregroundStyle(RomanescoTheme.secondaryInk) }
+                    if recipe.rawIngredients.isEmpty { scalingControl(recipe) }
+#else
                     Text(recipe.name).font(.largeTitle.bold()).accessibilityIdentifier("recipe.title")
                     if !recipe.descriptionText.isEmpty { Text(recipe.descriptionText).foregroundStyle(RomanescoTheme.secondaryInk) }
-                    RecipeScalingCard(
-                        servingsText: recipe.servingsText,
-                        multiplier: $multiplier
-                    )
+                    scalingControl(recipe)
                     categorySummary(recipe)
                     metadata(recipe)
+#endif
                     ScaledIngredientSection(
                         recipe: recipe,
-                        multiplier: Decimal(multiplier),
+                        multiplier: $multiplier,
                         measurementSystem: measurementSystem,
                         convertToDefault: $convertToDefault
                     )
@@ -242,6 +266,32 @@ struct RecipeDetailView: View {
         }
         .background(RomanescoTheme.canvas)
     }
+
+    private func scalingControl(_ recipe: Recipe) -> some View {
+        RecipeScalingCard(servingsText: recipe.servingsText, multiplier: $multiplier)
+    }
+
+#if os(macOS)
+    private func macRecipeTitle(_ recipe: Recipe) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if recipe.rating > 0 {
+                HStack(spacing: 3) {
+                    ForEach(0..<recipe.rating, id: \.self) { _ in Image(systemName: "star.fill") }
+                }
+                .font(.caption)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(RomanescoLocalization.format("recipe.rating.stars", table: "Generated", recipe.rating))
+            }
+            Text(recipe.name)
+                .font(.largeTitle.bold())
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("recipe.title")
+            categorySummary(recipe)
+                .font(.subheadline)
+        }
+    }
+#endif
 
     private func recipeHero(_ recipe: Recipe) -> some View {
         Button { if !recipe.photos.isEmpty { showPhotoViewer = true } } label: {
@@ -265,8 +315,12 @@ struct RecipeDetailView: View {
             HStack {
                 Label(names.isEmpty ? String(localized: "Rezept kategorisieren") : names.joined(separator: ", "), systemImage: "tag")
                     .lineLimit(2)
+#if os(macOS)
+                Image(systemName: "chevron.down").font(.caption2)
+#else
                 Spacer()
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+#endif
             }
             .contentShape(Rectangle())
         }
@@ -303,16 +357,39 @@ struct RecipeDetailView: View {
         ].filter { !$0.1.isEmpty || $0.2 != nil || analysisPending }
         if !values.isEmpty {
 #if os(macOS)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], alignment: .leading, spacing: 12) {
-                ForEach(values, id: \.0) { value in
-                    durationMetadataCard(
-                        title: value.0,
-                        authored: value.1,
-                        estimatedMinutes: value.2,
-                        analysisPending: analysisPending
-                    )
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(values, id: \.0) { title, authored, minutes in
+                    if title != values.first?.0 {
+                        Rectangle().fill(RomanescoTheme.divider).frame(width: 1)
+                    }
+                    let estimate = minutes.map {
+                        RecipeDurationFormatting.displayText("PT\($0)M", locale: RomanescoLocalization.locale)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title).font(.subheadline).foregroundStyle(RomanescoTheme.secondaryInk)
+                        if !authored.isEmpty {
+                            Text(authored).font(.headline)
+                        } else if let estimate {
+                            Text(estimate).font(.headline)
+                        }
+                        if estimate != nil, authored.isEmpty {
+                            Text("Geschätzt").font(.caption).foregroundStyle(RomanescoTheme.secondaryInk)
+                        } else if let estimate, estimate != authored {
+                            LabeledContent("Geschätzt") { Text(estimate) }
+                                .fixedSize(horizontal: false, vertical: true)
+                                .font(.caption).foregroundStyle(RomanescoTheme.secondaryInk)
+                        } else if minutes == nil && analysisPending {
+                            Text("Wird analysiert …").font(.caption).foregroundStyle(RomanescoTheme.secondaryInk)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .accessibilityElement(children: .combine)
                 }
             }
+            .padding(.vertical, 12)
+            .background(RomanescoTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(RomanescoTheme.divider) }
 #else
             ScrollView(.horizontal) {
                 HStack {
@@ -379,13 +456,13 @@ struct RecipeDetailView: View {
     }
 }
 
-private enum RecipeDetailSheet: String, Identifiable {
+private enum RecipeDetailSheet: Hashable, Identifiable {
     case editor
-    case ingredients
+    case ingredients(multiplier: Decimal, convertToDefault: Bool)
     case categories
     case mealPlan
 
-    var id: String { rawValue }
+    var id: Self { self }
 }
 
 struct RecipeScalingCard: View {
@@ -417,9 +494,13 @@ struct RecipeScalingCard: View {
             scale
         ))
         .accessibilityIdentifier("recipe.scale")
+#if os(macOS)
+        .controlSize(.regular)
+#else
         .padding(14)
         .background(RomanescoTheme.surface, in: RoundedRectangle(cornerRadius: 12))
         .overlay { RoundedRectangle(cornerRadius: 12).stroke(RomanescoTheme.divider, lineWidth: 1) }
+#endif
     }
 }
 
@@ -427,7 +508,7 @@ struct ScaledIngredientSection: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(MeasurementPreferenceDefaults.cupDisplayKey) private var cupDisplay = CupDisplayConvention.convertToMetric
     let recipe: Recipe
-    let multiplier: Decimal
+    @Binding var multiplier: Double
     let measurementSystem: MeasurementSystem
     @Binding var convertToDefault: Bool
 
@@ -436,6 +517,10 @@ struct ScaledIngredientSection: View {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Zutaten").font(.title2.bold())
+#if os(macOS)
+                    RecipeScalingCard(servingsText: recipe.servingsText, multiplier: $multiplier)
+                        .padding(.leading, 8)
+#endif
                     Spacer()
                     MeasurementSystemToggleButton(
                         isConverted: $convertToDefault,
@@ -449,7 +534,7 @@ struct ScaledIngredientSection: View {
                     } else {
                         let displayed = IngredientMeasurementFormatter.display(
                             line.rawText,
-                            multiplier: multiplier,
+                            multiplier: Decimal(multiplier),
                             system: convertToDefault ? measurementSystem : nil,
                             decisions: model.measurementDecisions,
                             inferences: model.cupWeightInferences,
@@ -485,7 +570,7 @@ enum ScaledRecipeText {
     }
 
     static func servings(_ original: String, multiplier: Double) -> String? {
-        let trimmed = original.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = RecipeYieldText.removingRepeatedCount(original.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !trimmed.isEmpty else { return nil }
         guard let scaled = scaledStructuredServings(in: trimmed, multiplier: multiplier) else {
             return trimmed

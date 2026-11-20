@@ -401,6 +401,7 @@ private struct ShoppingAisleQuickPicker: View {
                 }
             }
         }
+        .romanescoCategoryPickerSheet()
     }
 
     @Environment(\.dismiss) private var dismiss
@@ -816,13 +817,13 @@ struct IngredientSelectionView: View {
     @Environment(\.dismiss) private var dismiss
     let recipe: Recipe
     @State private var selections: [IngredientSelection]
-    let multiplier: Double
+    let multiplier: Decimal
     let convertToDefault: Bool
     @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
     @AppStorage(MeasurementPreferenceDefaults.cupDisplayKey) private var cupDisplay = CupDisplayConvention.convertToMetric
     @State private var batchID = UUID()
     @State private var submitting = false
-    init(recipe: Recipe, multiplier: Double, convertToDefault: Bool) {
+    init(recipe: Recipe, multiplier: Decimal, convertToDefault: Bool) {
         self.recipe = recipe
         self.multiplier = multiplier
         self.convertToDefault = convertToDefault
@@ -897,11 +898,14 @@ struct IngredientSelectionView: View {
                 await model.inferCupWeights(inIngredientLines: recipe.ingredientLines)
             }
         }
+#if os(macOS)
+        .frame(minWidth: 480, idealWidth: 520, minHeight: 420, idealHeight: 540)
+#endif
     }
     private func displayed(_ line: IngredientLine) -> IngredientMeasurementDisplay {
         IngredientMeasurementFormatter.display(
             line.rawText,
-            multiplier: Decimal(multiplier),
+            multiplier: multiplier,
             system: convertToDefault ? measurementSystem : nil,
             decisions: model.measurementDecisions,
             inferences: model.cupWeightInferences,
@@ -909,6 +913,15 @@ struct IngredientSelectionView: View {
             symbols: RomanescoLocalization.measurementUnitSymbols
         )
     }
-    private func submit() { submitting = true; Task { if await model.addIngredients(recipe, selections: selections, multiplier: Decimal(multiplier), batchID: batchID) { dismiss() } else { submitting = false } } }
+    private func submit() {
+        submitting = true
+        Task {
+            if await model.addIngredients(recipe, selections: selections, multiplier: multiplier, batchID: batchID) {
+                dismiss()
+            } else {
+                submitting = false
+            }
+        }
+    }
 }
 

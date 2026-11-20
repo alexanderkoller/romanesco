@@ -4161,6 +4161,22 @@
         }
       }
     },
+    "Geschätzt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschätzt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimated"
+          }
+        }
+      }
+    },
     "Geschützte Mahlzeiten: %lld" : {
       "localizations" : {
         "de" : {
@@ -4269,6 +4285,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Weight per Cup"
+          }
+        }
+      }
+    },
+    "Gib einen vollständigen Rezeptlink ein." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib einen vollständigen Rezeptlink ein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a complete recipe URL."
           }
         }
       }
@@ -7248,6 +7280,22 @@
         }
       }
     },
+    "Rezept importieren" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rezept importieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Recipe"
+          }
+        }
+      }
+    },
     "Rezept kategorisieren" : {
       "localizations" : {
         "de" : {
@@ -7260,6 +7308,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Categorize Recipe"
+          }
+        }
+      }
+    },
+    "Rezept laden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rezept laden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Load Recipe"
           }
         }
       }
@@ -7468,6 +7532,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recipe categories organize your collection. Shopping categories are managed separately."
+          }
+        }
+      }
+    },
+    "Rezeptlink" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rezeptlink"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recipe URL"
           }
         }
       }

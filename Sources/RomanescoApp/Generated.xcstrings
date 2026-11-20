@@ -1523,6 +1523,23 @@
         }
       }
     },
+    "recipe.rating.stars" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld von 5 Sternen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld of 5 stars"
+          }
+        }
+      }
+    },
     "recipe.row.accessibility.rating" : {
       "extractionState" : "manual",
       "localizations" : {

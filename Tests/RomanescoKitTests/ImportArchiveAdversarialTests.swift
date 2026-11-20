@@ -154,6 +154,30 @@ final class ImportArchiveAdversarialTests: XCTestCase {
         XCTAssertEqual(draft.imageURL?.absoluteString, "https://example.com/img/a.jpg")
     }
 
+    func testRecipeYieldWithEquivalentCountAndServingLabel() throws {
+        let html = #"<script type="application/ld+json">{"@type":"Recipe","name":"Toscana","recipeYield":["3","3 Portionen"]}</script>"#
+        let drafts = try JSONLDRecipeParser.recipes(in: html, householdID: household.id, sourceURL: URL(string: "https://example.com")!)
+        XCTAssertEqual(drafts.first?.recipe.servingsText, "3 Portionen")
+        XCTAssertEqual(RecipeYieldText.removingRepeatedCount("3, 3 Portionen"), "3 Portionen")
+        for yield in ["3,3 Portionen", "3, 4 Portionen", "3, 3 loaves", "3, 3 Portionen, 1 Auflaufform"] {
+            XCTAssertEqual(RecipeYieldText.removingRepeatedCount(yield), yield)
+        }
+    }
+
+    func testRecipeImageResolvesMatchingGraphNode() throws {
+        let source = URL(string: "https://example.com/recipe")!
+        let html = """
+        <script type="application/ld+json">{"@graph":[
+          {"@type":"Recipe","name":"Toscana","image":{"@id":"https://example.com/recipe#primaryimage"}},
+          {"@type":"Recipe","name":"Missing","image":{"@id":"#missing"}},
+          {"@type":"ImageObject","@id":"#author","url":"/portrait.jpg"},
+          {"@type":"ImageObject","@id":"#primaryimage","contentUrl":"/toscana.jpg"}
+        ]}</script>
+        """
+        let drafts = try JSONLDRecipeParser.recipes(in: html, householdID: household.id, sourceURL: source)
+        XCTAssertEqual(drafts.map { $0.imageURL?.absoluteString }, ["https://example.com/toscana.jpg", nil])
+    }
+
     func testSingleStructuredStepAndSection() throws {
         for instruction in [#"{"text":"Simmer"}"#, #"{"itemListElement":{"text":"Simmer"}}"#] {
             let html = #"<script type="application/ld+json">{"@type":"Recipe","name":"Soup","recipeInstructions":\#(instruction)}</script>"#

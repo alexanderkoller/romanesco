@@ -67,6 +67,15 @@ extension Image {
 
 extension View {
     @ViewBuilder
+    func romanescoCategoryPickerSheet() -> some View {
+#if os(macOS)
+        frame(minWidth: 420, idealWidth: 480, minHeight: 360, idealHeight: 480)
+#else
+        self
+#endif
+    }
+
+    @ViewBuilder
     func romanescoInlineNavigationTitle() -> some View {
 #if os(iOS)
         navigationBarTitleDisplayMode(.inline)

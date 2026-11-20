@@ -19,6 +19,9 @@ enum RomanescoTheme {
     static let highlight = adaptive(light: 0xA9C45A, dark: 0xD1E58B)
     static let wash = adaptive(light: 0xEFF3DD, dark: 0x29311F)
 
+    static let photoCaption = Color.white
+    static let photoShade = Color.black
+
     static let brandTile = adaptive(light: 0xDCE6A1, dark: 0x11130F)
     static let brandMark = adaptive(light: 0x30451F, dark: 0xB8D46A)
 

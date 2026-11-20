@@ -224,29 +224,41 @@ public struct ClipboardRecipeDraft: Identifiable, Sendable {
     public let imageURL: URL?
 }
 
+public enum RecipeYieldText {
+    /// Older URL imports joined the bare count and its labelled equivalent with ", ".
+    public static func removingRepeatedCount(_ text: String) -> String {
+        text.replacingOccurrences(
+            of: #"(?i)^([0-9]+(?:[.,][0-9]+)?), (\1\s+(?:portions?|portionen|portion\(en\)|servings?))$"#,
+            with: "$2", options: .regularExpression
+        )
+    }
+}
+
 public enum JSONLDRecipeParser {
     public static func recipes(in html: String, householdID: EntityID, sourceURL: URL) throws -> [ClipboardRecipeDraft] {
         let pattern = #"(?is)<script[^>]+type\s*=\s*[\"']application/ld\+json[\"'][^>]*>(.*?)</script>"#
         let regex = try NSRegularExpression(pattern: pattern)
         let ns = html as NSString
         var objects: [[String: Any]] = []
+        var imagesByID: [URL: URL] = [:]
         for match in regex.matches(in: html, range: NSRange(location: 0, length: ns.length)) where match.numberOfRanges > 1 {
             let payload = ns.substring(with: match.range(at: 1)).data(using: .utf8) ?? Data()
             guard let root = try? JSONSerialization.jsonObject(with: payload) else { continue }
-            collectRecipes(root, into: &objects)
+            collectNodes(root, sourceURL: sourceURL, recipes: &objects, imagesByID: &imagesByID)
         }
         return objects.compactMap { object in
             guard let name = object["name"] as? String, !name.isEmpty else { return nil }
             let ingredients = (object["recipeIngredient"] as? [String] ?? []).joined(separator: "\n")
             let directions = RecipeDirectionFormatting.withBlankLines(instructionText(object["recipeInstructions"]))
-            let imageURL: URL? = {
-                if let value = object["image"] as? String { return URL(string: value, relativeTo: sourceURL)?.absoluteURL }
-                if let values = object["image"] as? [String], let first = values.first { return URL(string: first, relativeTo: sourceURL)?.absoluteURL }
-                if let value = object["image"] as? [String: Any], let url = value["url"] as? String { return URL(string: url, relativeTo: sourceURL)?.absoluteURL }
-                return nil
-            }()
+            let candidates = object["image"] as? [Any] ?? [object["image"]].compactMap { $0 }
+            let imageURL = candidates.lazy.compactMap { candidate -> URL? in
+                if let path = candidate as? String { return resolvedURL(path, relativeTo: sourceURL) }
+                guard let image = candidate as? [String: Any] else { return nil }
+                return imageLocation(image, sourceURL: sourceURL)
+                    ?? resolvedURL(image["@id"], relativeTo: sourceURL).flatMap { imagesByID[$0] }
+            }.first
             let recipe = Recipe(householdID: householdID, name: name,
-                          rawIngredients: ingredients, directions: directions, servingsText: stringValue(object["recipeYield"]),
+                          rawIngredients: ingredients, directions: directions, servingsText: recipeYield(object["recipeYield"]),
                           prepTimeText: RecipeDurationFormatting.storageText(object["prepTime"] as? String ?? ""),
                           cookTimeText: RecipeDurationFormatting.storageText(object["cookTime"] as? String ?? ""),
                           totalTimeText: RecipeDurationFormatting.storageText(object["totalTime"] as? String ?? ""), sourceName: sourceURL.host ?? "",
@@ -255,12 +267,33 @@ public enum JSONLDRecipeParser {
         }
     }
 
-    private static func collectRecipes(_ value: Any, into output: inout [[String: Any]]) {
-        if let array = value as? [Any] { for child in array { collectRecipes(child, into: &output) }; return }
+    private static func resolvedURL(_ value: Any?, relativeTo sourceURL: URL) -> URL? {
+        guard let path = value as? String, !path.isEmpty else { return nil }
+        return URL(string: path, relativeTo: sourceURL)?.absoluteURL
+    }
+
+    private static func imageLocation(_ image: [String: Any], sourceURL: URL) -> URL? {
+        resolvedURL(image["contentUrl"], relativeTo: sourceURL) ?? resolvedURL(image["url"], relativeTo: sourceURL)
+    }
+
+    private static func collectNodes(_ value: Any, sourceURL: URL, recipes: inout [[String: Any]], imagesByID: inout [URL: URL]) {
+        if let array = value as? [Any] {
+            for child in array {
+                collectNodes(child, sourceURL: sourceURL, recipes: &recipes, imagesByID: &imagesByID)
+            }
+            return
+        }
         guard let object = value as? [String: Any] else { return }
         let types = object["@type"] as? [String] ?? [object["@type"] as? String].compactMap { $0 }
-        if types.contains(where: { $0.caseInsensitiveCompare("Recipe") == .orderedSame }) { output.append(object) }
-        if let graph = object["@graph"] { collectRecipes(graph, into: &output) }
+        if types.contains(where: { $0.caseInsensitiveCompare("Recipe") == .orderedSame }) { recipes.append(object) }
+        if types.contains(where: { $0.caseInsensitiveCompare("ImageObject") == .orderedSame }),
+           let id = resolvedURL(object["@id"], relativeTo: sourceURL),
+           let location = imageLocation(object, sourceURL: sourceURL) {
+            imagesByID[id] = location
+        }
+        if let graph = object["@graph"] {
+            collectNodes(graph, sourceURL: sourceURL, recipes: &recipes, imagesByID: &imagesByID)
+        }
     }
 
     private static func instructionText(_ value: Any?) -> String {
@@ -273,9 +306,9 @@ public enum JSONLDRecipeParser {
         return instructionText(object["itemListElement"])
     }
 
-    private static func stringValue(_ value: Any?) -> String {
+    private static func recipeYield(_ value: Any?) -> String {
         if let value = value as? String { return value }
-        if let value = value as? [String] { return value.joined(separator: ", ") }
+        if let values = value as? [String] { return RecipeYieldText.removingRepeatedCount(values.joined(separator: ", ")) }
         return ""
     }
 }

@@ -57,6 +57,8 @@ dark-mode value.
 | Accent | `#4F6B32` | `#B8D46A` | Primary actions, selection, and active navigation |
 | Highlight | `#A9C45A` | `#D1E58B` | Small moments of emphasis |
 | Wash | `#EFF3DD` | `#29311F` | Quiet branded backgrounds and empty-state icons |
+| Photo caption | `#FFFFFF` | `#FFFFFF` | Text over shaded photography |
+| Photo shade | `#000000` | `#000000` | Graduated backdrop for text over photography |
 | Brand tile | `#DCE6A1` | `#11130F` | Romanesco icon and launch-brand background only |
 | Brand mark | `#30451F` | `#B8D46A` | Romanesco spiral only |
 | Success | `#207A50` | `#55B98A` | Successful or completed state only |
@@ -235,7 +237,9 @@ and do not quietly replace them with generic recipe-app conventions.
   initiative. Do so only when the user explicitly requests a TestFlight build
   or upload in the current turn; completing a fix does not imply release
   authorization.
-- For TestFlight releases, use `Scripts/testflight.sh --upload` as the canonical
+- For iOS TestFlight releases, use `Scripts/testflight.sh --upload`. For Mac,
+  use `Scripts/testflight.sh --mac --upload`. Release each platform only when
+  requested. Use this script as the canonical
   archive-and-upload path instead of reconstructing the Xcode export workflow
   manually. The script also puts Apple's `/usr/bin/rsync` first in `PATH`, which
   is required because Xcode distribution can otherwise start an incompatible

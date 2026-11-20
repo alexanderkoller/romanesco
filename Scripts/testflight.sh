@@ -7,6 +7,9 @@ cd "$repo_root"
 app_name="Romanesco"
 project="Romanesco.xcodeproj"
 scheme="Romanesco"
+destination="generic/platform=iOS"
+platform="iOS"
+expected_platform="iPhoneOS"
 framework_name="RomanescoKit"
 bundle_id="de.akoller.romanesco"
 
@@ -15,12 +18,21 @@ bundle_id="de.akoller.romanesco"
 export PATH="/usr/bin:/bin:/usr/sbin:/sbin:${PATH}"
 
 upload=false
-if [[ "${1:-}" == "--upload" ]]; then
-    upload=true
-elif [[ $# -ne 0 ]]; then
-    echo "Usage: $0 [--upload]" >&2
-    exit 64
-fi
+for option in "$@"; do
+    case "$option" in
+        --mac)
+            platform="macOS"
+            expected_platform="MacOSX"
+            scheme="Romanesco Mac Production"
+            destination="generic/platform=macOS"
+            ;;
+        --upload) upload=true ;;
+        *)
+            echo "Usage: $0 [--mac] [--upload]" >&2
+            exit 64
+            ;;
+    esac
+done
 
 command -v xcodegen >/dev/null || {
     echo "xcodegen is required. Install it before releasing." >&2
@@ -63,9 +75,11 @@ highest_archived_build=0
 while IFS= read -r archive; do
     info="$archive/Info.plist"
     [[ -f "$info" ]] || continue
+    archived_bundle="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleIdentifier' "$info" 2>/dev/null || true)"
+    [[ "$archived_bundle" == "$bundle_id" ]] || continue
     archived_version="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' "$info" 2>/dev/null || true)"
     archived_build="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleVersion' "$info" 2>/dev/null || true)"
-    if [[ "$archived_version" == "$version" && "$archived_build" =~ ^[0-9]+$ && "$archived_build" -gt "$highest_archived_build" ]]; then
+    if [[ ( "$platform" == macOS || "$archived_version" == "$version" ) && "$archived_build" =~ ^[0-9]+$ && "$archived_build" -gt "$highest_archived_build" ]]; then
         highest_archived_build="$archived_build"
     fi
 done < <(find "$archive_root" -type d -name '*.xcarchive' -prune 2>/dev/null || true)
@@ -79,14 +93,14 @@ if [[ "$next_build" != "$configured_build" ]]; then
     /usr/bin/sed -i '' -E "s/(CURRENT_PROJECT_VERSION: )[0-9]+/\\1${next_build}/" project.yml
 fi
 
-echo "Preparing ${app_name} ${version} (${next_build})"
+echo "Preparing ${app_name} ${platform} ${version} (${next_build})"
 xcodegen generate
 
 resolved_settings="$(xcodebuild \
     -project "$project" \
     -scheme "$scheme" \
     -configuration Release \
-    -destination 'generic/platform=iOS' \
+    -destination "$destination" \
     -showBuildSettings)"
 
 resolved_version="$(awk '/ MARKETING_VERSION = / { print $3; exit }' <<<"$resolved_settings")"
@@ -104,14 +118,14 @@ if [[ "$resolved_cloud" != "Production" || "$resolved_bundle" != "$bundle_id" ]]
 fi
 
 archive_directory="${archive_root}/$(date '+%Y-%m-%d')"
-archive_path="${archive_directory}/${app_name} $(date '+%d.%m.%y, %H.%M.%S').xcarchive"
+archive_path="${archive_directory}/${app_name} ${platform} $(date '+%d.%m.%y, %H.%M.%S').xcarchive"
 mkdir -p "$archive_directory"
 
 run_xcodebuild \
     -project "$project" \
     -scheme "$scheme" \
     -configuration Release \
-    -destination 'generic/platform=iOS' \
+    -destination "$destination" \
     -archivePath "$archive_path" \
     -allowProvisioningUpdates \
     archive \
@@ -124,16 +138,26 @@ if [[ "$archived_version" != "$version" || "$archived_build" != "$next_build" ]]
     exit 65
 fi
 
-app_info="$archive_path/Products/Applications/${app_name}.app/Info.plist"
-framework_info="$archive_path/Products/Applications/${app_name}.app/Frameworks/${framework_name}.framework/Info.plist"
+app_directory="$archive_path/Products/Applications/${app_name}.app"
+if [[ "$platform" == macOS ]]; then
+    app_directory="$app_directory/Contents"
+    framework_info="$app_directory/Frameworks/${framework_name}.framework/Resources/Info.plist"
+else
+    framework_info="$app_directory/Frameworks/${framework_name}.framework/Info.plist"
+fi
+app_info="$app_directory/Info.plist"
+if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms:0' "$app_info")" != "$expected_platform" ]]; then
+    echo "Archive verification failed: expected a ${platform} app." >&2
+    exit 65
+fi
 framework_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$framework_info" 2>/dev/null || true)"
 framework_build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$framework_info" 2>/dev/null || true)"
 if [[ "$framework_version" != "$version" || "$framework_build" != "$next_build" ]]; then
     echo "Archive verification failed: ${framework_name}.framework is ${framework_version:-missing} (${framework_build:-missing}), expected ${version} (${next_build})." >&2
     exit 65
 fi
-if ! /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$app_info" >/dev/null 2>&1 ||
-   ! /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations~ipad' "$app_info" >/dev/null 2>&1; then
+if [[ "$platform" == iOS ]] && { ! /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$app_info" >/dev/null 2>&1 ||
+   ! /usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations~ipad' "$app_info" >/dev/null 2>&1; }; then
     echo "Archive verification failed: supported interface orientations are missing." >&2
     exit 65
 fi
