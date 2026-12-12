@@ -15,6 +15,8 @@ struct RecipeLibraryView: View {
         List(model.libraryResults) { recipe in
             NavigationLink(value: recipe.id) { RecipeRow(recipe: recipe) }
                 .listRowBackground(RomanescoTheme.surface)
+                // Plain lists draw a separator above the first row, right under the search field.
+                .listRowSeparator(recipe.id == model.libraryResults.first?.id ? .hidden : .automatic, edges: .top)
                 .accessibilityIdentifier("recipes.row.\(recipe.id.uuidString)")
                 .contextMenu {
                     Button("Löschen", systemImage: "trash", role: .destructive) {
@@ -25,6 +27,7 @@ struct RecipeLibraryView: View {
         }
         .romanescoScrollableBackground()
         .romanescoPrimaryListPresentation()
+        .romanescoEdgeToEdgeListPresentation()
 #if os(macOS)
         .frame(maxWidth: 1_040)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -159,7 +162,13 @@ struct RecipeDetailView: View {
     @State private var showPhotoViewer = false
     @State private var categorySelection: [EntityID] = []
     @State private var categorySelectionBaseline: [EntityID]?
-    @State private var multiplier = 1.0
+    /// Kept in the model, not view state: rebuilding this view (navigation from the
+    /// week plan, relaunch after iOS ends the app while cooking) must not reset it.
+    private var multiplierBinding: Binding<Double> {
+        Binding(get: { model.cookingScale(for: recipeID) },
+                set: { model.setCookingScale($0, for: recipeID) })
+    }
+    private var multiplier: Double { model.cookingScale(for: recipeID) }
     @State private var convertToDefault = true
     @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
     private var recipe: Recipe? { model.recipes.first { $0.id == recipeID } }
@@ -251,7 +260,7 @@ struct RecipeDetailView: View {
 #endif
                     ScaledIngredientSection(
                         recipe: recipe,
-                        multiplier: $multiplier,
+                        multiplier: multiplierBinding,
                         measurementSystem: measurementSystem,
                         convertToDefault: $convertToDefault
                     )
@@ -268,7 +277,7 @@ struct RecipeDetailView: View {
     }
 
     private func scalingControl(_ recipe: Recipe) -> some View {
-        RecipeScalingCard(servingsText: recipe.servingsText, multiplier: $multiplier)
+        RecipeScalingCard(servingsText: recipe.servingsText, multiplier: multiplierBinding)
     }
 
 #if os(macOS)

@@ -636,6 +636,51 @@ public struct IngredientSelection: Sendable, Hashable {
     public init(line: IngredientLine, selected: Bool = true) { self.line = line; self.selected = selected }
 }
 
+/// Device-local cooking scale per recipe. The scale is presentation state, not
+/// shared data: it must survive the detail view being rebuilt and the app being
+/// relaunched while someone cooks, but it expires so an old cooking session does
+/// not silently scale the recipe days later. It is never synchronized or exported.
+public struct RecipeCookingScaleMemory: Codable, Equatable, Sendable {
+    public static let lifetime: TimeInterval = 12 * 60 * 60
+    public static let range: ClosedRange<Double> = 0.25...20
+
+    private struct Entry: Codable, Equatable, Sendable {
+        var multiplier: Double
+        var updatedAt: Date
+    }
+
+    private var entries: [EntityID: Entry]
+
+    public init() { entries = [:] }
+
+    public func multiplier(for recipeID: EntityID, now: Date = .now) -> Double {
+        guard let entry = entries[recipeID], Self.isLive(entry, now: now) else { return 1 }
+        return Self.normalized(entry.multiplier)
+    }
+
+    public mutating func setMultiplier(_ value: Double, for recipeID: EntityID, now: Date = .now) {
+        entries = entries.filter { Self.isLive($0.value, now: now) }
+        let multiplier = Self.normalized(value)
+        if abs(multiplier - 1) < 0.000_1 { entries.removeValue(forKey: recipeID) }
+        else { entries[recipeID] = Entry(multiplier: multiplier, updatedAt: now) }
+    }
+
+    public mutating func setPlannedMultiplier(_ value: Decimal, for recipeID: EntityID, now: Date = .now) {
+        setMultiplier(NSDecimalNumber(decimal: value).doubleValue, for: recipeID, now: now)
+    }
+
+    private static func isLive(_ entry: Entry, now: Date) -> Bool {
+        let age = now.timeIntervalSince(entry.updatedAt)
+        // A clock moved backwards must not keep a scale alive indefinitely.
+        return age >= -60 && age < lifetime
+    }
+
+    private static func normalized(_ value: Double) -> Double {
+        guard value.isFinite else { return 1 }
+        return min(max(value, range.lowerBound), range.upperBound)
+    }
+}
+
 /// Pure state machine for the cooking screen's idle-timer request. Keeping the
 /// policy outside UIKit makes backgrounding and dismissal behavior testable.
 public struct CookingKeepAwakeLifecycle: Equatable, Sendable {

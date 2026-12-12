@@ -776,6 +776,9 @@ private struct SharingAndSyncView: View {
                     .accessibilityHidden(true)
             }
         }
+        // The row is a plain-style button: without this only the text and icons take taps,
+        // and a tap on the empty middle of the row does nothing.
+        .contentShape(Rectangle())
     }
 
     private func participantDescription(_ participant: HouseholdCloudParticipant) -> String {
@@ -1068,7 +1071,7 @@ private struct HouseholdPreferencesView: View {
             } header: {
                 Text("Wochenplan")
             } footer: {
-                Text("Legt den ersten Tag der Woche im Wochenplan und im KI-Planer fest. Diese Einstellung gilt nur auf diesem Gerät.")
+                Text("Legt den ersten Tag der Woche im Wochenplan fest. Diese Einstellung gilt nur auf diesem Gerät.")
             }
             Section {
                 Picker("Darstellung", selection: $appearance) {

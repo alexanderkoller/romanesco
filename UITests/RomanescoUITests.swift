@@ -198,7 +198,7 @@ final class RomanescoUITests: XCTestCase {
 
         tab("Shopping", id: "tab.shopping").tap()
         app.buttons["shopping.reorderAisles"].tap()
-        XCTAssertTrue(app.navigationBars["Supermarket Order"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Categories"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Produce"].exists)
         XCTAssertTrue(app.staticTexts["Miscellaneous"].exists)
         attachScreenshot(named: "english-localization")
@@ -514,7 +514,8 @@ final class RomanescoUITests: XCTestCase {
         tab("Einstellungen", id: "tab.settings").tap()
         app.buttons["household.sharingAndSync"].tap()
 
-        XCTAssertTrue(app.buttons["household.participant.ui-owner"].waitForExistence(timeout: 3))
+        // The current user's own row is plain text by design; only other people are editable.
+        XCTAssertTrue(app.descendants(matching: .any)["household.participant.ui-owner"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["household.participant.ui-member-1"].exists)
         XCTAssertTrue(app.buttons["household.participant.ui-member-2"].exists)
         XCTAssertTrue(app.staticTexts["Einladung ausstehend"].exists)
@@ -562,7 +563,7 @@ final class RomanescoUITests: XCTestCase {
 
         XCTAssertFalse(pending.waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["household.participant.ui-member-1"].exists)
-        XCTAssertTrue(app.buttons["household.participant.ui-owner"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["household.participant.ui-owner"].exists)
     }
 
     func testSharingInvitationPresentsSystemActivitiesInsteadOfBlankSheet() throws {
@@ -1118,12 +1119,41 @@ final class RomanescoUITests: XCTestCase {
             "shopping.checkbox.", "Vollkorn-Spaghetti"
         )).firstMatch
         XCTAssertTrue(checkbox.waitForExistence(timeout: 3))
-        XCTAssertGreaterThanOrEqual(checkbox.frame.width, 44)
-        XCTAssertGreaterThanOrEqual(checkbox.frame.height, 44)
+        // Rounded: layout reports values such as 43.99999999999997 for a 44 pt target.
+        XCTAssertGreaterThanOrEqual(checkbox.frame.width.rounded(), 44)
+        XCTAssertGreaterThanOrEqual(checkbox.frame.height.rounded(), 44)
         XCTAssertGreaterThanOrEqual(checkbox.frame.minX, 0, "Checkbox must remain visibly inside the screen")
         XCTAssertLessThanOrEqual(checkbox.frame.maxX, row.frame.minX + 1, "Checkbox must keep its own leading column")
         XCTAssertLessThanOrEqual(abs(checkbox.frame.minY - row.frame.minY), 2, "Checkbox must align with the first ingredient line")
         attachScreenshot(named: "shopping-accessibility-text")
+    }
+
+    func testShoppingEntryFieldKeepsFocusForConsecutiveItems() throws {
+        if #available(iOS 15.0, *) { XCUIDevice.shared.appearance = .light }
+        launch(reset: true, seed: "empty")
+        createHouseholdIfNeeded()
+
+        tab("Einkauf", id: "tab.shopping").tap()
+        let field = app.textFields["shopping.newItem"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        field.typeText("Milch\n")
+
+        func row(_ text: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(
+                format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@", "shopping.item.", text
+            )).firstMatch
+        }
+        XCTAssertTrue(row("Milch").waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "Eintrag hinzufügen", "The field must be cleared after adding")
+
+        // No tap on the field: typing must go straight into the still-focused entry field.
+        app.typeText("Brot")
+        app.buttons["shopping.add"].tap()
+        XCTAssertTrue(row("Brot").waitForExistence(timeout: 5))
+
+        app.typeText("Eier\n")
+        XCTAssertTrue(row("Eier").waitForExistence(timeout: 5))
     }
 
     func testShoppingMergedRowUsesCheckboxAndSharedAisleDetails() throws {
@@ -1163,9 +1193,10 @@ final class RomanescoUITests: XCTestCase {
         XCTAssertTrue(drogerie.exists)
         XCTAssertTrue(getraenke.exists)
         XCTAssertFalse(app.staticTexts["Einkaufskategorie"].exists)
+        // The chooser follows the shopping list's walking order (issue #8), not the alphabet.
         XCTAssertLessThan(details.frame.minY, backwaren.frame.minY)
-        XCTAssertLessThan(backwaren.frame.minY, drogerie.frame.minY)
-        XCTAssertLessThan(drogerie.frame.minY, getraenke.frame.minY)
+        XCTAssertLessThan(backwaren.frame.minY, getraenke.frame.minY)
+        XCTAssertLessThan(getraenke.frame.minY, drogerie.frame.minY)
         attachScreenshot(named: "shopping-fast-aisle-chooser")
         app.buttons["Obst & Gemüse"].tap()
         XCTAssertTrue(app.staticTexts["Obst & Gemüse"].waitForExistence(timeout: 5))
@@ -1450,7 +1481,8 @@ final class RomanescoUITests: XCTestCase {
         app.buttons["recipes.empty.create"].tap()
         let name = app.textFields["recipeEditor.name"]
         XCTAssertTrue(name.waitForExistence(timeout: 3))
-        name.tap(); name.typeText("Kategorietest")
+        // Return dismisses the keyboard; with it up, swipes do not scroll the editor form.
+        name.tap(); name.typeText("Kategorietest\n")
         let categories = app.buttons["recipeEditor.categories"]
         for _ in 0..<3 where !categories.exists { app.swipeUp() }
         XCTAssertTrue(categories.waitForExistence(timeout: 3))
@@ -1497,6 +1529,154 @@ final class RomanescoUITests: XCTestCase {
                       "Category assignment and rename must survive relaunch")
     }
 
+    /// Runs only where Apple Intelligence is available; elsewhere it skips. Model output
+    /// varies, so it asserts only what must hold either way: every cup becomes grams and an
+    /// uncertain match stays reviewable.
+    func testCupConversionWithAppleIntelligenceStillReachesGrams() throws {
+        launch(reset: true, seed: "empty", appleIntelligence: true)
+        createHouseholdIfNeeded()
+        tab("Einstellungen", id: "tab.settings").tap()
+        let diagnostics = app.buttons["settings.appleIntelligenceDiagnostics"]
+        XCTAssertTrue(diagnostics.waitForExistence(timeout: 3))
+        diagnostics.tap()
+        let status = app.descendants(matching: .any)["intelligence.status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 3))
+        _ = waitUntil(timeout: 5) { !status.label.contains("Wird geprüft") }
+        guard status.label.contains("Apple Intelligence verfügbar") else {
+            throw XCTSkip("Apple Intelligence is not available here: \(status.label)")
+        }
+        app.navigationBars.buttons.firstMatch.tap()
+
+        tab("Rezepte", id: "tab.recipes").tap()
+        app.buttons["recipes.empty.create"].tap()
+        let name = app.textFields["recipeEditor.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        name.tap(); name.typeText("KI-Umrechnung")
+        let ingredients = app.textViews["recipeEditor.ingredients"]
+        ingredients.tap(); ingredients.typeText("⅓ cup plain, non-fat Greek yogurt")
+        app.buttons["recipeEditor.save"].tap()
+        let recipe = app.staticTexts["KI-Umrechnung"]
+        XCTAssertTrue(recipe.waitForExistence(timeout: 5))
+        recipe.tap()
+
+        let grams = app.staticTexts.matching(NSPredicate(
+            format: "label MATCHES %@", "^[0-9]+ g plain, non-fat Greek yogurt.*"
+        )).firstMatch
+        XCTAssertTrue(grams.waitForExistence(timeout: 10), "With or without a model match, the cup must become grams")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "⅓ cup")).firstMatch.exists)
+        attachScreenshot(named: "cup-conversion-apple-intelligence")
+    }
+
+    /// Issue #7: both arrows share one List row and used to cancel each other out.
+    func testWeekNavigatorPagesForwardAndBack() throws {
+        launch(reset: true, seed: "demo")
+        tab("Wochenplan", id: "tab.planning").tap()
+        let range = app.staticTexts["planning.weekRange"]
+        XCTAssertTrue(range.waitForExistence(timeout: 5))
+        let current = range.label
+
+        app.buttons["planning.nextWeek"].tap()
+        XCTAssertTrue(waitUntil(timeout: 3) { range.label != current }, "Next week must change the visible week")
+        let next = range.label
+        app.buttons["planning.nextWeek"].tap()
+        XCTAssertTrue(waitUntil(timeout: 3) { range.label != next }, "Repeated paging must keep advancing")
+
+        app.buttons["planning.previousWeek"].tap()
+        XCTAssertTrue(waitUntil(timeout: 3) { range.label == next })
+        app.buttons["planning.previousWeek"].tap()
+        XCTAssertTrue(waitUntil(timeout: 3) { range.label == current })
+        attachScreenshot(named: "planning-week-navigator")
+    }
+
+    /// Issue #9: the month arrows live in a Form row and used to cancel each other out.
+    func testMealPlanQuickAddCalendarPagesMonths() throws {
+        launch(reset: true, seed: "demo")
+        tab("Rezepte", id: "tab.recipes").tap()
+        let recipe = app.buttons["recipes.row.20000000-0000-0000-0000-000000000001"]
+        XCTAssertTrue(recipe.waitForExistence(timeout: 3))
+        recipe.tap()
+        app.buttons["recipe.addToMealPlan"].tap()
+
+        let title = app.staticTexts["mealPlanQuickAdd.monthTitle"]
+        XCTAssertTrue(title.waitForExistence(timeout: 3))
+        let current = title.label
+        app.buttons["mealPlanQuickAdd.nextMonth"].tap()
+        XCTAssertTrue(waitUntil(timeout: 3) { title.label != current }, "Next month must change the visible month")
+        let next = title.label
+        app.buttons["mealPlanQuickAdd.previousMonth"].tap()
+        XCTAssertTrue(waitUntil(timeout: 3) { title.label == current })
+        app.buttons["mealPlanQuickAdd.previousMonth"].tap()
+        XCTAssertTrue(waitUntil(timeout: 3) { title.label != current && title.label != next },
+                      "Previous month must go before the starting month")
+    }
+
+    /// Issue #10: the cooking scale must survive leaving the recipe, opening it from
+    /// the week plan, and a relaunch; a planned meal opens at its planned scale.
+    func testRecipeScaleSurvivesNavigationPlanAndRelaunch() throws {
+        launch(reset: true, seed: "demo")
+        tab("Rezepte", id: "tab.recipes").tap()
+        let recipe = app.buttons["recipes.row.20000000-0000-0000-0000-000000000001"]
+        XCTAssertTrue(recipe.waitForExistence(timeout: 3))
+        recipe.tap()
+
+        let scale = app.steppers["recipe.scale"]
+        XCTAssertTrue(scale.waitForExistence(timeout: 3))
+        scale.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(((scale.value as? String) ?? "").contains("1,25"))
+
+        // Plan it at 1,25, then reset the live scale to 1 so the plan path is what restores it.
+        app.buttons["recipe.addToMealPlan"].tap()
+        XCTAssertTrue(app.buttons["mealPlanQuickAdd.save"].waitForExistence(timeout: 3))
+        app.buttons["mealPlanQuickAdd.save"].tap()
+        XCTAssertTrue(app.navigationBars["Mahlzeit hinzufügen"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(scale.waitForExistence(timeout: 3))
+        scale.buttons.element(boundBy: 0).tap() // decrement
+        XCTAssertTrue(waitUntil(timeout: 3) { !((scale.value as? String) ?? "").contains("1,25") },
+                      "Stepper value after decrement: \(scale.value ?? "nil")")
+
+        tab("Wochenplan", id: "tab.planning").tap()
+        let planned = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
+            "planning.meal.", "Test-Pasta", "1,25"
+        )).firstMatch
+        XCTAssertTrue(planned.waitForExistence(timeout: 5))
+        planned.tap()
+        XCTAssertTrue(scale.waitForExistence(timeout: 3))
+        XCTAssertTrue(((scale.value as? String) ?? "").contains("1,25"),
+                      "Opening a planned meal must show its planned scale")
+
+        relaunch()
+        tab("Rezepte", id: "tab.recipes").tap()
+        XCTAssertTrue(recipe.waitForExistence(timeout: 3))
+        recipe.tap()
+        XCTAssertTrue(scale.waitForExistence(timeout: 3))
+        XCTAssertTrue(((scale.value as? String) ?? "").contains("1,25"),
+                      "The cooking scale must survive a relaunch")
+    }
+
+    /// Issue #8: the move-to-category picker follows the shopping list's aisle order,
+    /// not the alphabet.
+    func testAisleQuickPickerFollowsShoppingListOrder() throws {
+        launch(reset: true, seed: "empty")
+        createHouseholdIfNeeded()
+        tab("Einkauf", id: "tab.shopping").tap()
+        let field = app.textFields["shopping.newItem"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap(); field.typeText("Grünkernschrot")
+        app.buttons["shopping.add"].tap()
+
+        let item = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'shopping.item.'")).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 3))
+        item.tap()
+        let produce = app.buttons["shopping.quickPicker.aisle.Obst & Gemüse"]
+        let bakery = app.buttons["shopping.quickPicker.aisle.Backwaren"]
+        XCTAssertTrue(produce.waitForExistence(timeout: 3))
+        XCTAssertTrue(bakery.exists)
+        XCTAssertLessThan(produce.frame.minY, bakery.frame.minY,
+                          "Default walking order puts produce before bakery, unlike the alphabet")
+        attachScreenshot(named: "shopping-quick-picker-order")
+    }
+
     private func launch(
         reset: Bool,
         seed: String,
@@ -1508,7 +1688,8 @@ final class RomanescoUITests: XCTestCase {
         participantFixtures: Bool = false,
         shareReplacementWarning: Bool = false,
         cloudMode: String? = nil,
-        chatGPTMode: String? = nil
+        chatGPTMode: String? = nil,
+        appleIntelligence: Bool = false
     ) {
         self.language = language
         self.appearance = appearance
@@ -1525,6 +1706,9 @@ final class RomanescoUITests: XCTestCase {
         app.launchEnvironment["ROMANESCO_UI_TEST_STORE_ID"] = storeID
         app.launchEnvironment["ROMANESCO_UI_TEST_RESET"] = reset ? "1" : "0"
         app.launchEnvironment["ROMANESCO_UI_TEST_SEED"] = seed
+        // Results must not depend on whether this machine has Apple Intelligence enabled;
+        // only tests that explicitly opt in (and skip when it is unavailable) use the model.
+        if !appleIntelligence { app.launchEnvironment["ROMANESCO_DISABLE_APPLE_INTELLIGENCE"] = "1" }
         if let chatGPTMode {
             app.launchEnvironment["ROMANESCO_UI_TEST_CHATGPT_MODE"] = chatGPTMode
         }

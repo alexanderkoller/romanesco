@@ -181,6 +181,10 @@ private struct MacRootNavigationView: View {
 
         var id: Self { self }
 
+        /// The AI planner is hidden from the UI for now; its code stays in place so it
+        /// can return by adding it back here.
+        static var visibleCases: [Destination] { allCases.filter { $0 != .aiPlanner } }
+
         var title: LocalizedStringKey {
             switch self {
             case .recipes: "Rezepte"
@@ -228,7 +232,7 @@ private struct MacRootNavigationView: View {
                     .overlay(RomanescoTheme.divider)
                     .padding(.horizontal, 12)
 
-                List(Destination.allCases, selection: $selection) { destination in
+                List(Destination.visibleCases, selection: $selection) { destination in
                     HStack(spacing: 11) {
                         Image(systemName: destination.systemImage)
                             .font(.system(size: 14, weight: .semibold))

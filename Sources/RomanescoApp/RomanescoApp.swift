@@ -41,6 +41,9 @@ private struct AppRuntimeConfiguration: Sendable {
     var uiTestCloudAvailable: Bool
     var uiTestChatGPTMode: String?
     var disableCloud: Bool
+    /// UI tests turn the on-device model off so conversions do not depend on whether
+    /// the test machine has Apple Intelligence enabled.
+    var disableAppleIntelligence: Bool
 
     static var current: AppRuntimeConfiguration {
         let environment = ProcessInfo.processInfo.environment
@@ -54,7 +57,8 @@ private struct AppRuntimeConfiguration: Sendable {
             uiTestShareReplacementWarning: environment["ROMANESCO_UI_TEST_SHARE_REPLACEMENT_WARNING"] == "1",
             uiTestCloudAvailable: environment["ROMANESCO_UI_TEST_CLOUD_MODE"] == "available",
             uiTestChatGPTMode: environment["ROMANESCO_UI_TEST_CHATGPT_MODE"],
-            disableCloud: environment["ROMANESCO_DISABLE_CLOUD"] == "1" || storeID?.isEmpty == false
+            disableCloud: environment["ROMANESCO_DISABLE_CLOUD"] == "1" || storeID?.isEmpty == false,
+            disableAppleIntelligence: environment["ROMANESCO_DISABLE_APPLE_INTELLIGENCE"] == "1"
         )
     }
 }
@@ -248,6 +252,7 @@ final class AppModel: ObservableObject {
     @Published var cupWeightInferences: [String: IngredientCupWeightInference] = [:]
     @Published private(set) var cupInferenceDiagnostics: [CupInferenceDiagnosticRecord] = []
     @Published var meals: [MealEntry] = []
+    @Published private var cookingScales = RecipeCookingScaleMemory()
     @Published var query = RecipeQuery()
     @Published var errorMessage: String?
     @Published var storageFailureMessage: String?
@@ -329,10 +334,18 @@ final class AppModel: ObservableObject {
          recipeTimeAnalyzer: (any RecipeTimeAnalyzing)? = nil) {
         let runtimeConfiguration = AppRuntimeConfiguration.current
         self.runtimeConfiguration = runtimeConfiguration
+        let scaleKey = Self.cookingScalesDefaultsKey(runtimeConfiguration)
+        if runtimeConfiguration.resetUITestStore { UserDefaults.standard.removeObject(forKey: scaleKey) }
+        if let data = UserDefaults.standard.data(forKey: scaleKey),
+           let saved = try? JSONDecoder().decode(RecipeCookingScaleMemory.self, from: data) {
+            _cookingScales = Published(initialValue: saved)
+        }
         self.opensApplicationStore = repository == nil
         self.repository = repository ?? InMemoryRepository()
         self.photoStore = photoStore ?? InMemoryPhotoAssetStore()
-        self.cupWeightInferrer = cupWeightInferrer ?? AppleIntelligenceCupWeightInferrer()
+        self.cupWeightInferrer = cupWeightInferrer ?? (runtimeConfiguration.disableAppleIntelligence
+            ? UnavailableCupWeightInferrer()
+            : AppleIntelligenceCupWeightInferrer())
         self.recipeTimeAnalyzer = recipeTimeAnalyzer ?? AppleIntelligenceRecipeTimeAnalyzer()
         let usesMockChatGPT = runtimeConfiguration.uiTestChatGPTMode != nil
         self.chatGPT = ChatGPTConnectionController(
@@ -955,10 +968,30 @@ final class AppModel: ObservableObject {
     func aisleColor(_ aisle: Aisle) -> AisleColor {
         aisleCustomizations[aisle]?.color ?? aisle.defaultColor
     }
-    var aislePickerOrder: [Aisle] {
-        aisleOrder.sorted {
-            aisleName($0).localizedStandardCompare(aisleName($1)) == .orderedAscending
-        }
+    /// The cooking scale shown in recipe detail. Device-local and short-lived
+    /// (see `RecipeCookingScaleMemory`); never synchronized.
+    func cookingScale(for recipeID: EntityID) -> Double {
+        cookingScales.multiplier(for: recipeID)
+    }
+
+    func setCookingScale(_ multiplier: Double, for recipeID: EntityID) {
+        cookingScales.setMultiplier(multiplier, for: recipeID)
+        persistCookingScales()
+    }
+
+    /// Opening a planned meal shows the recipe at the scale it was planned with.
+    func setPlannedCookingScale(_ multiplier: Decimal, for recipeID: EntityID) {
+        cookingScales.setPlannedMultiplier(multiplier, for: recipeID)
+        persistCookingScales()
+    }
+
+    private func persistCookingScales() {
+        guard let data = try? JSONEncoder().encode(cookingScales) else { return }
+        UserDefaults.standard.set(data, forKey: Self.cookingScalesDefaultsKey(runtimeConfiguration))
+    }
+
+    private static func cookingScalesDefaultsKey(_ configuration: AppRuntimeConfiguration) -> String {
+        configuration.uiTestStoreID.map { "recipes.cookingScales.\($0)" } ?? "recipes.cookingScales"
     }
     func saveMeasurementDecision(_ decision: CupWeightDecision) async {
         do {

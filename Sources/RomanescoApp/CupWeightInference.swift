@@ -58,6 +58,19 @@ protocol CupWeightInferring: Sendable {
     ) async -> CupInferenceDiagnosticOutcome
 }
 
+/// Used when UI tests set `ROMANESCO_DISABLE_APPLE_INTELLIGENCE=1`: behaves like a
+/// device without Apple Intelligence, so the curated table and default fallback decide.
+struct UnavailableCupWeightInferrer: CupWeightInferring {
+    func availability() async -> AppleIntelligenceAvailabilityStatus { .appleIntelligenceNotEnabled }
+
+    func predict(
+        for ingredientIdentity: String,
+        ingredientText: String
+    ) async -> CupInferenceDiagnosticOutcome {
+        .unavailable(.appleIntelligenceNotEnabled)
+    }
+}
+
 actor AppleIntelligenceCupWeightInferrer: CupWeightInferring {
     private let logger = Logger(subsystem: "Romanesco", category: "CupInference")
 

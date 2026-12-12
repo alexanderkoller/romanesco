@@ -883,7 +883,7 @@ struct MacAIPlannerView: View {
             Spacer()
             Menu {
                 if let recipeID = meal.recipeID {
-                    Button("Rezept öffnen", systemImage: "book") { openRecipe(recipeID) }
+                    Button("Rezept öffnen", systemImage: "book") { openRecipe(recipeID, plannedScale: meal.multiplier) }
                     Divider()
                 }
                 moveExistingMenu(meal); Divider()
@@ -896,9 +896,9 @@ struct MacAIPlannerView: View {
         .overlay { RoundedRectangle(cornerRadius: 8).stroke(RomanescoTheme.divider) }
         .draggable("meal:\(meal.id.uuidString)")
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { if let recipeID = meal.recipeID { openRecipe(recipeID) } }
+        .onTapGesture(count: 2) { if let recipeID = meal.recipeID { openRecipe(recipeID, plannedScale: meal.multiplier) } }
         .accessibilityAction(named: Text("Rezept öffnen")) {
-            if let recipeID = meal.recipeID { openRecipe(recipeID) }
+            if let recipeID = meal.recipeID { openRecipe(recipeID, plannedScale: meal.multiplier) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(RomanescoLocalization.format(
@@ -1066,6 +1066,11 @@ struct MacAIPlannerView: View {
     }
 
     private func openRecipe(_ recipeID: EntityID) {
+        openWindow(value: recipeID)
+    }
+
+    private func openRecipe(_ recipeID: EntityID, plannedScale: Decimal) {
+        model.setPlannedCookingScale(plannedScale, for: recipeID)
         openWindow(value: recipeID)
     }
 

@@ -5582,18 +5582,18 @@
         }
       }
     },
-    "Legt den ersten Tag der Woche im Wochenplan und im KI-Planer fest. Diese Einstellung gilt nur auf diesem Gerät." : {
+    "Legt den ersten Tag der Woche im Wochenplan fest. Diese Einstellung gilt nur auf diesem Gerät." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Legt den ersten Tag der Woche im Wochenplan und im KI-Planer fest. Diese Einstellung gilt nur auf diesem Gerät."
+            "value" : "Legt den ersten Tag der Woche im Wochenplan fest. Diese Einstellung gilt nur auf diesem Gerät."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sets the first day of the week in the meal plan and AI planner. This setting applies only on this device."
+            "value" : "Sets the first day of the week in the meal plan. This setting applies only on this device."
           }
         }
       }

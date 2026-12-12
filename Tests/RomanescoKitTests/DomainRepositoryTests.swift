@@ -133,7 +133,10 @@ final class DomainRepositoryTests: XCTestCase {
         let filters = try await repository.addManualShoppingItem("Kaffeefilter")
         XCTAssertEqual(yoghurt.aisle, .dairy)
         XCTAssertEqual(cheese.aisle, .dairy)
-        XCTAssertEqual(filters.aisle, .other)
+        // Contains "kaffee" but is not a drink: the longer household keyword must win.
+        XCTAssertEqual(filters.aisle, .household)
+        let unknown = try await repository.addManualShoppingItem("Grünkernschrot")
+        XCTAssertEqual(unknown.aisle, .other)
     }
 
     func testLocalRepositorySurvivesRestartAndPersistsOutboxAtomically() async throws {

@@ -104,6 +104,19 @@ extension View {
 #endif
     }
 
+    /// Dense content lists on iPhone (recipes, shopping): rows run edge to edge with
+    /// the system row inset instead of inset-grouped cards, which spent about 20 pt
+    /// per side on margins. Settings-like forms keep the grouped style.
+    @ViewBuilder
+    func romanescoEdgeToEdgeListPresentation() -> some View {
+#if os(iOS)
+        listStyle(.plain)
+            .contentMargins(.horizontal, 0, for: .scrollContent)
+#else
+        self
+#endif
+    }
+
     @ViewBuilder
     func romanescoGroupedFormPresentation() -> some View {
 #if os(macOS)

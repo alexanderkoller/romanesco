@@ -1443,17 +1443,16 @@ final class SQLiteRepositoryStorage {
     }
 
     private func preferredAisle(for text: String) throws -> Aisle {
-        let identity = Self.ingredientIdentity(text)
-        var remembered: Aisle?
-        try database.query(
-            "SELECT aisle FROM shopping_items WHERE normalized_identity = ? ORDER BY updated_at DESC LIMIT 1",
-            bind: { try $0.bind(identity, at: 1) },
-            row: { statement in if let raw = statement.text(at: 0) { remembered = Aisle(rawValue: raw) } }
-        )
-        if let remembered { return remembered }
-        let dairyTerms = ["milch", "joghurt", "jogurt", "kase", "kaese", "quark", "sahne", "butter"]
-        if dairyTerms.contains(where: { identity.contains($0) }) { return .dairy }
-        return .other
+        // Rows arrive newest first; the synthetic timestamps only preserve that order
+        // for the shared matcher, which compares occurrences by recency.
+        var history: [ShoppingAisleSuggestion.Occurrence] = []
+        try database.query("SELECT display_text, aisle FROM shopping_items ORDER BY updated_at DESC") { statement in
+            guard let display = statement.text(at: 0), let raw = statement.text(at: 1),
+                  let aisle = Aisle(rawValue: raw) else { return }
+            history.append(.init(text: display, aisle: aisle,
+                                 updatedAt: Date(timeIntervalSinceReferenceDate: -Double(history.count))))
+        }
+        return ShoppingAisleSuggestion.preferredAisle(for: text, history: history)
     }
 
     // MARK: - Bulk state paths (restore and export)

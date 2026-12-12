@@ -79,6 +79,7 @@ struct ShoppingView: View {
         }
         .romanescoScrollableBackground()
         .romanescoPrimaryListPresentation()
+        .romanescoEdgeToEdgeListPresentation()
 #if os(iOS)
         .listSectionSpacing(12)
 #endif
@@ -123,7 +124,8 @@ struct ShoppingView: View {
         .sheet(item: $choosingAisle, onDismiss: showPendingDetails) { selection in
             ShoppingAisleQuickPicker(
                 selection: selection,
-                aisles: model.aislePickerOrder,
+                // Same order as the list itself, so the picker follows the store route.
+                aisles: model.aisleOrder,
                 showDetails: {
                     pendingDetails = selection
                     choosingAisle = nil
@@ -345,7 +347,20 @@ struct ShoppingView: View {
             }
         }
     }
-    private func add() { let value = newItem; Task { if await model.addManual(value) { newItem = ""; newItemFocused = false } } }
+    /// Keeps the entry field focused and clears it before the save finishes, so several items can
+    /// be typed in a row and a quickly typed next item is never overwritten by the pending save.
+    private func add() {
+        let value = newItem
+        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        newItem = ""
+        newItemFocused = true
+        Task {
+            let added = await model.addManual(value)
+            if !added, newItem.isEmpty { newItem = value }
+            // Return ends editing after onSubmit; restore focus once that has happened.
+            newItemFocused = true
+        }
+    }
 }
 
 private struct ShoppingAisleQuickPicker: View {
@@ -389,6 +404,7 @@ private struct ShoppingAisleQuickPicker: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("shopping.quickPicker.aisle.\(aisle.rawValue)")
                     }
                 }
             }
@@ -472,7 +488,7 @@ private struct ShoppingRowDetailView: View {
             Form {
                 Section {
                     Picker("Einkaufskategorie", selection: $aisle) {
-                        ForEach(model.aislePickerOrder, id: \.self) { aisle in
+                        ForEach(model.aisleOrder, id: \.self) { aisle in
                             Text(model.aisleName(aisle)).tag(aisle)
                         }
                     }
@@ -788,7 +804,7 @@ struct ShoppingItemEditor: View {
                 TextField("Artikel", text: $item.displayText)
                     .accessibilityIdentifier("shoppingEditor.name")
                 Picker("Einkaufskategorie", selection: $item.aisle) {
-                    ForEach(model.aislePickerOrder, id: \.self) {
+                    ForEach(model.aisleOrder, id: \.self) {
                         Text(model.aisleName($0)).tag($0)
                     }
                 }

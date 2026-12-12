@@ -662,28 +662,12 @@ public struct StoreState: Sendable, Equatable {
     /// tombstones. This makes the preference durable, synced and backup-safe
     /// without maintaining a second source of truth.
     private func preferredAisle(for text: String) -> Aisle {
-        let identity = ingredientIdentity(text)
-        if let remembered = shoppingItems.values
-            .filter({ ingredientIdentity($0.displayText) == identity })
-            .max(by: { $0.updatedAt < $1.updatedAt })?.aisle {
-            return remembered
-        }
-        let dairyTerms = ["milch", "joghurt", "jogurt", "kase", "kaese", "quark", "sahne", "butter"]
-        if dairyTerms.contains(where: { identity.contains($0) }) { return .dairy }
-        return .other
-    }
-
-    private func ingredientIdentity(_ text: String) -> String {
-        IngredientMeasurementParser.parse(text)?.normalizedIngredientIdentity ?? shoppingIdentity(text)
-    }
-
-    private func shoppingIdentity(_ text: String) -> String {
-        let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-        let withoutAmount = folded.replacingOccurrences(
-            of: #"^\s*[\d¼½¾⅓⅔.,/]+\s*(g|kg|ml|l|el|tl|stück|stuck|dose|packung|pkg)?\s*"#,
-            with: "", options: .regularExpression
+        ShoppingAisleSuggestion.preferredAisle(
+            for: text,
+            history: shoppingItems.values.lazy.map {
+                ShoppingAisleSuggestion.Occurrence(text: $0.displayText, aisle: $0.aisle, updatedAt: $0.updatedAt)
+            }
         )
-        return withoutAmount.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     mutating func saveMeal(_ input: MealEntry, expectedRevision: EntityID?) throws -> MealEntry {

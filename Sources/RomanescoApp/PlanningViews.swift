@@ -69,6 +69,9 @@ struct PlanningView: View {
                     .contentShape(Rectangle())
 #endif
             }
+            // Two buttons share one List row: without their own style, iOS turns the row into
+            // a single button that fires both actions and the week never changes.
+            .buttonStyle(.borderless)
             .accessibilityLabel("Vorherige Woche")
             .help("Vorherige Woche")
             .accessibilityIdentifier("planning.previousWeek")
@@ -76,6 +79,7 @@ struct PlanningView: View {
             Text(weekRange)
                 .font(.subheadline.weight(.semibold))
                 .multilineTextAlignment(.center)
+                .accessibilityIdentifier("planning.weekRange")
             Spacer()
             Button { moveWeek(1) } label: {
                 Image(systemName: "chevron.right")
@@ -84,6 +88,7 @@ struct PlanningView: View {
                     .contentShape(Rectangle())
 #endif
             }
+            .buttonStyle(.borderless)
             .accessibilityLabel("Nächste Woche")
             .help("Nächste Woche")
             .accessibilityIdentifier("planning.nextWeek")
@@ -235,7 +240,7 @@ struct PlanningView: View {
         Group {
 #if os(macOS)
             if let recipeID {
-                Button { openRecipe(recipeID) } label: {
+                Button { open(meal, recipeID: recipeID) } label: {
                     mealRowLabel(meal, showsDisclosure: true)
                 }
                 .buttonStyle(.plain)
@@ -246,7 +251,7 @@ struct PlanningView: View {
 #else
             mealRowLabel(meal, showsDisclosure: recipeID != nil)
                 .onTapGesture {
-                    if let recipeID { openRecipe(recipeID) }
+                    if let recipeID { open(meal, recipeID: recipeID) }
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityAddTraits(recipeID == nil ? [] : .isButton)
@@ -532,6 +537,13 @@ struct PlanningView: View {
         }
     }
 
+    /// A planned meal opens at its planned scale, so cooking from the plan does not
+    /// silently fall back to the recipe's base quantities.
+    private func open(_ meal: MealEntry, recipeID: EntityID) {
+        model.setPlannedCookingScale(meal.multiplier, for: recipeID)
+        openRecipe(recipeID)
+    }
+
     private func moveWeek(_ delta: Int) {
         weekStart = PlanningCalendar.adding(days: delta * 7, to: weekStart)
         refresh()
@@ -774,7 +786,10 @@ private struct MealPlanCalendarView: View {
             Image(systemName: systemImage)
                 .font(.headline)
                 .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
+        // The calendar lives in a Form row; each control needs its own style or one tap fires them all.
+        .buttonStyle(.borderless)
         .accessibilityLabel(label)
         .accessibilityIdentifier(offset < 0 ? "mealPlanQuickAdd.previousMonth" : "mealPlanQuickAdd.nextMonth")
     }
