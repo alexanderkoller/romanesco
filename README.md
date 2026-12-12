@@ -17,7 +17,7 @@
   <a href="#download">Download</a> ·
   <a href="#features">Features</a> ·
   <a href="LEGAL.md#privacy-notice">Privacy</a> ·
-  <a href="LEGAL.md#impressum">Impressum</a>
+  <a href="LEGAL.md#legal-notice">Impressum</a>
 </p>
 
 <p align="center">
@@ -105,5 +105,5 @@ Romanesco is open source under the [Apache License 2.0](LICENSE).
 ---
 
 <p align="center">
-  <a href="LEGAL.md#privacy-notice">Privacy</a> · <a href="LEGAL.md#impressum">Impressum</a> · <a href="LICENSE">License</a>
+  <a href="LEGAL.md#privacy-notice">Privacy</a> · <a href="LEGAL.md#legal-notice">Impressum</a> · <a href="LICENSE">License</a>
 </p>

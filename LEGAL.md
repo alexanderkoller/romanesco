@@ -1,16 +1,16 @@
 # Legal notice and privacy
 
-**English:** [Legal notice](#legal-notice) · [Privacy notice](#privacy-notice)\
-**Deutsch:** [Impressum](#impressum) · [Datenschutzerklärung](#datenschutzerklärung)
+[Legal notice (Impressum)](#legal-notice) · [Privacy notice](#privacy-notice)
 
 ---
 
 ## Legal notice
 
+Alexander Koller  
+Email: [akoller@gmail.com](mailto:akoller@gmail.com)
 
 Responsible for the content:  
 Alexander Koller  
-Email: [akoller@gmail.com](mailto:akoller@gmail.com)
 
 Romanesco is a non-commercial open-source project by a private individual,
 published under the [Apache License 2.0](LICENSE).
@@ -69,8 +69,7 @@ stored with your recipes as described above.
 ### Apple Intelligence
 
 Where Apple Intelligence is available, Romanesco uses Apple's on-device model
-to suggest weights for unfamiliar ingredients and, on the Mac, to estimate
-preparation and cooking times. This happens on your device.
+to suggest weights for unfamiliar ingredients. This happens on your device.
 
 ### Backups and exports
 
@@ -99,107 +98,7 @@ yourself in the app. For iCloud data, contact Apple.
 
 ### Changes
 
-If the app starts handling data differently, this notice will be updated.
+I care about privacy and have no intention to ever collect your data.
+If for some reason the app ever starts handling data differently, this notice will be updated.
 The date at the top shows the current version.
 
----
-
-## Impressum
-
-Alexander Koller\
-E-Mail: [akoller@gmail.com](mailto:akoller@gmail.com)
-
-Verantwortlich für den Inhalt: Alexander Koller
-
-Romanesco ist ein nicht kommerzielles Open-Source-Projekt einer Privatperson,
-veröffentlicht unter der [Apache License 2.0](LICENSE).
-
-## Datenschutzerklärung
-
-*Stand: 12. Dezember 2026*
-
-Diese Erklärung gilt für die Romanesco-App für iPhone und Mac und für diese
-Projektseite auf GitHub.
-
-**Kurz gesagt:** Romanesco hat keine Konten, keine Werbung, keine Analyse- und
-keine Trackingdienste und keinen eigenen Server. Der Entwickler erhält weder
-deine Rezepte noch Wochenpläne, Einkaufslisten, Fotos oder sonstige App-Daten.
-Daten verlassen dein Gerät nur, wenn du iCloud-Synchronisierung und Teilen
-nutzt oder ein Rezept von einer Website importierst.
-
-### Verantwortlicher
-
-Alexander Koller, [akoller@gmail.com](mailto:akoller@gmail.com)
-
-### Daten auf deinem Gerät
-
-Deine Rezepte, Fotos, Kategorien, dein Wochenplan, deine Einkaufsliste und
-deine Einstellungen werden auf deinem iPhone oder Mac gespeichert. Sie bleiben
-dort, bis du sie löschst oder die App entfernst.
-
-### iCloud-Synchronisierung und Teilen
-
-Wenn iCloud für Romanesco aktiviert ist, hält die App deine Sammlung über
-Apples iCloud (CloudKit) in deinem eigenen iCloud-Konto auf deinen Geräten
-aktuell. Ein kleiner Konfigurationseintrag, der deinen Geräten sagt, welche
-Sammlung sie verwenden, liegt ebenfalls in iCloud.
-
-Wenn du jemanden zu deiner Sammlung einlädst, können die eingeladenen Personen
-die geteilten Rezepte, Fotos, Kategorien, den Wochenplan und die Einkaufsliste
-sehen und bearbeiten. Der Name, den du in den Haushaltseinstellungen für dich
-einträgst, wird ihnen angezeigt.
-
-Diese Verarbeitung übernimmt Apple im Rahmen deiner iCloud-Vereinbarung mit
-Apple. Der Entwickler hat keinen Zugriff auf deine iCloud-Daten. Siehe die
-[Datenschutzrichtlinie von Apple](https://www.apple.com/de/legal/privacy/).
-
-### Rezeptimport aus dem Web
-
-Wenn du eine Webadresse einfügst, lädt dein Gerät diese Seite und, falls
-vorhanden, das Rezeptfoto direkt von der Website, so wie es ein Webbrowser tun
-würde. Die Website erhält dabei die üblichen Verbindungsdaten wie deine
-IP-Adresse; es gilt ihre eigene Datenschutzerklärung. Romanesco liest die
-Zwischenablage nur, wenn du **Einsetzen** verwendest.
-
-### Fotos
-
-Romanesco sieht nur die Fotos, die du in der Fotoauswahl des Systems
-auswählst. Sie werden wie oben beschrieben mit deinen Rezepten gespeichert.
-
-### Apple Intelligence
-
-Wo Apple Intelligence verfügbar ist, nutzt Romanesco Apples Modell auf dem
-Gerät, um Gewichte für unbekannte Zutaten vorzuschlagen und auf dem Mac
-Vorbereitungs- und Kochzeiten zu schätzen. Das geschieht auf deinem Gerät.
-
-### Sicherungen und Exporte
-
-Wenn du eine Romanesco-Sicherung exportierst oder eine Datei teilst, landet sie
-dort, wo du sie ablegst. Romanesco lädt sie nirgendwohin hoch.
-
-### Diese Projektseite
-
-Diese Seite wird bei GitHub gehostet. Beim Aufruf verarbeitet GitHub
-Verbindungsdaten wie deine IP-Adresse. Siehe das
-[GitHub General Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
-Wenn du ein Issue eröffnest, sind dein GitHub-Benutzername und dein Text
-öffentlich.
-
-### Kontakt zum Entwickler
-
-Wenn du mir eine E-Mail schreibst, nutze ich deine Adresse und Nachricht nur,
-um dir zu antworten (Art. 6 Abs. 1 lit. f DSGVO), und lösche sie, wenn sie
-nicht mehr benötigt werden.
-
-### Deine Rechte
-
-Nach der DSGVO hast du das Recht auf Auskunft, Berichtigung, Löschung,
-Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch sowie das
-Recht, dich bei einer Datenschutz-Aufsichtsbehörde zu beschweren. Da der
-Entwickler deine App-Daten nicht besitzt, kannst du sie selbst in der App
-einsehen, exportieren und löschen. Für iCloud-Daten wende dich an Apple.
-
-### Änderungen
-
-Wenn die App Daten künftig anders verarbeitet, wird diese Erklärung
-aktualisiert. Das Datum oben zeigt den aktuellen Stand.

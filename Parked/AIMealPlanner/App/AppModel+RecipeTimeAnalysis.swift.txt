@@ -1,0 +1,296 @@
+// Recipe time and dinner-suitability analysis, removed from AppModel
+// (Sources/RomanescoApp/RomanescoApp.swift) when the AI meal planner was parked.
+// These are excerpts, not a compilable file: each section says where it went.
+// The analysis only ever ran on macOS.
+
+// MARK: - Top-level types (before `final class AppModel`)
+
+@MainActor
+struct RecipePlanningAnalysisProgress: Equatable {
+    var completed: Int
+    var total: Int
+    var currentRecipeID: EntityID?
+    var currentRecipeName: String?
+    var isRunning: Bool
+}
+
+#if os(macOS)
+private struct RecipePlanningAnalysisWorkItem: Sendable {
+    var recipeID: EntityID
+    var householdID: EntityID
+    var recipeName: String
+    var fingerprint: String
+    var attemptKey: String
+    var input: RecipeTimeAnalysisInput
+}
+
+private enum RecipePlanningAnalysisWorkOutcome: Sendable {
+    case success(RecipePlanningAnalysisWorkItem, RecipeTimeAnalysisResult)
+    case failure(RecipePlanningAnalysisWorkItem, String, retryable: Bool)
+}
+#endif
+
+// MARK: - AppModel static constant
+
+#if os(macOS)
+    // Each worker owns a fresh LanguageModelSession. Keep the pool deliberately
+    // small because Foundation Models does not promise global multi-session scaling.
+    private static let maximumConcurrentRecipeAnalyses = 2
+#endif
+
+// MARK: - AppModel published state
+
+    @Published private(set) var recipePlanningAnalyses: [EntityID: RecipePlanningAnalysis] = [:]
+    @Published private(set) var recipePlanningAnalysisProgress: RecipePlanningAnalysisProgress?
+
+// MARK: - AppModel stored property
+
+    private let recipeTimeAnalyzer: any RecipeTimeAnalyzing
+
+// MARK: - AppModel queue state
+
+#if os(macOS)
+    private var recipePlanningAnalysisTask: Task<Void, Never>?
+    private var recipePlanningAnalysisRescheduleRequested = false
+    private var recipePlanningAnalysisAvailabilityChecked = false
+    private var recipePlanningAnalysisUnavailableThisLaunch = false
+    private var attemptedRecipePlanningAnalysisInputs: Set<String> = []
+#endif
+
+// MARK: - AppModel.init parameter (last parameter)
+
+,
+         recipeTimeAnalyzer: (any RecipeTimeAnalyzing)? = nil) {
+
+// MARK: - AppModel.init assignment (after cupWeightInferrer)
+
+        self.recipeTimeAnalyzer = recipeTimeAnalyzer ?? AppleIntelligenceRecipeTimeAnalyzer()
+
+// MARK: - reloadLocalProjections(): load analyses after `await refreshRecipes()`
+
+            let fetchedAnalyses = try await repository.fetchRecipePlanningAnalyses()
+            recipePlanningAnalyses = Dictionary(
+                fetchedAnalyses.map { ($0.recipeID, $0) },
+                uniquingKeysWith: { current, incoming in
+                    current.analyzedAt >= incoming.analyzedAt ? current : incoming
+                }
+            )
+
+// MARK: - reloadLocalProjections(): end of the do block
+
+#if os(macOS)
+            scheduleRecipePlanningAnalysis()
+#endif
+
+// MARK: - AppModel methods (before createHousehold)
+
+    func recipePlanningAnalysis(for recipe: Recipe) -> RecipePlanningAnalysis? {
+        guard let analysis = recipePlanningAnalyses[recipe.id], analysis.isFresh(for: recipe) else {
+            return nil
+        }
+        return analysis
+    }
+
+    func isRecipePlanningAnalysisPending(for recipe: Recipe) -> Bool {
+        guard recipePlanningAnalysis(for: recipe) == nil,
+              let progress = recipePlanningAnalysisProgress,
+              progress.isRunning else { return false }
+        return true
+    }
+
+#if os(macOS)
+    private func scheduleRecipePlanningAnalysis() {
+        guard !recipePlanningAnalysisUnavailableThisLaunch else { return }
+        guard recipePlanningAnalysisTask == nil else {
+            recipePlanningAnalysisRescheduleRequested = true
+            return
+        }
+        recipePlanningAnalysisTask = Task(priority: .utility) { [weak self] in
+            guard let self else { return }
+            await self.runRecipePlanningAnalysisQueue()
+            self.recipePlanningAnalysisTask = nil
+            if self.recipePlanningAnalysisRescheduleRequested {
+                self.recipePlanningAnalysisRescheduleRequested = false
+                self.scheduleRecipePlanningAnalysis()
+            }
+        }
+    }
+
+    private func runRecipePlanningAnalysisQueue() async {
+        if !recipePlanningAnalysisAvailabilityChecked {
+            recipePlanningAnalysisAvailabilityChecked = true
+            let status = await recipeTimeAnalyzer.availability()
+            guard status == .available else {
+                recipePlanningAnalysisUnavailableThisLaunch = true
+                return
+            }
+        }
+
+        do {
+            var allRecipesQuery = RecipeQuery()
+            allRecipesQuery.sort = .name
+            let allRecipes = try await repository.fetchRecipes(query: allRecipesQuery)
+            let fetchedAnalyses = try await repository.fetchRecipePlanningAnalyses()
+            var analysesByRecipe = Dictionary(
+                fetchedAnalyses.map { ($0.recipeID, $0) },
+                uniquingKeysWith: { current, incoming in
+                    current.analyzedAt >= incoming.analyzedAt ? current : incoming
+                }
+            )
+            recipePlanningAnalyses = analysesByRecipe
+
+            let pendingRecipes = allRecipes.filter {
+                !$0.isDeleted && analysesByRecipe[$0.id]?.isFresh(for: $0) != true
+            }
+            recipePlanningAnalysisProgress = RecipePlanningAnalysisProgress(
+                completed: 0,
+                total: pendingRecipes.count,
+                currentRecipeID: nil,
+                currentRecipeName: nil,
+                isRunning: !pendingRecipes.isEmpty
+            )
+
+            var workItems: [RecipePlanningAnalysisWorkItem] = []
+            for recipe in pendingRecipes {
+                let fingerprint = recipe.planningAnalysisInputFingerprint
+                let attemptKey = "\(recipe.householdID.uuidString)|\(recipe.id.uuidString)|\(RecipePlanningAnalysis.currentAnalysisVersion)|\(fingerprint)"
+                guard attemptedRecipePlanningAnalysisInputs.insert(attemptKey).inserted else {
+                    recipePlanningAnalysisProgress?.completed += 1
+                    continue
+                }
+                workItems.append(RecipePlanningAnalysisWorkItem(
+                    recipeID: recipe.id,
+                    householdID: recipe.householdID,
+                    recipeName: recipe.name,
+                    fingerprint: fingerprint,
+                    attemptKey: attemptKey,
+                    input: RecipeTimeAnalysisInput(
+                        recipeID: recipe.id,
+                        fingerprint: fingerprint,
+                        name: recipe.name,
+                        servings: recipe.servingsText,
+                        ingredients: recipe.rawIngredients,
+                        directions: recipe.directions,
+                        authoredPrepTimeHint: recipe.prepTimeText,
+                        authoredCookTimeHint: recipe.cookTimeText,
+                        authoredTotalTimeHint: recipe.totalTimeText
+                    )
+                ))
+            }
+
+            let analyzer = recipeTimeAnalyzer
+            try await withThrowingTaskGroup(of: RecipePlanningAnalysisWorkOutcome.self) { group in
+                var nextIndex = 0
+
+                func submitNext() {
+                    guard nextIndex < workItems.count else { return }
+                    let item = workItems[nextIndex]
+                    nextIndex += 1
+                    group.addTask(priority: .utility) {
+                        do {
+                            return .success(item, try await analyzer.analyze(item.input))
+                        } catch is CancellationError {
+                            throw CancellationError()
+                        } catch {
+                            let retryable: Bool
+                            switch error as? RecipeTimeAnalysisError {
+                            case .unavailable, .generationFailed, .none:
+                                retryable = true
+                            default:
+                                retryable = false
+                            }
+                            return .failure(item, String(reflecting: error), retryable: retryable)
+                        }
+                    }
+                }
+
+                for _ in 0..<min(Self.maximumConcurrentRecipeAnalyses, workItems.count) {
+                    submitNext()
+                }
+
+                while let outcome = try await group.next() {
+                    try Task.checkCancellation()
+                    let item: RecipePlanningAnalysisWorkItem
+                    switch outcome {
+                    case let .success(completedItem, result):
+                        item = completedItem
+                        do {
+                            try await persistRecipePlanningAnalysis(
+                                result,
+                                for: completedItem,
+                                analysesByRecipe: &analysesByRecipe
+                            )
+                        } catch is CancellationError {
+                            throw CancellationError()
+                        } catch {
+                            Self.logger.notice(
+                                "Recipe planning analysis skipped for \(completedItem.recipeID.uuidString, privacy: .public): \(String(reflecting: error), privacy: .public)"
+                            )
+                        }
+                    case let .failure(failedItem, errorDescription, retryable):
+                        item = failedItem
+                        if retryable {
+                            attemptedRecipePlanningAnalysisInputs.remove(failedItem.attemptKey)
+                        }
+                        Self.logger.notice(
+                            "Recipe planning analysis skipped for \(failedItem.recipeID.uuidString, privacy: .public): \(errorDescription, privacy: .public)"
+                        )
+                    }
+
+                    recipePlanningAnalysisProgress?.currentRecipeID = item.recipeID
+                    recipePlanningAnalysisProgress?.currentRecipeName = item.recipeName
+                    recipePlanningAnalysisProgress?.completed += 1
+                    submitNext()
+                    await Task.yield()
+                }
+            }
+            recipePlanningAnalysisProgress?.currentRecipeID = nil
+            recipePlanningAnalysisProgress?.currentRecipeName = nil
+            recipePlanningAnalysisProgress?.isRunning = false
+        } catch is CancellationError {
+            recipePlanningAnalysisProgress?.isRunning = false
+            return
+        } catch {
+            recipePlanningAnalysisProgress?.isRunning = false
+            Self.logger.notice("Recipe planning analysis queue stopped: \(String(reflecting: error), privacy: .public)")
+        }
+    }
+
+    private func persistRecipePlanningAnalysis(
+        _ result: RecipeTimeAnalysisResult,
+        for item: RecipePlanningAnalysisWorkItem,
+        analysesByRecipe: inout [EntityID: RecipePlanningAnalysis]
+    ) async throws {
+        guard let currentRecipe = try await repository.recipe(id: item.recipeID),
+              !currentRecipe.isDeleted,
+              currentRecipe.householdID == item.householdID,
+              currentRecipe.planningAnalysisInputFingerprint == item.fingerprint else {
+            return
+        }
+
+        let latestAnalyses = try await repository.fetchRecipePlanningAnalyses()
+        let latest = latestAnalyses.first { $0.recipeID == currentRecipe.id }
+        if let latest, latest.isFresh(for: currentRecipe) {
+            analysesByRecipe[currentRecipe.id] = latest
+            recipePlanningAnalyses[currentRecipe.id] = latest
+            return
+        }
+
+        let analysis = try RecipePlanningAnalysis(
+            householdID: currentRecipe.householdID,
+            recipeID: currentRecipe.id,
+            inputFingerprint: item.fingerprint,
+            preparationMinutes: result.prepMinutes,
+            cookingMinutes: result.cookMinutes,
+            rationale: result.rationale,
+            dinnerSuitability: result.dinnerSuitability,
+            dinnerSuitabilityRationale: result.dinnerSuitabilityRationale
+        ).validated(for: currentRecipe)
+        let saved = try await repository.saveRecipePlanningAnalysis(
+            analysis,
+            expectedRevision: latest?.analysisRevisionID
+        )
+        analysesByRecipe[currentRecipe.id] = saved
+        recipePlanningAnalyses[currentRecipe.id] = saved
+    }
+#endif

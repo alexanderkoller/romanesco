@@ -1633,11 +1633,15 @@ final class RomanescoUITests: XCTestCase {
                       "Stepper value after decrement: \(scale.value ?? "nil")")
 
         tab("Wochenplan", id: "tab.planning").tap()
-        let planned = app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
-            "planning.meal.", "Test-Pasta", "1,25"
-        )).firstMatch
-        XCTAssertTrue(planned.waitForExistence(timeout: 5))
+        // The demo seed already plans Test-Pasta at 1× today; the meal just added at 1,25 is
+        // appended after it, so take the last match.
+        let plannedMeals = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+            "planning.meal.", "Test-Pasta"
+        ))
+        XCTAssertTrue(waitUntil(timeout: 5) { plannedMeals.count >= 2 })
+        let planned = plannedMeals.element(boundBy: plannedMeals.count - 1)
+        XCTAssertFalse(planned.label.contains("1,25"), "The plan itself must not show the scale")
         planned.tap()
         XCTAssertTrue(scale.waitForExistence(timeout: 3))
         XCTAssertTrue(((scale.value as? String) ?? "").contains("1,25"),
