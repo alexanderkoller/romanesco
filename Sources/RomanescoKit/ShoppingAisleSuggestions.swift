@@ -25,29 +25,56 @@ public enum ShoppingAisleSuggestion {
     }
 
     public static func preferredAisle(for text: String, history: some Sequence<Occurrence>) -> Aisle {
-        let key = matchKey(text)
-        let keyword = keywordAisle(for: text)
-        if !key.isEmpty {
-            var exact: Occurrence?
-            var headNoun: Occurrence?
-            let head = key.split(separator: " ").last.map(String.init)
-            for occurrence in history {
-                let candidate = matchKey(occurrence.text)
-                guard !candidate.isEmpty else { continue }
-                if candidate == key {
-                    if exact.map({ occurrence.updatedAt > $0.updatedAt }) ?? true { exact = occurrence }
-                } else if let head, head.count >= 3, candidate.split(separator: " ").last.map(String.init) == head {
-                    if headNoun.map({ occurrence.updatedAt > $0.updatedAt }) ?? true { headNoun = occurrence }
+        History(history).preferredAisle(for: text)
+    }
+
+    /// The shopping history indexed by match key, so each earlier item is parsed once
+    /// per repository operation instead of once per added line. The history grows
+    /// without bound because it includes tombstones.
+    public struct History {
+        private var newestByKey: [String: Occurrence] = [:]
+        private var newestByHead: [String: Occurrence] = [:]
+
+        public init(_ occurrences: some Sequence<Occurrence>) {
+            for occurrence in occurrences { record(occurrence) }
+        }
+
+        /// Adds an item created during the same operation, so a later line of one
+        /// batch sees an earlier one exactly as a separate add would.
+        public mutating func record(_ occurrence: Occurrence) {
+            let key = ShoppingAisleSuggestion.matchKey(occurrence.text)
+            guard !key.isEmpty else { return }
+            Self.keepNewest(occurrence, in: &newestByKey, key: key)
+            if let head = Self.head(of: key) { Self.keepNewest(occurrence, in: &newestByHead, key: head) }
+        }
+
+        public func preferredAisle(for text: String) -> Aisle {
+            let key = ShoppingAisleSuggestion.matchKey(text)
+            let keyword = ShoppingAisleSuggestion.keywordAisle(for: text)
+            if !key.isEmpty {
+                let exact = newestByKey[key]
+                // `.other` is also what an unrecognised item got automatically, so a
+                // remembered `.other` must not hide a confident keyword match.
+                if let exact, exact.aisle != .other || keyword == nil { return exact.aisle }
+                // A shared head noun ("rote Zwiebel" ~ "Zwiebel") is weaker evidence than a
+                // keyword: "Kokosmilch" must not inherit the dairy aisle of "Milch". It is
+                // consulted only without an exact match, so the head index never needs to
+                // exclude the exact key.
+                if exact == nil, keyword == nil, let head = Self.head(of: key), let headNoun = newestByHead[head] {
+                    return headNoun.aisle
                 }
             }
-            // `.other` is also what an unrecognised item got automatically, so a
-            // remembered `.other` must not hide a confident keyword match.
-            if let exact, exact.aisle != .other || keyword == nil { return exact.aisle }
-            // A shared head noun ("rote Zwiebel" ~ "Zwiebel") is weaker evidence than a
-            // keyword: "Kokosmilch" must not inherit the dairy aisle of "Milch".
-            if keyword == nil, let headNoun { return headNoun.aisle }
+            return keyword ?? .other
         }
-        return keyword ?? .other
+
+        private static func head(of key: String) -> String? {
+            guard let head = key.split(separator: " ").last.map(String.init), head.count >= 3 else { return nil }
+            return head
+        }
+
+        private static func keepNewest(_ occurrence: Occurrence, in index: inout [String: Occurrence], key: String) {
+            if index[key].map({ occurrence.updatedAt > $0.updatedAt }) ?? true { index[key] = occurrence }
+        }
     }
 
     /// The comparison key for "same ingredient".
@@ -122,6 +149,7 @@ public enum ShoppingAisleSuggestion {
             "sellerie", "petersilie", "basilikum", "koriander", "schnittlauch", "dill", "minze",
             "ingwer", "avocado", "pilz", "champignon", "kohl", "fenchel", "radieschen", "rucola",
             "mango", "ananas", "kiwi", "pfirsich", "kirsche", "paprika", "spargel", "rhabarber", "bell",
+            "romanesco", "thymian", "rosmarin", "salbei", "zwetschge", "pflaume",
             "apple", "pear", "banana", "lemon", "lime", "berry", "berries", "grape", "tomato",
             "cucumber", "onion", "shallot", "garlic", "carrot", "potato", "lettuce", "spinach",
             "broccoli", "cauliflower", "eggplant", "pumpkin", "squash", "leek", "celery", "parsley",
@@ -151,7 +179,7 @@ public enum ShoppingAisleSuggestion {
             "honig", "senf", "ketchup", "bruhe", "bouillon", "gewurz", "zimt", "paprikapulver",
             "edelsuss", "curry", "backpulver", "natron", "vanille", "schokolade", "kakao", "nuss",
             "mandel", "haferflocken", "tomatenmark", "passata", "passiert", "dosentomate",
-            "kokosmilch", "erdnussbutter", "thunfisch", "fischsauce", "sojasauce", "sojasosse", "hefe",
+            "kokosmilch", "erdnussbutter", "tahin", "tahini", "thunfisch", "fischsauce", "sojasauce", "sojasosse", "hefe",
             "flour", "sugar", "salt", "pepper", "rice", "noodle", "lentil", "bean", "chickpea",
             "oil", "vinegar", "honey", "mustard", "broth", "stock", "spice", "cinnamon", "cumin",
             "vanilla", "chocolate", "cocoa", "almond", "oats", "peanut", "tuna", "yeast"

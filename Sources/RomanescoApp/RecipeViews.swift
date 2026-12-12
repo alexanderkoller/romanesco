@@ -6,6 +6,7 @@ struct RecipeLibraryView: View {
     @State private var showNew = false
     @State private var showPaste = false
     @State private var showCategories = false
+    @State private var recipePendingDeletion: Recipe?
 
     private var hasActiveFilters: Bool {
         !model.query.text.isEmpty || !model.query.categoryIDs.isEmpty
@@ -20,10 +21,32 @@ struct RecipeLibraryView: View {
                 .accessibilityIdentifier("recipes.row.\(recipe.id.uuidString)")
                 .contextMenu {
                     Button("Löschen", systemImage: "trash", role: .destructive) {
-                        Task { await model.delete(recipe) }
+                        recipePendingDeletion = recipe
                     }
                 }
-                .swipeActions { Button(role: .destructive) { Task { await model.delete(recipe) } } label: { Label("Löschen", systemImage: "trash") } }
+                // Deletion syncs to every device, so neither a full swipe nor the menu deletes
+                // without an explicit confirmation.
+                .swipeActions(allowsFullSwipe: false) {
+                    Button(role: .destructive) { recipePendingDeletion = recipe } label: { Label("Löschen", systemImage: "trash") }
+                }
+        }
+        .confirmationDialog(
+            Text("„\(recipePendingDeletion?.name ?? "")“ löschen?"),
+            isPresented: Binding(
+                get: { recipePendingDeletion != nil },
+                set: { if !$0 { recipePendingDeletion = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: recipePendingDeletion
+        ) { recipe in
+            Button("Rezept löschen", role: .destructive) {
+                recipePendingDeletion = nil
+                Task { await model.delete(recipe) }
+            }
+            .accessibilityIdentifier("recipes.delete.confirm")
+            Button("Abbrechen", role: .cancel) { recipePendingDeletion = nil }
+        } message: { _ in
+            Text("Das Rezept wird auf allen Geräten des Haushalts gelöscht.")
         }
         .romanescoScrollableBackground()
         .romanescoPrimaryListPresentation()
@@ -345,51 +368,21 @@ struct RecipeDetailView: View {
         Task { _ = await model.save(current, expectedRevision: revision) }
     }
     @ViewBuilder private func metadata(_ recipe: Recipe) -> some View {
-        let analysis = model.recipePlanningAnalysis(for: recipe)
-        let analysisPending = model.isRecipePlanningAnalysisPending(for: recipe)
-        let values: [(String, String, Int?)] = [
-            (
-                String(localized: "Vorbereitung"),
-                RecipeDurationFormatting.displayText(recipe.prepTimeText, locale: RomanescoLocalization.locale),
-                analysis?.preparationMinutes
-            ),
-            (
-                String(localized: "Kochen"),
-                RecipeDurationFormatting.displayText(recipe.cookTimeText, locale: RomanescoLocalization.locale),
-                analysis?.cookingMinutes
-            ),
-            (
-                String(localized: "Gesamt"),
-                RecipeDurationFormatting.displayText(recipe.totalTimeText, locale: RomanescoLocalization.locale),
-                analysis?.totalMinutes
-            )
-        ].filter { !$0.1.isEmpty || $0.2 != nil || analysisPending }
+        let values = [
+            (String(localized: "Vorbereitung"), RecipeDurationFormatting.displayText(recipe.prepTimeText, locale: RomanescoLocalization.locale)),
+            (String(localized: "Kochen"), RecipeDurationFormatting.displayText(recipe.cookTimeText, locale: RomanescoLocalization.locale)),
+            (String(localized: "Gesamt"), RecipeDurationFormatting.displayText(recipe.totalTimeText, locale: RomanescoLocalization.locale))
+        ].filter { !$0.1.isEmpty }
         if !values.isEmpty {
 #if os(macOS)
             HStack(alignment: .top, spacing: 0) {
-                ForEach(values, id: \.0) { title, authored, minutes in
+                ForEach(values, id: \.0) { title, value in
                     if title != values.first?.0 {
                         Rectangle().fill(RomanescoTheme.divider).frame(width: 1)
                     }
-                    let estimate = minutes.map {
-                        RecipeDurationFormatting.displayText("PT\($0)M", locale: RomanescoLocalization.locale)
-                    }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(title).font(.subheadline).foregroundStyle(RomanescoTheme.secondaryInk)
-                        if !authored.isEmpty {
-                            Text(authored).font(.headline)
-                        } else if let estimate {
-                            Text(estimate).font(.headline)
-                        }
-                        if estimate != nil, authored.isEmpty {
-                            Text("Geschätzt").font(.caption).foregroundStyle(RomanescoTheme.secondaryInk)
-                        } else if let estimate, estimate != authored {
-                            LabeledContent("Geschätzt") { Text(estimate) }
-                                .fixedSize(horizontal: false, vertical: true)
-                                .font(.caption).foregroundStyle(RomanescoTheme.secondaryInk)
-                        } else if minutes == nil && analysisPending {
-                            Text("Wird analysiert …").font(.caption).foregroundStyle(RomanescoTheme.secondaryInk)
-                        }
+                        Text(value).font(.headline)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
@@ -402,66 +395,20 @@ struct RecipeDetailView: View {
 #else
             ScrollView(.horizontal) {
                 HStack {
-                    ForEach(values, id: \.0) { value in
-                        durationMetadataCard(
-                            title: value.0,
-                            authored: value.1,
-                            estimatedMinutes: value.2,
-                            analysisPending: analysisPending
-                        )
+                    ForEach(values, id: \.0) { title, value in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(title).font(.caption).foregroundStyle(RomanescoTheme.secondaryInk)
+                            Text(value).font(.headline)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .padding()
+                        .background(RomanescoTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay { RoundedRectangle(cornerRadius: 12).stroke(RomanescoTheme.divider, lineWidth: 1) }
                     }
                 }
             }
 #endif
         }
-    }
-
-    private func durationMetadataCard(
-        title: String,
-        authored: String,
-        estimatedMinutes: Int?,
-        analysisPending: Bool
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(RomanescoTheme.secondaryInk)
-            HStack(alignment: .firstTextBaseline, spacing: 16) {
-                if !authored.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Rezept").font(.caption2).foregroundStyle(RomanescoTheme.secondaryInk)
-                        Text(authored).font(.headline)
-                    }
-                }
-                if let estimatedMinutes {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Label("Apple Intelligence", systemImage: "sparkles")
-                            .font(.caption2)
-                            .foregroundStyle(RomanescoTheme.secondaryInk)
-                        Text(RecipeDurationFormatting.displayText(
-                            "PT\(estimatedMinutes)M",
-                            locale: RomanescoLocalization.locale
-                        ))
-                        .font(.headline)
-                    }
-                    .help("Von Apple Intelligence aus Zutaten und Zubereitung geschätzt.")
-                } else if analysisPending {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Label("Apple Intelligence", systemImage: "sparkles")
-                            .font(.caption2)
-                            .foregroundStyle(RomanescoTheme.secondaryInk)
-                        HStack(spacing: 5) {
-                            ProgressView().controlSize(.small)
-                            Text("Wird analysiert …").font(.caption)
-                        }
-                    }
-                    .accessibilityLabel("Apple Intelligence analysiert dieses Rezept")
-                }
-            }
-            .accessibilityElement(children: .combine)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(RomanescoTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).stroke(RomanescoTheme.divider, lineWidth: 1) }
     }
 }
 

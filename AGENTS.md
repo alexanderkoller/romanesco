@@ -176,6 +176,11 @@ and do not quietly replace them with generic recipe-app conventions.
   defaults to Saturday. The regular weekly planner and the Apple Intelligence
   planner must always use the same setting; changing it re-anchors the visible
   week without moving dated meals.
+- The AI meal planner (ChatGPT and Apple Intelligence, Mac only) and the Apple
+  Intelligence recipe time analysis are parked in `Parked/AIMealPlanner/` and are
+  not built; recipe detail shows authored times only. Its README lists what to restore,
+  including the Mac `network.server` entitlement and the privacy notice. The
+  planner rules here apply when it returns.
 - Keep Apple Intelligence meal-planner chat history and draft state in the app,
   and use a fresh model session for each turn so repeated full recipe context
   cannot exhaust a hidden transcript. Questions and conversational turns must

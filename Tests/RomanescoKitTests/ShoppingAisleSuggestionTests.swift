@@ -96,6 +96,53 @@ final class ShoppingAisleSuggestionTests: XCTestCase {
         XCTAssertEqual(manual.aisle, .chilled)
     }
 
+    func testIndexedHistoryRecordsLinesAddedDuringTheSameOperation() {
+        var history = ShoppingAisleSuggestion.History([
+            .init(text: "Grünkernschrot", aisle: .pantry, updatedAt: earlier)
+        ])
+        XCTAssertEqual(history.preferredAisle(for: "feiner Grünkernschrot"), .pantry, "Head noun without a keyword")
+        history.record(.init(text: "200 g Grünkernschrot", aisle: .bakery, updatedAt: later))
+        XCTAssertEqual(history.preferredAisle(for: "Grünkernschrot"), .bakery, "A newer recorded line wins")
+        history.record(.init(text: "Grünkernschrot", aisle: .frozen, updatedAt: Date(timeIntervalSinceReferenceDate: 0)))
+        XCTAssertEqual(history.preferredAisle(for: "Grünkernschrot"), .bakery, "Recency, not record order, decides")
+        history.record(.init(text: ", gehackt", aisle: .frozen, updatedAt: later))
+        XCTAssertEqual(history.preferredAisle(for: ""), .other, "Lines without an ingredient are not remembered")
+    }
+
+    func testAddingARecipeParsesALargeHistoryOncePerBatch() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let repository = try LocalRepository(fileURL: directory.appendingPathComponent("store.sqlite"))
+        let household = try await repository.createHousehold(name: "Test")
+        let filler = try await repository.saveRecipe(
+            Recipe(householdID: household.id, name: "Vorrat",
+                   rawIngredients: (0..<400).map { "\($0 % 5 + 1) EL Zutat Nummer \($0), fein gehackt" }.joined(separator: "\n")),
+            expectedRevision: nil
+        )
+        for _ in 0..<3 {
+            _ = try await repository.addIngredients(
+                recipe: filler, selections: filler.ingredientLines.map { IngredientSelection(line: $0) },
+                multiplier: 1, batchID: UUID()
+            )
+        }
+        let recipe = try await repository.saveRecipe(
+            Recipe(householdID: household.id, name: "Eintopf",
+                   rawIngredients: (0..<40).map { "\($0 + 1) Stück Gemüse Sorte \($0)" }.joined(separator: "\n")),
+            expectedRevision: nil
+        )
+        let start = Date()
+        let added = try await repository.addIngredients(
+            recipe: recipe, selections: recipe.ingredientLines.map { IngredientSelection(line: $0) },
+            multiplier: 1, batchID: UUID()
+        )
+        let elapsed = Date().timeIntervalSince(start)
+        XCTAssertEqual(added.count, 40)
+        // Re-parsing 1,200 history rows for each of 40 lines took well over a second in
+        // debug builds; parsing them once per batch takes a few tens of milliseconds.
+        XCTAssertLessThan(elapsed, 0.5, "History must be parsed once per batch, not once per line")
+    }
+
     func testCoreDataRepositoryRemembersAcrossRestart() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

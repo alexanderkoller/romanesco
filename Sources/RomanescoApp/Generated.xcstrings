@@ -4,15 +4,39 @@
     "aiPlanner.applyCount" : {
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld Mahlzeiten übernehmen"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Mahlzeit übernehmen"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Mahlzeiten übernehmen"
+                }
+              }
+            }
           }
         },
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apply %lld Meals"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Apply %lld Meal"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Apply %lld Meals"
+                }
+              }
+            }
           }
         }
       }
@@ -541,15 +565,39 @@
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld referenzierte Rezeptfotos sind noch nicht in iCloud verfügbar. Synchronisiere ein Gerät, auf dem diese Fotos vorhanden sind, und versuche es erneut."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld referenziertes Rezeptfoto ist noch nicht in iCloud verfügbar. Synchronisiere ein Gerät, auf dem dieses Foto vorhanden ist, und versuche es erneut."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld referenzierte Rezeptfotos sind noch nicht in iCloud verfügbar. Synchronisiere ein Gerät, auf dem diese Fotos vorhanden sind, und versuche es erneut."
+                }
+              }
+            }
           }
         },
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld referenced recipe photos are not available in iCloud yet. Synchronize a device that still has those photos, then try again."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld referenced recipe photo is not available in iCloud yet. Synchronize a device that still has that photo, then try again."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld referenced recipe photos are not available in iCloud yet. Synchronize a device that still has those photos, then try again."
+                }
+              }
+            }
           }
         }
       }
@@ -1438,23 +1486,6 @@
         }
       }
     },
-    "planning.mealAccessibility" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@, Faktor %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@, multiplier %@"
-          }
-        }
-      }
-    },
     "recipe.appleEstimatedTime" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2026,9 +2057,21 @@
           }
         },
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove %lld Items"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Remove %lld Item"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Remove %lld Items"
+                }
+              }
+            }
           }
         }
       }

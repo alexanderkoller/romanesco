@@ -605,7 +605,7 @@ public struct StoreState: Sendable, Equatable {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw DomainError.validation("Shopping item cannot be empty.") }
         let value = ShoppingItem(householdID: household.id, listID: household.defaultListID, rawText: text,
-                                 aisle: preferredAisle(for: text))
+                                 aisle: aisleHistory().preferredAisle(for: text))
         shoppingItems[value.id] = value
         try enqueue(value, kind: .shoppingItem, id: value.id, field: "content")
         return value
@@ -621,11 +621,13 @@ public struct StoreState: Sendable, Equatable {
         guard !selected.isEmpty else { throw DomainError.validation("Select at least one ingredient.") }
         batchIDs.insert(batchID)
         var values: [ShoppingItem] = []
+        var history = aisleHistory()
         for selection in selected {
             let item = ShoppingItem(householdID: household.id, listID: household.defaultListID, batchID: batchID,
                                     recipeID: recipe.id, recipeNameSnapshot: recipe.name, rawText: selection.line.rawText,
                                     sourceLineIndex: selection.line.index, multiplier: multiplier,
-                                    aisle: preferredAisle(for: selection.line.rawText))
+                                    aisle: history.preferredAisle(for: selection.line.rawText))
+            history.record(.init(text: item.displayText, aisle: item.aisle, updatedAt: item.updatedAt))
             shoppingItems[item.id] = item; values.append(item)
             try enqueue(item, kind: .shoppingItem, id: item.id, field: "content")
         }
@@ -661,13 +663,10 @@ public struct StoreState: Sendable, Equatable {
     /// Category choices are learned from the newest matching item, including
     /// tombstones. This makes the preference durable, synced and backup-safe
     /// without maintaining a second source of truth.
-    private func preferredAisle(for text: String) -> Aisle {
-        ShoppingAisleSuggestion.preferredAisle(
-            for: text,
-            history: shoppingItems.values.lazy.map {
-                ShoppingAisleSuggestion.Occurrence(text: $0.displayText, aisle: $0.aisle, updatedAt: $0.updatedAt)
-            }
-        )
+    private func aisleHistory() -> ShoppingAisleSuggestion.History {
+        ShoppingAisleSuggestion.History(shoppingItems.values.lazy.map {
+            ShoppingAisleSuggestion.Occurrence(text: $0.displayText, aisle: $0.aisle, updatedAt: $0.updatedAt)
+        })
     }
 
     mutating func saveMeal(_ input: MealEntry, expectedRevision: EntityID?) throws -> MealEntry {

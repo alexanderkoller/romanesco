@@ -110,9 +110,21 @@
           }
         },
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld items removed"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item removed"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items removed"
+                }
+              }
+            }
           }
         }
       }
@@ -186,15 +198,39 @@
     "%lld Zutaten hinzufügen" : {
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld Zutaten hinzufügen"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Zutat hinzufügen"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Zutaten hinzufügen"
+                }
+              }
+            }
           }
         },
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add %lld ingredients"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Add %lld ingredient"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Add %lld ingredients"
+                }
+              }
+            }
           }
         }
       }
@@ -1313,18 +1349,18 @@
         }
       }
     },
-    "Beiträge" : {
+    "Einträge" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Beiträge"
+            "value" : "Einträge"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Contributions"
+            "value" : "Entries"
           }
         }
       }
@@ -2171,18 +2207,18 @@
         }
       }
     },
-    "Die Beiträge bleiben getrennt gespeichert, damit Änderungen und Synchronisierung nachvollziehbar bleiben." : {
+    "Die Einträge bleiben getrennt gespeichert, damit Änderungen und Synchronisierung nachvollziehbar bleiben." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Beiträge bleiben getrennt gespeichert, damit Änderungen und Synchronisierung nachvollziehbar bleiben."
+            "value" : "Die Einträge bleiben getrennt gespeichert, damit Änderungen und Synchronisierung nachvollziehbar bleiben."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Contributions remain stored separately so changes and synchronization stay traceable."
+            "value" : "Entries remain stored separately so changes and synchronization stay traceable."
           }
         }
       }
@@ -4433,18 +4469,18 @@
         }
       }
     },
-    "Hell (Standard)" : {
+    "Hell" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hell (Standard)"
+            "value" : "Hell"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Light (Default)"
+            "value" : "Light"
           }
         }
       }
@@ -10040,6 +10076,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ingredient Conversions"
+          }
+        }
+      }
+    },
+    "„%@“ löschen?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ löschen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete “%@”?"
+          }
+        }
+      }
+    },
+    "Rezept löschen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rezept löschen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Recipe"
+          }
+        }
+      }
+    },
+    "Das Rezept wird auf allen Geräten des Haushalts gelöscht." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Rezept wird auf allen Geräten des Haushalts gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The recipe will be deleted on every device in the household."
+          }
+        }
+      }
+    },
+    "System (Standard)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System (Standard)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System (Default)"
           }
         }
       }

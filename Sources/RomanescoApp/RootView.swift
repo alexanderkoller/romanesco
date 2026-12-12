@@ -4,7 +4,8 @@ import RomanescoKit
 
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
-    @AppStorage("appearance") private var appearance = "light"
+    // Follows the system until the user picks light or dark in Settings.
+    @AppStorage("appearance") private var appearance = "system"
     @State private var selectedTab = RootTab.recipes
     @State private var recipePath: [UUID] = []
 
@@ -176,20 +177,14 @@ private struct MacRootNavigationView: View {
     private enum Destination: String, CaseIterable, Identifiable {
         case recipes
         case planning
-        case aiPlanner
         case shopping
 
         var id: Self { self }
-
-        /// The AI planner is hidden from the UI for now; its code stays in place so it
-        /// can return by adding it back here.
-        static var visibleCases: [Destination] { allCases.filter { $0 != .aiPlanner } }
 
         var title: LocalizedStringKey {
             switch self {
             case .recipes: "Rezepte"
             case .planning: "Wochenplan"
-            case .aiPlanner: "KI-Planer"
             case .shopping: "Einkauf"
             }
         }
@@ -198,7 +193,6 @@ private struct MacRootNavigationView: View {
             switch self {
             case .recipes: "book.closed"
             case .planning: "calendar"
-            case .aiPlanner: "sparkles"
             case .shopping: "cart"
             }
         }
@@ -206,7 +200,6 @@ private struct MacRootNavigationView: View {
 
     @State private var selection: Destination? = .recipes
     @State private var recipePath: [UUID] = []
-    @StateObject private var aiPlannerSession = MacAIPlannerSession()
 
     var body: some View {
         NavigationSplitView {
@@ -232,7 +225,7 @@ private struct MacRootNavigationView: View {
                     .overlay(RomanescoTheme.divider)
                     .padding(.horizontal, 12)
 
-                List(Destination.visibleCases, selection: $selection) { destination in
+                List(Destination.allCases, selection: $selection) { destination in
                     HStack(spacing: 11) {
                         Image(systemName: destination.systemImage)
                             .font(.system(size: 14, weight: .semibold))
@@ -269,7 +262,6 @@ private struct MacRootNavigationView: View {
                         selection = .recipes
                         recipePath = [recipeID]
                     }
-                case .aiPlanner: MacAIPlannerView(session: aiPlannerSession)
                 case .shopping: ShoppingView()
                 }
             }

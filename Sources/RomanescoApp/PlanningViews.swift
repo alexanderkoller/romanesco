@@ -258,12 +258,9 @@ struct PlanningView: View {
 #endif
         }
         .accessibilityHint(recipeID == nil ? "" : String(localized: "Rezept öffnen"))
-        .accessibilityLabel(RomanescoLocalization.format(
-            "planning.mealAccessibility",
-            table: "Generated",
-            meal.recipeTitleSnapshot,
-            meal.multiplier.formatted()
-        ))
+        // The planned scale only pre-sets the recipe's cooking scale when it is opened; the
+        // plan itself never shows it, visually or to VoiceOver.
+        .accessibilityLabel(Text(verbatim: meal.recipeTitleSnapshot))
         .accessibilityValue(PlanningCalendar.fullDayFormatter.string(from: meal.date.date(in: .current)))
         .accessibilityIdentifier("planning.meal.\(meal.id.uuidString)")
         .accessibilityAction(named: Text("Auf vorherigen Tag verschieben")) {
@@ -356,11 +353,11 @@ struct PlanningView: View {
                 Text(meal.recipeTitleSnapshot)
                     .font(.body)
                     .foregroundStyle(RomanescoTheme.primaryInk)
-                if meal.multiplier != 1 || !meal.notes.isEmpty {
-                    HStack(spacing: 8) {
-                        if meal.multiplier != 1 { Text("× \(meal.multiplier.formatted())") }
-                        if !meal.notes.isEmpty { Text(meal.notes).lineLimit(1) }
-                    }.font(.caption).foregroundStyle(RomanescoTheme.secondaryInk)
+                if !meal.notes.isEmpty {
+                    Text(meal.notes)
+                        .lineLimit(1)
+                        .font(.caption)
+                        .foregroundStyle(RomanescoTheme.secondaryInk)
                 }
             }
 #if os(macOS)
@@ -497,10 +494,11 @@ struct PlanningView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(PlanningCalendar.fullDayFormatter.string(from: day.date(in: .current)))
         .accessibilityIdentifier("planning.dayHeader.\(day.description)")
-#if os(macOS)
+        // Today is otherwise shown only by colour and a small dot; headings let the
+        // VoiceOver rotor jump from day to day.
         .accessibilityAddTraits(.isHeader)
         .accessibilityValue(day == today ? Text("Heute") : Text(verbatim: ""))
-#else
+#if os(iOS)
         .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 16))
 #endif
     }

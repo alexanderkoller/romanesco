@@ -39,7 +39,6 @@ private struct AppRuntimeConfiguration: Sendable {
     var uiTestParticipants: Bool
     var uiTestShareReplacementWarning: Bool
     var uiTestCloudAvailable: Bool
-    var uiTestChatGPTMode: String?
     var disableCloud: Bool
     /// UI tests turn the on-device model off so conversions do not depend on whether
     /// the test machine has Apple Intelligence enabled.
@@ -56,7 +55,6 @@ private struct AppRuntimeConfiguration: Sendable {
             uiTestParticipants: environment["ROMANESCO_UI_TEST_PARTICIPANTS"] == "1",
             uiTestShareReplacementWarning: environment["ROMANESCO_UI_TEST_SHARE_REPLACEMENT_WARNING"] == "1",
             uiTestCloudAvailable: environment["ROMANESCO_UI_TEST_CLOUD_MODE"] == "available",
-            uiTestChatGPTMode: environment["ROMANESCO_UI_TEST_CHATGPT_MODE"],
             disableCloud: environment["ROMANESCO_DISABLE_CLOUD"] == "1" || storeID?.isEmpty == false,
             disableAppleIntelligence: environment["ROMANESCO_DISABLE_APPLE_INTELLIGENCE"] == "1"
         )
@@ -137,11 +135,6 @@ struct RomanescoApp: App {
         }
         .defaultSize(width: 760, height: 820)
 
-        Window("LLM-Kommunikation", id: "llm-communication") {
-            ChatGPTCommunicationDiagnosticsView(connection: model.chatGPT)
-        }
-        .defaultSize(width: 980, height: 720)
-
         Settings {
             MacSettingsView()
                 .environmentObject(model)
@@ -205,45 +198,13 @@ enum CloudActivationResult: Equatable {
 }
 
 @MainActor
-struct RecipePlanningAnalysisProgress: Equatable {
-    var completed: Int
-    var total: Int
-    var currentRecipeID: EntityID?
-    var currentRecipeName: String?
-    var isRunning: Bool
-}
-
-#if os(macOS)
-private struct RecipePlanningAnalysisWorkItem: Sendable {
-    var recipeID: EntityID
-    var householdID: EntityID
-    var recipeName: String
-    var fingerprint: String
-    var attemptKey: String
-    var input: RecipeTimeAnalysisInput
-}
-
-private enum RecipePlanningAnalysisWorkOutcome: Sendable {
-    case success(RecipePlanningAnalysisWorkItem, RecipeTimeAnalysisResult)
-    case failure(RecipePlanningAnalysisWorkItem, String, retryable: Bool)
-}
-#endif
-
-@MainActor
 final class AppModel: ObservableObject {
     private static let logger = Logger(subsystem: "de.akoller.romanesco", category: "AppModel")
-#if os(macOS)
-    // Each worker owns a fresh LanguageModelSession. Keep the pool deliberately
-    // small because Foundation Models does not promise global multi-session scaling.
-    private static let maximumConcurrentRecipeAnalyses = 2
-#endif
     @Published var household: Household?
     @Published var householdMembers: [HouseholdMember] = []
     @Published var cloudParticipants: [HouseholdCloudParticipant] = []
     @Published private(set) var recipes: [Recipe] = []
     @Published private(set) var libraryResults: [Recipe] = []
-    @Published private(set) var recipePlanningAnalyses: [EntityID: RecipePlanningAnalysis] = [:]
-    @Published private(set) var recipePlanningAnalysisProgress: RecipePlanningAnalysisProgress?
     @Published var categories: [RecipeCategory] = []
     @Published var shoppingItems: [ShoppingItem] = []
     @Published var aisleOrder: [Aisle] = Aisle.defaultOrder
@@ -312,16 +273,7 @@ final class AppModel: ObservableObject {
     private var lastBackgroundRefreshSucceeded = true
     private var mealRefreshGeneration = 0
     private let cupWeightInferrer: any CupWeightInferring
-    private let recipeTimeAnalyzer: any RecipeTimeAnalyzing
-    let chatGPT: ChatGPTConnectionController
     private var pendingCupWeightInferences: Set<String> = []
-#if os(macOS)
-    private var recipePlanningAnalysisTask: Task<Void, Never>?
-    private var recipePlanningAnalysisRescheduleRequested = false
-    private var recipePlanningAnalysisAvailabilityChecked = false
-    private var recipePlanningAnalysisUnavailableThisLaunch = false
-    private var attemptedRecipePlanningAnalysisInputs: Set<String> = []
-#endif
     private var startupShareMetadata: CKShare.Metadata?
     private var pendingCloudShareMetadata: CKShare.Metadata?
     private var pendingDirectCloudShareAcceptance: HouseholdShareAcceptance?
@@ -330,8 +282,7 @@ final class AppModel: ObservableObject {
          sharingService: (any HouseholdSharingService)? = nil,
          mutationTransport: (any MutationTransport)? = nil,
          cloudAssets: (any CloudPhotoAssetTransport)? = nil,
-         cupWeightInferrer: (any CupWeightInferring)? = nil,
-         recipeTimeAnalyzer: (any RecipeTimeAnalyzing)? = nil) {
+         cupWeightInferrer: (any CupWeightInferring)? = nil) {
         let runtimeConfiguration = AppRuntimeConfiguration.current
         self.runtimeConfiguration = runtimeConfiguration
         let scaleKey = Self.cookingScalesDefaultsKey(runtimeConfiguration)
@@ -346,12 +297,6 @@ final class AppModel: ObservableObject {
         self.cupWeightInferrer = cupWeightInferrer ?? (runtimeConfiguration.disableAppleIntelligence
             ? UnavailableCupWeightInferrer()
             : AppleIntelligenceCupWeightInferrer())
-        self.recipeTimeAnalyzer = recipeTimeAnalyzer ?? AppleIntelligenceRecipeTimeAnalyzer()
-        let usesMockChatGPT = runtimeConfiguration.uiTestChatGPTMode != nil
-        self.chatGPT = ChatGPTConnectionController(
-            mockMode: usesMockChatGPT,
-            mockModelLoadingFailure: runtimeConfiguration.uiTestChatGPTMode == "connected-model-error"
-        )
         let cloudContainerIdentifier = "iCloud.de.akoller.saffron"
         let cloudEnvironment = Bundle.main.object(
             forInfoDictionaryKey: "RomanescoCloudEnvironment"
@@ -416,17 +361,6 @@ final class AppModel: ObservableObject {
             : nil
     }
 
-    var mealPlanningProvider: MealPlanningAIProvider {
-        get {
-            guard let raw = UserDefaults.standard.string(forKey: MealPlanningPreferenceKeys.provider),
-                  let value = MealPlanningAIProvider(rawValue: raw) else { return .none }
-            return value
-        }
-        set {
-            objectWillChange.send()
-            UserDefaults.standard.set(newValue.rawValue, forKey: MealPlanningPreferenceKeys.provider)
-        }
-    }
 
     var mealPlanningStandingInstructions: String {
         get { String((UserDefaults.standard.string(forKey: "mealPlanning.standingInstructions") ?? "").prefix(2_000)) }
@@ -625,13 +559,6 @@ final class AppModel: ObservableObject {
             restoreLastSuccessfulCloudSync(for: household?.id)
             recipes = try await repository.fetchRecipes(query: RecipeQuery())
             await refreshRecipes()
-            let fetchedAnalyses = try await repository.fetchRecipePlanningAnalyses()
-            recipePlanningAnalyses = Dictionary(
-                fetchedAnalyses.map { ($0.recipeID, $0) },
-                uniquingKeysWith: { current, incoming in
-                    current.analyzedAt >= incoming.analyzedAt ? current : incoming
-                }
-            )
             categories = try await repository.fetchCategories()
             shoppingItems = try await repository.fetchShoppingItems()
             let shoppingListSettings = try await repository.fetchShoppingListSettings()
@@ -643,222 +570,9 @@ final class AppModel: ObservableObject {
             let startDate = calendar.date(byAdding: .day, value: -35, to: today.date) ?? today.date
             let endDate = calendar.date(byAdding: .day, value: 70, to: today.date) ?? today.date
             meals = try await repository.fetchMeals(from: LocalDate(startDate), through: LocalDate(endDate))
-#if os(macOS)
-            scheduleRecipePlanningAnalysis()
-#endif
         } catch { show(error) }
     }
 
-    func recipePlanningAnalysis(for recipe: Recipe) -> RecipePlanningAnalysis? {
-        guard let analysis = recipePlanningAnalyses[recipe.id], analysis.isFresh(for: recipe) else {
-            return nil
-        }
-        return analysis
-    }
-
-    func isRecipePlanningAnalysisPending(for recipe: Recipe) -> Bool {
-        guard recipePlanningAnalysis(for: recipe) == nil,
-              let progress = recipePlanningAnalysisProgress,
-              progress.isRunning else { return false }
-        return true
-    }
-
-#if os(macOS)
-    private func scheduleRecipePlanningAnalysis() {
-        guard !recipePlanningAnalysisUnavailableThisLaunch else { return }
-        guard recipePlanningAnalysisTask == nil else {
-            recipePlanningAnalysisRescheduleRequested = true
-            return
-        }
-        recipePlanningAnalysisTask = Task(priority: .utility) { [weak self] in
-            guard let self else { return }
-            await self.runRecipePlanningAnalysisQueue()
-            self.recipePlanningAnalysisTask = nil
-            if self.recipePlanningAnalysisRescheduleRequested {
-                self.recipePlanningAnalysisRescheduleRequested = false
-                self.scheduleRecipePlanningAnalysis()
-            }
-        }
-    }
-
-    private func runRecipePlanningAnalysisQueue() async {
-        if !recipePlanningAnalysisAvailabilityChecked {
-            recipePlanningAnalysisAvailabilityChecked = true
-            let status = await recipeTimeAnalyzer.availability()
-            guard status == .available else {
-                recipePlanningAnalysisUnavailableThisLaunch = true
-                return
-            }
-        }
-
-        do {
-            var allRecipesQuery = RecipeQuery()
-            allRecipesQuery.sort = .name
-            let allRecipes = try await repository.fetchRecipes(query: allRecipesQuery)
-            let fetchedAnalyses = try await repository.fetchRecipePlanningAnalyses()
-            var analysesByRecipe = Dictionary(
-                fetchedAnalyses.map { ($0.recipeID, $0) },
-                uniquingKeysWith: { current, incoming in
-                    current.analyzedAt >= incoming.analyzedAt ? current : incoming
-                }
-            )
-            recipePlanningAnalyses = analysesByRecipe
-
-            let pendingRecipes = allRecipes.filter {
-                !$0.isDeleted && analysesByRecipe[$0.id]?.isFresh(for: $0) != true
-            }
-            recipePlanningAnalysisProgress = RecipePlanningAnalysisProgress(
-                completed: 0,
-                total: pendingRecipes.count,
-                currentRecipeID: nil,
-                currentRecipeName: nil,
-                isRunning: !pendingRecipes.isEmpty
-            )
-
-            var workItems: [RecipePlanningAnalysisWorkItem] = []
-            for recipe in pendingRecipes {
-                let fingerprint = recipe.planningAnalysisInputFingerprint
-                let attemptKey = "\(recipe.householdID.uuidString)|\(recipe.id.uuidString)|\(RecipePlanningAnalysis.currentAnalysisVersion)|\(fingerprint)"
-                guard attemptedRecipePlanningAnalysisInputs.insert(attemptKey).inserted else {
-                    recipePlanningAnalysisProgress?.completed += 1
-                    continue
-                }
-                workItems.append(RecipePlanningAnalysisWorkItem(
-                    recipeID: recipe.id,
-                    householdID: recipe.householdID,
-                    recipeName: recipe.name,
-                    fingerprint: fingerprint,
-                    attemptKey: attemptKey,
-                    input: RecipeTimeAnalysisInput(
-                        recipeID: recipe.id,
-                        fingerprint: fingerprint,
-                        name: recipe.name,
-                        servings: recipe.servingsText,
-                        ingredients: recipe.rawIngredients,
-                        directions: recipe.directions,
-                        authoredPrepTimeHint: recipe.prepTimeText,
-                        authoredCookTimeHint: recipe.cookTimeText,
-                        authoredTotalTimeHint: recipe.totalTimeText
-                    )
-                ))
-            }
-
-            let analyzer = recipeTimeAnalyzer
-            try await withThrowingTaskGroup(of: RecipePlanningAnalysisWorkOutcome.self) { group in
-                var nextIndex = 0
-
-                func submitNext() {
-                    guard nextIndex < workItems.count else { return }
-                    let item = workItems[nextIndex]
-                    nextIndex += 1
-                    group.addTask(priority: .utility) {
-                        do {
-                            return .success(item, try await analyzer.analyze(item.input))
-                        } catch is CancellationError {
-                            throw CancellationError()
-                        } catch {
-                            let retryable: Bool
-                            switch error as? RecipeTimeAnalysisError {
-                            case .unavailable, .generationFailed, .none:
-                                retryable = true
-                            default:
-                                retryable = false
-                            }
-                            return .failure(item, String(reflecting: error), retryable: retryable)
-                        }
-                    }
-                }
-
-                for _ in 0..<min(Self.maximumConcurrentRecipeAnalyses, workItems.count) {
-                    submitNext()
-                }
-
-                while let outcome = try await group.next() {
-                    try Task.checkCancellation()
-                    let item: RecipePlanningAnalysisWorkItem
-                    switch outcome {
-                    case let .success(completedItem, result):
-                        item = completedItem
-                        do {
-                            try await persistRecipePlanningAnalysis(
-                                result,
-                                for: completedItem,
-                                analysesByRecipe: &analysesByRecipe
-                            )
-                        } catch is CancellationError {
-                            throw CancellationError()
-                        } catch {
-                            Self.logger.notice(
-                                "Recipe planning analysis skipped for \(completedItem.recipeID.uuidString, privacy: .public): \(String(reflecting: error), privacy: .public)"
-                            )
-                        }
-                    case let .failure(failedItem, errorDescription, retryable):
-                        item = failedItem
-                        if retryable {
-                            attemptedRecipePlanningAnalysisInputs.remove(failedItem.attemptKey)
-                        }
-                        Self.logger.notice(
-                            "Recipe planning analysis skipped for \(failedItem.recipeID.uuidString, privacy: .public): \(errorDescription, privacy: .public)"
-                        )
-                    }
-
-                    recipePlanningAnalysisProgress?.currentRecipeID = item.recipeID
-                    recipePlanningAnalysisProgress?.currentRecipeName = item.recipeName
-                    recipePlanningAnalysisProgress?.completed += 1
-                    submitNext()
-                    await Task.yield()
-                }
-            }
-            recipePlanningAnalysisProgress?.currentRecipeID = nil
-            recipePlanningAnalysisProgress?.currentRecipeName = nil
-            recipePlanningAnalysisProgress?.isRunning = false
-        } catch is CancellationError {
-            recipePlanningAnalysisProgress?.isRunning = false
-            return
-        } catch {
-            recipePlanningAnalysisProgress?.isRunning = false
-            Self.logger.notice("Recipe planning analysis queue stopped: \(String(reflecting: error), privacy: .public)")
-        }
-    }
-
-    private func persistRecipePlanningAnalysis(
-        _ result: RecipeTimeAnalysisResult,
-        for item: RecipePlanningAnalysisWorkItem,
-        analysesByRecipe: inout [EntityID: RecipePlanningAnalysis]
-    ) async throws {
-        guard let currentRecipe = try await repository.recipe(id: item.recipeID),
-              !currentRecipe.isDeleted,
-              currentRecipe.householdID == item.householdID,
-              currentRecipe.planningAnalysisInputFingerprint == item.fingerprint else {
-            return
-        }
-
-        let latestAnalyses = try await repository.fetchRecipePlanningAnalyses()
-        let latest = latestAnalyses.first { $0.recipeID == currentRecipe.id }
-        if let latest, latest.isFresh(for: currentRecipe) {
-            analysesByRecipe[currentRecipe.id] = latest
-            recipePlanningAnalyses[currentRecipe.id] = latest
-            return
-        }
-
-        let analysis = try RecipePlanningAnalysis(
-            householdID: currentRecipe.householdID,
-            recipeID: currentRecipe.id,
-            inputFingerprint: item.fingerprint,
-            preparationMinutes: result.prepMinutes,
-            cookingMinutes: result.cookMinutes,
-            rationale: result.rationale,
-            dinnerSuitability: result.dinnerSuitability,
-            dinnerSuitabilityRationale: result.dinnerSuitabilityRationale
-        ).validated(for: currentRecipe)
-        let saved = try await repository.saveRecipePlanningAnalysis(
-            analysis,
-            expectedRevision: latest?.analysisRevisionID
-        )
-        analysesByRecipe[currentRecipe.id] = saved
-        recipePlanningAnalyses[currentRecipe.id] = saved
-    }
-#endif
     func createHousehold(name: String) async {
         do {
             household = try await repository.createHousehold(name: name)
@@ -1131,35 +845,6 @@ final class AppModel: ObservableObject {
             meals.removeAll { $0.id == meal.id }
             scheduleBackgroundRefresh()
         } catch { show(error) }
-    }
-    @discardableResult
-    func acceptMealPlanningDraft(_ draft: MealPlanDraft) async -> Bool {
-        guard let household else { return false }
-        do {
-            let items = draft.assignments.map { assignment in
-                MealPlanCommitItem(
-                    meal: MealEntry(
-                        householdID: household.id,
-                        date: assignment.date,
-                        slot: assignment.slot,
-                        recipeID: assignment.recipeID,
-                        recipeTitleSnapshot: assignment.recipeTitle,
-                        multiplier: assignment.multiplier
-                    ),
-                    expectedRecipeRevision: assignment.recipeRevisionID
-                )
-            }
-            _ = try await repository.saveMealPlan(items)
-            if let first = draft.assignments.map(\.date).min(),
-               let last = draft.assignments.map(\.date).max() {
-                await refreshMeals(from: first, through: last)
-            }
-            scheduleBackgroundRefresh()
-            return true
-        } catch {
-            show(error)
-            return false
-        }
     }
     func deletedRecipes() async -> [Recipe] {
         do { return try await repository.fetchDeletedRecipes() } catch { show(error); return [] }
@@ -2248,12 +1933,6 @@ final class AppModel: ObservableObject {
         )
         defaults.set(MeasurementSystem.metric.rawValue, forKey: "measurements.defaultSystem")
         defaults.removeObject(forKey: MeasurementPreferenceDefaults.cupDisplayKey)
-        if runtimeConfiguration.uiTestChatGPTMode != nil {
-            defaults.set(MealPlanningAIProvider.chatGPT.rawValue, forKey: MealPlanningPreferenceKeys.provider)
-        } else {
-            defaults.removeObject(forKey: MealPlanningPreferenceKeys.provider)
-        }
-        defaults.removeObject(forKey: "mealPlanning.standingInstructions")
         legacyConfigurationStore.clear()
         ensemblesConfigurationStore.clear()
         defaults.removeObject(forKey: cloudReplacementAttemptDefaultsKey)
@@ -2303,6 +1982,13 @@ final class AppModel: ObservableObject {
     }
 
     private func seedUITestStoreIfNeeded() async {
+        if runtimeConfiguration.uiTestSeed == "showcase" {
+            // Sample library for simulator use and screenshots; installs only into an
+            // empty store, so it also works on the default (non-test) store and persists.
+            let weekStart = MealPlanningWeekStart.stored().startOfWeek(containing: LocalDate(Date()))
+            do { try await ShowcaseLibrary.install(into: repository, weekStart: weekStart) } catch { show(error) }
+            return
+        }
         let tallPlannerMeal = runtimeConfiguration.uiTestSeed == "planner-tall"
         let fullPlannerWeek = runtimeConfiguration.uiTestSeed == "planner-week"
         guard runtimeConfiguration.uiTestSeed == "demo" || tallPlannerMeal || fullPlannerWeek,

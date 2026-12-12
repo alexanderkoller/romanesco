@@ -416,7 +416,7 @@ final class SQLiteRepositoryStorage {
                 householdID: household.id,
                 listID: household.defaultListID,
                 rawText: text,
-                aisle: try preferredAisle(for: text)
+                aisle: try aisleHistory().preferredAisle(for: text)
             )
             try upsertShoppingItem(item)
             try enqueue(item, kind: .shoppingItem, id: item.id, field: "content")
@@ -450,6 +450,7 @@ final class SQLiteRepositoryStorage {
             guard !selected.isEmpty else { throw DomainError.validation("Select at least one ingredient.") }
             try insertID(table: "shopping_batch_ids", column: "id", id: batchID)
             var values: [ShoppingItem] = []
+            var history = try aisleHistory()
             for selection in selected {
                 let item = ShoppingItem(
                     householdID: household.id,
@@ -460,8 +461,11 @@ final class SQLiteRepositoryStorage {
                     rawText: selection.line.rawText,
                     sourceLineIndex: selection.line.index,
                     multiplier: multiplier,
-                    aisle: try preferredAisle(for: selection.line.rawText)
+                    aisle: history.preferredAisle(for: selection.line.rawText)
                 )
+                // Newer than every stored row (synthetic times are <= 0) and than earlier lines.
+                history.record(.init(text: item.displayText, aisle: item.aisle,
+                                     updatedAt: Date(timeIntervalSinceReferenceDate: Double(values.count + 1))))
                 try upsertShoppingItem(item)
                 try enqueue(item, kind: .shoppingItem, id: item.id, field: "content")
                 values.append(item)
@@ -1442,17 +1446,19 @@ final class SQLiteRepositoryStorage {
         indices.removeAll(keepingCapacity: false)
     }
 
-    private func preferredAisle(for text: String) throws -> Aisle {
+    private func aisleHistory() throws -> ShoppingAisleSuggestion.History {
         // Rows arrive newest first; the synthetic timestamps only preserve that order
         // for the shared matcher, which compares occurrences by recency.
-        var history: [ShoppingAisleSuggestion.Occurrence] = []
+        var history = ShoppingAisleSuggestion.History([])
+        var count = 0
         try database.query("SELECT display_text, aisle FROM shopping_items ORDER BY updated_at DESC") { statement in
             guard let display = statement.text(at: 0), let raw = statement.text(at: 1),
                   let aisle = Aisle(rawValue: raw) else { return }
-            history.append(.init(text: display, aisle: aisle,
-                                 updatedAt: Date(timeIntervalSinceReferenceDate: -Double(history.count))))
+            history.record(.init(text: display, aisle: aisle,
+                                 updatedAt: Date(timeIntervalSinceReferenceDate: -Double(count))))
+            count += 1
         }
-        return ShoppingAisleSuggestion.preferredAisle(for: text, history: history)
+        return history
     }
 
     // MARK: - Bulk state paths (restore and export)

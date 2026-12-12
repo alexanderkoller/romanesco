@@ -243,7 +243,7 @@ struct ShoppingView: View {
                 Button(role: .destructive) { Task { await model.delete(item) } } label: { Label("Löschen", systemImage: "trash") }
             } else {
                 Button { details = ShoppingRowSelection(title: aggregate.displayText, items: items) } label: {
-                    Label("Beiträge", systemImage: "list.bullet")
+                    Label("Einträge", systemImage: "list.bullet")
                 }.tint(RomanescoTheme.information)
             }
         }
@@ -531,9 +531,9 @@ private struct ShoppingRowDetailView: View {
                             }
                         }
                     } header: {
-                        Text("Beiträge")
+                        Text("Einträge")
                     } footer: {
-                        Text("Die Beiträge bleiben getrennt gespeichert, damit Änderungen und Synchronisierung nachvollziehbar bleiben.")
+                        Text("Die Einträge bleiben getrennt gespeichert, damit Änderungen und Synchronisierung nachvollziehbar bleiben.")
                     }
                 }
             }
@@ -605,6 +605,8 @@ private struct ShoppingAisleOrderView: View {
                                 editingAisle = aisle
                             } label: {
                                 Image(systemName: "pencil")
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.borderless)
                             .accessibilityLabel("Kategorie bearbeiten")

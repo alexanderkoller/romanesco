@@ -1,45 +1,109 @@
-# Romanesco
+<p align="center">
+  <img src=".github/readme/icon.png" width="128" height="128" alt="Romanesco app icon">
+</p>
 
-**Romanesco is the official app and product name.** The repository's enclosing workspace directory retains a historical name; use Romanesco in all source code, identifiers, documentation, builds, and product references.
+<h1 align="center">Romanesco</h1>
 
-Native SwiftUI replacement for Paprika, following [the app design](docs/app-design.md) and [implementation plan](docs/implementation-plan.md).
+<p align="center">
+  <strong>The recipe app for the kitchen you share.</strong><br>
+  Recipes, weekly plan and shopping list in one place, shared with the people you cook with.
+</p>
 
-Implemented through the M4 feature slice:
+<p align="center">
+  Free · No ads · No subscription · No account to create
+</p>
 
-- four-tab iPhone shell and household onboarding;
-- recipe library, title-only search, sorting, category filtering, detail, editing and deletion;
-- category creation, assignment and deletion;
-- direct `.paprikarecipes` and extracted JSON migration;
-- explicit clipboard URL/text import with an editable review screen;
-- shopping list, manual items, selected recipe ingredients, quantity/unit aggregation, persistent aisle ordering, editing, purchase state and clear-purchased;
-- recipe scaling in detail and cooking views, with device-local metric/US display preferences, a sourced dry-cup weight catalogue, and explicit review/correction of uncertain conversions;
-- Core Data persistence and Ensembles 3.1.0 replication through CloudKit, with support for existing SQLite v6 collections during migration;
-- weekly meal planning, photos and cooking mode, portable recovery backups, revision/conflict tools;
-- CloudKit sharing for two iCloud accounts, native invitation acceptance, shared-database routing and hash-verified recipe photos;
-- simulator UI automation for the critical local workflow, dark mode and accessibility Dynamic Type.
+<p align="center">
+  <a href="#download">Download</a> ·
+  <a href="#features">Features</a> ·
+  <a href="LEGAL.md#privacy-notice">Privacy</a> ·
+  <a href="LEGAL.md#impressum">Impressum</a>
+</p>
 
-For a fresh checkout, install the three verified Ensembles 3.1.0 release archives locally. Supply the directory containing `Ensembles.xcframework.zip`, `EnsemblesCloudKit.xcframework.zip`, and `EnsemblesLocalFile.xcframework.zip` (short names such as `Ensembles.zip` also work). The local-file transport is used by the tests. The installer verifies the release checksums. Xcode and Swift Package Manager use the resulting local frameworks.
+<p align="center">
+  <img src=".github/readme/recipe.png" width="250" alt="A recipe in Romanesco, with ingredients and directions">
+  &nbsp;
+  <img src=".github/readme/library.png" width="250" alt="The recipe library">
+  &nbsp;
+  <img src=".github/readme/plan.png" width="250" alt="The weekly meal plan">
+</p>
 
-Generate and build the project:
+## Features
 
-```sh
-Scripts/install-ensembles.sh /path/to/archives
-xcodegen generate
-xcodebuild -project Romanesco.xcodeproj -scheme Romanesco \
-  -destination 'generic/platform=iOS Simulator' \
-  -derivedDataPath /private/tmp/RomanescoDerived \
-  CODE_SIGNING_ALLOWED=NO build
-```
+### One collection for the whole household
 
-Run core tests on macOS (useful when no iOS runtime is installed):
+Invite the people you cook with, and everyone sees the same recipes,
+categories, weekly plan and shopping list. Each person keeps their own iCloud
+account. Romanesco doesn't run a server of its own and never asks you to sign
+up for anything. You can also sync just between your own devices, without
+inviting anyone.
 
-```sh
-swift test
-```
+### Recipes that are easy to find and cook
 
-Local-only v6 collections migrate on opening. Romanesco verifies the new store against the old records and photo hashes before selecting it. An existing cloud collection continues using its current route until the owner chooses **Sammlung auf Ensembles umstellen** under **Einstellungen → Teilen & Synchronisieren**. Update and sync all participating devices before that switch. The owner migration verifies a fresh cloud download and saves a recovery archive. Participants then join using a new invitation.
+Search by title, filter by category, sort the library and rate what you like.
+In a recipe, scale the ingredients for more or fewer people right where you
+cook; Romanesco shows both the new number of servings and the multiplier. The
+screen can stay on while you cook.
 
-For distribution, verify the Ensembles record types and indexes in the app container’s Development environment and deploy the schema to Production before enabling the new route for TestFlight or App Store installations.
+### Units that match your kitchen
 
-The production build uses the Romanesco App ID `de.akoller.romanesco` with the already-provisioned shared CloudKit container `iCloud.de.akoller.saffron` and its matching key-value-store identity. CloudKit device validation still requires that container to be associated with the Romanesco App ID in Apple Developer and requires two physical devices signed into separate iCloud accounts. CloudKit composition is intentionally disabled in unsigned simulator builds because `CKContainer` requires signed entitlements.
+Choose metric or US units in Settings; a toggle in every recipe brings back
+the original measures for a quick check. Romanesco turns cups of dry
+ingredients into grams with a built-in chart of ingredient weights, and
+liquids into millilitres. For ingredients it doesn't know, Apple Intelligence
+suggests a weight, on your device, where Apple Intelligence is available.
+Nothing uncertain is hidden: you confirm it, correct it, or keep the original
+measure, and Romanesco remembers your choice.
 
+### A weekly plan
+
+Put recipes on the days of the week and see what's coming up. The week starts
+on the day you choose.
+
+### A shopping list that adds things up
+
+Send ingredients from any recipe to the list. The same ingredient from
+different recipes is combined, even when one recipe says millilitres and
+another says cups. Add your own items by hand whenever you like.
+
+### Sorted the way you walk through the store
+
+Items are grouped by aisle category. Drag the categories into the order of your
+own supermarket, and the list follows, so you cross the shop once. Move an item
+to another category and Romanesco remembers it for next time.
+
+### Bring your recipes with you
+
+Copy a recipe's web address, tap **Paste**, and Romanesco reads the recipe,
+photo included, for you to review before saving. Plain recipe text works too.
+Coming from Paprika? Import your `.paprikarecipes` export with its photos and
+categories; importing the same file twice doesn't create duplicates.
+
+### Yours, and only yours
+
+Your recipes live on your device and, if you choose, in your own iCloud. There
+is no Romanesco account, no ads and no tracking, and the app works without a
+connection. Export everything to a single backup file whenever you want. The
+details are in the [privacy notice](LEGAL.md#privacy-notice).
+
+## Download
+
+Romanesco runs on iPhone (iOS 18 or later) and Mac (macOS 15 or later). It is
+available in English and German.
+
+**Coming soon to the App Store.**
+
+## Feedback
+
+Found a bug or missing something? [Open an issue](../../issues) or write to
+[akoller@gmail.com](mailto:akoller@gmail.com).
+
+## License
+
+Romanesco is open source under the [Apache License 2.0](LICENSE).
+
+---
+
+<p align="center">
+  <a href="LEGAL.md#privacy-notice">Privacy</a> · <a href="LEGAL.md#impressum">Impressum</a> · <a href="LICENSE">License</a>
+</p>

@@ -11,7 +11,6 @@ final class RomanescoUITests: XCTestCase {
     private nonisolated(unsafe) var appearance: String?
     private nonisolated(unsafe) var contentSizeCategory: String?
     private nonisolated(unsafe) var cloudMode: String?
-    private nonisolated(unsafe) var chatGPTMode: String?
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -20,7 +19,6 @@ final class RomanescoUITests: XCTestCase {
         appearance = "light"
         contentSizeCategory = nil
         cloudMode = nil
-        chatGPTMode = nil
     }
 
     func testRomanescoBrandingInGermanAndEnglish() throws {
@@ -305,7 +303,7 @@ final class RomanescoUITests: XCTestCase {
     }
 
     func testAIMealPlannerIsNotExposedOnIOS() throws {
-        launch(reset: true, seed: "demo", chatGPTMode: "connected-plan")
+        launch(reset: true, seed: "demo")
 
         tab("Einstellungen", id: "tab.settings").tap()
         XCTAssertFalse(app.buttons["settings.aiProvider"].exists)
@@ -1688,14 +1686,12 @@ final class RomanescoUITests: XCTestCase {
         participantFixtures: Bool = false,
         shareReplacementWarning: Bool = false,
         cloudMode: String? = nil,
-        chatGPTMode: String? = nil,
         appleIntelligence: Bool = false
     ) {
         self.language = language
         self.appearance = appearance
         self.contentSizeCategory = contentSizeCategory
         self.cloudMode = cloudMode
-        self.chatGPTMode = chatGPTMode
         app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(\(language))"]
         app.launchArguments += ["-AppleLocale", locale ?? (language == "de" ? "de_DE" : "en_US")]
@@ -1709,9 +1705,6 @@ final class RomanescoUITests: XCTestCase {
         // Results must not depend on whether this machine has Apple Intelligence enabled;
         // only tests that explicitly opt in (and skip when it is unavailable) use the model.
         if !appleIntelligence { app.launchEnvironment["ROMANESCO_DISABLE_APPLE_INTELLIGENCE"] = "1" }
-        if let chatGPTMode {
-            app.launchEnvironment["ROMANESCO_UI_TEST_CHATGPT_MODE"] = chatGPTMode
-        }
         if let cloudMode {
             app.launchEnvironment["ROMANESCO_UI_TEST_CLOUD_MODE"] = cloudMode
         } else {
@@ -1739,8 +1732,7 @@ final class RomanescoUITests: XCTestCase {
             language: language,
             appearance: appearance,
             contentSizeCategory: contentSizeCategory,
-            cloudMode: cloudMode,
-            chatGPTMode: chatGPTMode
+            cloudMode: cloudMode
         )
         let label = language == "de" ? "Rezepte" : "Recipes"
         XCTAssertTrue(tab(label, id: "tab.recipes").waitForExistence(timeout: 10))

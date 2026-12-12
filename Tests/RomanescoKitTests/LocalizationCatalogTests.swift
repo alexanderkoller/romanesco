@@ -17,22 +17,28 @@ final class LocalizationCatalogTests: XCTestCase {
                     issues.append("\(name): \(key) has no localizations")
                     continue
                 }
-                var values: [String: String] = [:]
+                // A plain string or every plural form must be present and reviewed, and
+                // each form must use the same placeholders as the other language.
+                var signatures: [String: Set<[String]>] = [:]
                 for language in ["de", "en"] {
-                    guard let localization = localizations[language] as? [String: Any],
-                          let unit = localization["stringUnit"] as? [String: Any],
-                          let value = unit["value"] as? String,
-                          !value.isEmpty else {
+                    let units = stringUnits(in: localizations[language] as? [String: Any])
+                    if units.isEmpty {
                         issues.append("\(name): \(key) is missing or empty in \(language)")
                         continue
                     }
-                    values[language] = value
-                    if unit["state"] as? String != "translated" {
-                        issues.append("\(name): \(key) is not reviewed in \(language)")
+                    for unit in units {
+                        guard let value = unit["value"] as? String, !value.isEmpty else {
+                            issues.append("\(name): \(key) is missing or empty in \(language)")
+                            continue
+                        }
+                        signatures[language, default: []].insert(placeholderSignature(value))
+                        if unit["state"] as? String != "translated" {
+                            issues.append("\(name): \(key) is not reviewed in \(language)")
+                        }
                     }
                 }
-                if let german = values["de"], let english = values["en"],
-                   placeholderSignature(german) != placeholderSignature(english) {
+                if let german = signatures["de"], let english = signatures["en"],
+                   german.count != 1 || german != english {
                     issues.append("\(name): \(key) has mismatched de/en placeholders")
                 }
             }
@@ -95,6 +101,15 @@ final class LocalizationCatalogTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
+    }
+
+    /// The string units of one localization: its plain unit, or one per plural form.
+    private func stringUnits(in localization: [String: Any]?) -> [[String: Any]] {
+        guard let localization else { return [] }
+        if let unit = localization["stringUnit"] as? [String: Any] { return [unit] }
+        guard let plural = (localization["variations"] as? [String: Any])?["plural"] as? [String: Any],
+              plural["other"] != nil else { return [] }
+        return plural.values.compactMap { ($0 as? [String: Any])?["stringUnit"] as? [String: Any] }
     }
 
     private func placeholderSignature(_ value: String) -> [String] {

@@ -2,7 +2,10 @@ import Foundation
 import XCTest
 
 final class MacEntitlementsTests: XCTestCase {
-    func testMacSandboxAllowsOAuthLoopbackCallback() throws {
+    /// The only feature that accepted incoming connections was the ChatGPT sign-in of
+    /// the parked AI meal planner (see Parked/AIMealPlanner/README.md). Bring the
+    /// entitlement back together with the planner, never on its own.
+    func testMacSandboxAcceptsNoIncomingConnections() throws {
         let repositoryRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -15,10 +18,9 @@ final class MacEntitlementsTests: XCTestCase {
 
         XCTAssertEqual(entitlements["com.apple.security.app-sandbox"] as? Bool, true)
         XCTAssertEqual(entitlements["com.apple.security.network.client"] as? Bool, true)
-        XCTAssertEqual(
-            entitlements["com.apple.security.network.server"] as? Bool,
-            true,
-            "ChatGPT OAuth needs a loopback callback listener inside the Mac sandbox."
+        XCTAssertNil(
+            entitlements["com.apple.security.network.server"],
+            "No shipping feature listens for connections; the ChatGPT loopback sign-in is parked."
         )
     }
 

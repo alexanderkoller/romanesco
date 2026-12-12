@@ -1022,7 +1022,7 @@ private struct HouseholdMemberNameEditor: View {
 }
 
 private struct HouseholdPreferencesView: View {
-    @AppStorage("appearance") private var appearance = "light"
+    @AppStorage("appearance") private var appearance = "system"
     @AppStorage("cooking.keepAwake") private var keepAwake = true
     @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
     @AppStorage(MeasurementPreferenceDefaults.cupDisplayKey) private var cupDisplay = CupDisplayConvention.convertToMetric
@@ -1075,7 +1075,7 @@ private struct HouseholdPreferencesView: View {
             }
             Section {
                 Picker("Darstellung", selection: $appearance) {
-                    Text("Hell (Standard)").tag("light"); Text("System").tag("system"); Text("Dunkel").tag("dark")
+                    Text("System (Standard)").tag("system"); Text("Hell").tag("light"); Text("Dunkel").tag("dark")
                 }
                 .accessibilityIdentifier("settings.appearance")
 #if !os(macOS)
