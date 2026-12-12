@@ -199,7 +199,7 @@ reordered from a menu rather than dragged), in the import paragraph (no
     Send ingredients from any recipe to the list. The same ingredient from different recipes is combined, even when one recipe says millilitres and another says cups. Add your own items whenever you like. Items are grouped by aisle. Drag the aisles into the order of your own supermarket, and the list follows, so you cross the shop once. Move an item to another aisle and Romanesco remembers it for next time.
 
     Bring your recipes with you
-    Copy a recipe's web address, tap Paste, and Romanesco reads the recipe, photo included, for you to review before saving. Plain recipe text works too. Export everything to a single backup file whenever you want.
+    Copy a recipe's web address, click Paste, and Romanesco reads the recipe, photo included, for you to review before saving. Plain recipe text works too. Export everything to a single backup file whenever you want.
 
     Private by design
     No account, no ads, no analytics, no tracking. I never see your data: it stays on your Mac and in your own iCloud, shared only with the household you invite.
@@ -238,7 +238,7 @@ reordered from a menu rather than dragged), in the import paragraph (no
     Die Liste ist nach den Abteilungen deines Supermarkts geordnet. Du kannst die Abteilungen so anordnen, wie sie in deinem Supermarkt kommen - so musst du beim Einkaufen einfach nur von oben nach unten durchgehen. Verschiebe einen Artikel in eine andere Abteilung, und Romanesco merkt sich das fürs nächste Mal.
 
     Nimm deine Rezepte mit
-    Kopiere die Webadresse eines Rezepts, tippe auf Einfügen, und Romanesco liest das Rezept samt Foto ein. Reiner Rezepttext geht auch. Du kannst jederzeit deine Rezepte in eine Backup-Datei exportieren.
+    Kopiere die Webadresse eines Rezepts, klicke auf Einfügen, und Romanesco liest das Rezept samt Foto ein. Reiner Rezepttext geht auch. Du kannst jederzeit deine Rezepte in eine Backup-Datei exportieren.
 
     Privat von Grund auf
     Kein Konto, keine Werbung, keine Analyse, kein Tracking. Ich sehe deine Daten nie: Sie bleiben auf deinem Mac und in deiner eigenen iCloud, geteilt nur mit dem Haushalt, den du einlädst.
