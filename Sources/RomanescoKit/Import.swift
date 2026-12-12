@@ -232,6 +232,55 @@ public enum RecipeYieldText {
             with: "$2", options: .regularExpression
         )
     }
+
+    /// A recipe yield whose count can follow the cooking-time scale.
+    public struct Scaled: Equatable, Sendable {
+        public var lower: Double
+        public var upper: Double?
+        /// `nil` when the yield counts servings or portions, so the app supplies its own
+        /// localized word. Otherwise the authored text after the count, kept verbatim.
+        public var label: String?
+
+        public var isSingular: Bool { upper == nil && abs(lower - 1) < 0.000_000_1 }
+    }
+
+    /// Scales the leading count of a yield such as "4 servings", "Serves 4", "12 pancakes"
+    /// or "12–16 cookies". Returns `nil` when the text has no leading count, or when the
+    /// rest of it contains another number ("4 servings (about 2 cups)"), because scaling
+    /// only the first number would be wrong.
+    public static func scaled(_ text: String, by multiplier: Double) -> Scaled? {
+        let trimmed = removingRepeatedCount(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        let count = #"([0-9]+(?:[.,][0-9]+)?)(?:\s*[-–—]\s*([0-9]+(?:[.,][0-9]+)?))?"#
+        let servings = #"(?i)^(?:(?:servings?|serves|portions?|portionen|portion\(en\))\s*:?[ ]*)?"#
+            + count + #"\s*,?\s*(?:servings?|portions?|portionen|portion\(en\))?$"#
+        let labelled = "^" + count + #"\s+(\p{L}[^0-9]*)$"#
+        if let match = match(servings, in: trimmed) {
+            return scaled(match, in: trimmed, multiplier: multiplier, labelGroup: nil)
+        }
+        if let match = match(labelled, in: trimmed) {
+            return scaled(match, in: trimmed, multiplier: multiplier, labelGroup: 3)
+        }
+        return nil
+    }
+
+    private static func match(_ pattern: String, in text: String) -> NSTextCheckingResult? {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        return regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text))
+    }
+
+    private static func scaled(
+        _ match: NSTextCheckingResult, in text: String, multiplier: Double, labelGroup: Int?
+    ) -> Scaled? {
+        func number(_ group: Int) -> Double? {
+            guard let range = Range(match.range(at: group), in: text) else { return nil }
+            return Double(text[range].replacingOccurrences(of: ",", with: "."))
+        }
+        guard let lower = number(1) else { return nil }
+        let label = labelGroup
+            .flatMap { Range(match.range(at: $0), in: text) }
+            .map { text[$0].trimmingCharacters(in: .whitespaces) }
+        return Scaled(lower: lower * multiplier, upper: number(2).map { $0 * multiplier }, label: label)
+    }
 }
 
 public enum JSONLDRecipeParser {

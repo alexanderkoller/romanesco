@@ -23,6 +23,7 @@ struct PlanningView: View {
     @State private var selectedMealID: EntityID?
     @State private var selectedDay: LocalDate?
     @FocusState private var weekFocused: Bool
+    @State private var editOwner = UUID()
     private static let macWeekCoordinates = "planning.week"
 #endif
     let openRecipe: (UUID) -> Void
@@ -195,14 +196,41 @@ struct PlanningView: View {
             selectedDay = nil
             return .handled
         }
-        .onCopyCommand { copySelectedMeal() }
-        .onCutCommand {
-            let items = copySelectedMeal()
-            if let meal = selectedMeal { deleteSelected(meal) }
-            return items
+        .onKeyPress(keys: [.delete, .deleteForward]) { _ in
+            guard let meal = selectedMeal else { return .ignored }
+            deleteSelected(meal)
+            return .handled
         }
-        .onPasteCommand(of: [.plainText]) { _ in pasteMeal() }
-        .onDeleteCommand { if let meal = selectedMeal { deleteSelected(meal) } }
+        // Edit ▸ Cut, Copy, Paste and Delete reach the planner through MacEditCommands
+        // whenever its window is in front and no text field is editing, independent of
+        // which view holds keyboard focus.
+        .background(MacWindowReader { MacPlannerEdit.shared.window = $0 })
+        .onAppear {
+            MacPlannerEdit.shared.owner = editOwner
+            MacPlannerEdit.shared.handlers = MacPlannerEdit.Handlers(
+                cut: {
+                    guard let meal = selectedMeal else { return false }
+                    _ = copySelectedMeal()
+                    deleteSelected(meal)
+                    return true
+                },
+                copy: { copySelectedMeal() },
+                paste: { pasteMeal(); return true },
+                delete: {
+                    guard let meal = selectedMeal else { return false }
+                    deleteSelected(meal)
+                    return true
+                }
+            )
+        }
+        .onDisappear {
+            // SwiftUI may show a new planner before the old one disappears; only the
+            // planner that registered the handlers removes them.
+            if MacPlannerEdit.shared.owner == editOwner {
+                MacPlannerEdit.shared.handlers = nil
+                MacPlannerEdit.shared.owner = nil
+            }
+        }
     }
 
     private func macCalendarHeader(_ day: LocalDate) -> some View {
@@ -396,34 +424,30 @@ struct PlanningView: View {
     private func applySnapshotPose() async {
         guard let pose = MacSnapshotDriver.shared.plannerPose, macDrag == nil,
               let meal = days.lazy.flatMap({ orderedMeals(on: $0) }).first,
-              let origin = macCardFrames[meal.id] else { return }
-        if pose == "photos" { // TEMP probe
-            for second in [2, 4] {
-                try? await Task.sleep(for: .seconds(2))
-                MacSnapshotDriver.shared.note("t=\(second)s photo loads started=\(PhotoLoadProbe.started) finished=\(PhotoLoadProbe.finished) cancelled=\(PhotoLoadProbe.cancelled)")
-            }
-            return
-        }
+              let origin = macCardFrames[meal.id], MacSnapshotDriver.shared.beginPose() else { return }
         if pose != "paste" { select(meal) }
         if pose == "paste" {
             // Real clicks, the way a person works: sidebar row, a card, Copy, an empty day, Paste.
             let driver = MacSnapshotDriver.shared
             selectedMealID = nil
-            let card = origin
             await driver.click(atTopLeft: CGPoint(x: 120, y: 120))
             driver.note("after sidebar click: responder=\(driver.firstResponderName) focused=\(weekFocused)")
-            let top = (NSApp.keyWindow?.frame.height ?? 0) - macViewportSize.height
-            await driver.click(atTopLeft: CGPoint(x: (NSApp.keyWindow?.frame.width ?? 0) - macViewportSize.width + card.midX,
-                                                  y: top + card.midY))
-            let copyTarget = NSApp.target(forAction: #selector(NSText.copy(_:))).map { String(describing: type(of: $0)) } ?? "nil"
-            driver.note("after card click: selected=\(selectedMealID != nil) responder=\(driver.firstResponderName) focused=\(weekFocused) copyTarget=\(copyTarget)")
-            let copied = NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
-            if let column = macDayFrames[days[4]] {
-                await driver.click(atTopLeft: CGPoint(x: (NSApp.keyWindow?.frame.width ?? 0) - macViewportSize.width + column.midX,
-                                                      y: top + macViewportSize.height - 80))
-            }
-            let pasted = NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil)
-            driver.note("copy=\(copied) paste=\(pasted) selectedDay=\(selectedDay?.description ?? "nil") responder=\(driver.firstResponderName)")
+            // Keyboard focus stays in the sidebar; only the selection changes, as after a click
+            // that SwiftUI did not turn into focus.
+            selectedMealID = meal.id
+            selectedDay = meal.date
+            try? await Task.sleep(for: .milliseconds(200))
+            NSPasteboard.general.clearContents()
+            let copied = driver.pressCommand("c")
+            let board = NSPasteboard.general.string(forType: .string) ?? "nil"
+            selectedMealID = nil
+            selectedDay = days[4]
+            try? await Task.sleep(for: .milliseconds(200))
+            driver.note("focused=\(weekFocused) responder=\(driver.firstResponderName) pasteboard=\(board)")
+            let pasted = driver.pressCommand("v")
+            try? await Task.sleep(for: .milliseconds(600))
+            let wednesday = orderedMeals(on: days[4]).map(\.recipeTitleSnapshot)
+            driver.note("⌘C=\(copied) ⌘V=\(pasted) wednesday=\(wednesday)")
             return
         }
         guard pose == "drag", let index = days.firstIndex(of: meal.date), index + 2 < days.count,
@@ -457,10 +481,12 @@ struct PlanningView: View {
 
     /// Copies the selected meal: the recipe title goes on the system pasteboard for other apps,
     /// and the meal itself is kept so pasting it here keeps its servings scale.
-    private func copySelectedMeal() -> [NSItemProvider] {
-        guard let meal = selectedMeal else { return [] }
+    private func copySelectedMeal() -> Bool {
+        guard let meal = selectedMeal else { return false }
         MacMealClipboard.meal = meal
-        return [NSItemProvider(object: meal.recipeTitleSnapshot as NSString)]
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(meal.recipeTitleSnapshot, forType: .string)
+        return true
     }
 
     /// Pastes onto the selected meal's day or the selected day, otherwise today (or the week's
@@ -981,6 +1007,66 @@ private struct MacMealDrag {
     var destination: LocalDate?
     var isLifted = false
     var mealID: EntityID { meal.id }
+}
+
+/// Routes the Edit menu's Cut, Copy, Paste and Delete to the meal planner while its window
+/// is in front and nothing is being typed; otherwise they go down the responder chain as usual,
+/// so text fields, selectable recipe text and other windows keep standard editing.
+@MainActor
+final class MacPlannerEdit {
+    static let shared = MacPlannerEdit()
+
+    struct Handlers {
+        /// Each returns false when there is nothing to act on, so the menu beeps.
+        var cut: () -> Bool
+        var copy: () -> Bool
+        var paste: () -> Bool
+        var delete: () -> Bool
+    }
+
+    var handlers: Handlers?
+    var owner: UUID?
+    weak var window: NSWindow?
+
+    func perform(_ action: Selector, _ pick: (Handlers) -> () -> Bool) {
+        if let handlers, let key = NSApp.keyWindow, key === window, key.attachedSheet == nil,
+           !(key.firstResponder is NSText) {
+            if !pick(handlers)() { NSSound.beep() }
+        } else {
+            NSApp.sendAction(action, to: nil, from: nil)
+        }
+    }
+}
+
+/// Replaces the standard pasteboard items so the planner can take part without holding focus.
+struct MacEditCommands: Commands {
+    var body: some Commands {
+        CommandGroup(replacing: .pasteboard) {
+            Button("Ausschneiden") { MacPlannerEdit.shared.perform(#selector(NSText.cut(_:)), \.cut) }
+                .keyboardShortcut("x")
+            Button("Kopieren") { MacPlannerEdit.shared.perform(#selector(NSText.copy(_:)), \.copy) }
+                .keyboardShortcut("c")
+            Button("Einsetzen") { MacPlannerEdit.shared.perform(#selector(NSText.paste(_:)), \.paste) }
+                .keyboardShortcut("v")
+            Button("Löschen") { MacPlannerEdit.shared.perform(#selector(NSText.delete(_:)), \.delete) }
+            Button("Alles auswählen") { NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }
+                .keyboardShortcut("a")
+        }
+    }
+}
+
+/// Reports the window a view is in.
+private struct MacWindowReader: NSViewRepresentable {
+    let found: (NSWindow?) -> Void
+    func makeNSView(context: Context) -> NSView { WindowView(found: found) }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class WindowView: NSView {
+        let found: (NSWindow?) -> Void
+        init(found: @escaping (NSWindow?) -> Void) { self.found = found; super.init(frame: .zero) }
+        required init?(coder: NSCoder) { nil }
+        override func viewDidMoveToWindow() { found(window) }
+    }
 }
 
 /// The meal last copied in the planner, so pasting keeps its slot and servings scale.

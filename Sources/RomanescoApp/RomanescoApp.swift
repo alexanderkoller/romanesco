@@ -121,6 +121,7 @@ struct RomanescoApp: App {
             appRoot
         }
         .defaultSize(width: 1_180, height: 760)
+        .commands { MacEditCommands() }
 
         WindowGroup("Rezept", for: EntityID.self) { $recipeID in
             NavigationStack {

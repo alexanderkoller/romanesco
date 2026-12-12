@@ -230,11 +230,18 @@ struct MacRecipeBrowser: View {
     /// divider whenever the opened recipe changed, so the split is drawn by hand.
     @AppStorage("mac.recipeListWidth") private var listWidth: Double = 340
     @State private var dragStartWidth: Double?
+    @State private var availableWidth: CGFloat = 0
+
+    /// The saved width, narrowed when the window is too small to also give the recipe 380 pt.
+    private var effectiveListWidth: CGFloat {
+        guard availableWidth > 0 else { return listWidth }
+        return min(listWidth, max(240, availableWidth - 381))
+    }
 
     var body: some View {
         HStack(spacing: 0) {
             RecipeLibraryView(selection: $selection)
-                .frame(width: listWidth)
+                .frame(width: effectiveListWidth)
             Rectangle()
                 .fill(RomanescoTheme.divider)
                 .frame(width: 1)
@@ -248,7 +255,7 @@ struct MacRecipeBrowser: View {
                         .gesture(
                             DragGesture(minimumDistance: 1, coordinateSpace: .global)
                                 .onChanged { value in
-                                    let start = dragStartWidth ?? listWidth
+                                    let start = dragStartWidth ?? effectiveListWidth
                                     dragStartWidth = start
                                     listWidth = min(520, max(260, start + value.translation.width))
                                 }
@@ -262,8 +269,9 @@ struct MacRecipeBrowser: View {
                     RomanescoTheme.canvas
                 }
             }
-            .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
         }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { availableWidth = $0 }
         .onAppear(perform: selectFirstIfNeeded)
         .onChange(of: model.libraryResults.map(\.id)) { selectFirstIfNeeded() }
     }
@@ -391,12 +399,10 @@ struct RecipeDetailView: View {
     }
 
 #if os(macOS)
-    /// The Mac recipe page: a full-width photo header, then ingredients beside the
-    /// directions, the way a cookbook spread reads, so a wide window shows the whole recipe
-    /// at once instead of one narrow column. Narrow panes stack the two.
+    /// The Mac recipe page: a full-width photo header, then the ingredients above the
+    /// directions in one reading column at every width.
     private func macDetail(_ recipe: Recipe) -> some View {
         let width = macDetailWidth
-        let sideBySide = width >= 760
         let inset: CGFloat = width >= 1000 ? 48 : 32
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -408,27 +414,18 @@ struct RecipeDetailView: View {
                     if !recipe.descriptionText.isEmpty {
                         Text(recipe.descriptionText)
                             .foregroundStyle(RomanescoTheme.secondaryInk)
-                            .frame(maxWidth: 720, alignment: .leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if recipe.rawIngredients.isEmpty { scalingControl(recipe) }
-                    if sideBySide {
-                        HStack(alignment: .top, spacing: 40) {
-                            macIngredients(recipe)
-                                .frame(width: min(400, max(300, width * 0.36)))
-                            macMethod(recipe)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    } else {
-                        macIngredients(recipe)
-                        macMethod(recipe)
-                    }
+                    macIngredients(recipe)
+                    macMethod(recipe)
                 }
                 // The Mac's 13 pt body is too small to cook from; 15 pt reads at arm's length.
                 .font(.title3)
                 .padding(.horizontal, inset)
                 .padding(.top, 24)
                 .padding(.bottom, 40)
-                .frame(maxWidth: 1240, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { macDetailWidth = $0 }
@@ -446,9 +443,12 @@ struct RecipeDetailView: View {
             } else {
                 // Edge to edge, like a cookbook's opening photo; its height follows the pane
                 // so a wide window gets a generous picture without pushing the recipe away.
-                recipeHero(recipe)
-                    .frame(height: min(440, max(240, width * 0.4)))
+                // The photo sits in an overlay of a fixed-height spacer, so a filling image can
+                // never ask for more width than the pane has.
+                Color.clear
                     .frame(maxWidth: .infinity)
+                    .frame(height: min(440, max(240, width * 0.4)))
+                    .overlay { recipeHero(recipe) }
                     .clipped()
                     .overlay(alignment: .bottomLeading) {
                         macRecipeTitle(recipe)
@@ -523,7 +523,7 @@ struct RecipeDetailView: View {
             RecipeSection(title: "Notizen", text: recipe.notes)
             RecipeSection(title: "Nährwerte", text: recipe.nutritionText)
         }
-        .frame(maxWidth: 760, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 #endif
 
@@ -656,6 +656,34 @@ struct RecipeScalingCard: View {
     var body: some View {
         let servings = ScaledRecipeText.servings(servingsText, multiplier: multiplier)
         let scale = ScaledRecipeText.multiplier(multiplier)
+#if os(macOS)
+        // The text sits outside the Stepper so it shares the "Zutaten" heading's baseline; a
+        // Stepper reports no text baseline of its own.
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(servings ?? String(localized: "Menge"))
+            Text(verbatim: "·").foregroundStyle(RomanescoTheme.secondaryInk)
+            Text(scale).monospacedDigit()
+            Stepper("", value: $multiplier, in: 0.25...20, step: 0.25)
+                .labelsHidden()
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+                .padding(.leading, 2)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(servings ?? String(localized: "Menge"))
+        .accessibilityValue(RomanescoLocalization.format(
+            "recipe.scale.accessibilityValue",
+            table: "Generated",
+            scale
+        ))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: multiplier = min(20, multiplier + 0.25)
+            case .decrement: multiplier = max(0.25, multiplier - 0.25)
+            @unknown default: break
+            }
+        }
+        .accessibilityIdentifier("recipe.scale")
+#else
         Stepper(value: $multiplier, in: 0.25...20, step: 0.25) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) {
@@ -678,9 +706,6 @@ struct RecipeScalingCard: View {
             scale
         ))
         .accessibilityIdentifier("recipe.scale")
-#if os(macOS)
-        .controlSize(.regular)
-#else
         .padding(14)
         .background(RomanescoTheme.surface, in: RoundedRectangle(cornerRadius: 12))
         .overlay { RoundedRectangle(cornerRadius: 12).stroke(RomanescoTheme.divider, lineWidth: 1) }
@@ -696,22 +721,45 @@ struct ScaledIngredientSection: View {
     let measurementSystem: MeasurementSystem
     @Binding var convertToDefault: Bool
 
+    private var measurementToggle: some View {
+        MeasurementSystemToggleButton(
+            isConverted: $convertToDefault,
+            system: measurementSystem
+        )
+        .accessibilityIdentifier("recipe.convertMeasurements")
+    }
+
     var body: some View {
         if !recipe.rawIngredients.isEmpty {
             VStack(alignment: .leading, spacing: 9) {
+#if os(macOS)
+                // One line when the column allows it; otherwise the servings control moves
+                // under the heading instead of squeezing it.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Zutaten").font(RecipeSection.headingFont).fixedSize()
+                        RecipeScalingCard(servingsText: recipe.servingsText, multiplier: $multiplier)
+                            .fixedSize()
+                            .padding(.leading, 8)
+                        Spacer(minLength: 8)
+                        measurementToggle.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Zutaten").font(RecipeSection.headingFont).fixedSize()
+                            Spacer(minLength: 8)
+                            measurementToggle.fixedSize()
+                        }
+                        RecipeScalingCard(servingsText: recipe.servingsText, multiplier: $multiplier)
+                    }
+                }
+#else
                 HStack(alignment: .firstTextBaseline) {
                     Text("Zutaten").font(RecipeSection.headingFont)
-#if os(macOS)
-                    RecipeScalingCard(servingsText: recipe.servingsText, multiplier: $multiplier)
-                        .padding(.leading, 8)
-#endif
                     Spacer()
-                    MeasurementSystemToggleButton(
-                        isConverted: $convertToDefault,
-                        system: measurementSystem
-                    )
-                    .accessibilityIdentifier("recipe.convertMeasurements")
+                    measurementToggle
                 }
+#endif
                 ForEach(recipe.ingredientLines) { line in
                     if line.isHeading {
                         Text(line.rawText).font(.headline).padding(.top, 5)
@@ -756,38 +804,22 @@ enum ScaledRecipeText {
     static func servings(_ original: String, multiplier: Double) -> String? {
         let trimmed = RecipeYieldText.removingRepeatedCount(original.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !trimmed.isEmpty else { return nil }
-        guard let scaled = scaledStructuredServings(in: trimmed, multiplier: multiplier) else {
+        guard let scaled = RecipeYieldText.scaled(trimmed, by: multiplier) else {
             return trimmed
+        }
+        let number: (Double) -> String = {
+            $0.formatted(.number.locale(.autoupdatingCurrent).precision(.fractionLength(0...2)))
+        }
+        let quantity = number(scaled.lower) + (scaled.upper.map { "–" + number($0) } ?? "")
+        // An authored label ("pancakes", "Bleche") is user text: keep it as written.
+        if let label = scaled.label {
+            return "\(quantity) \(label)"
         }
         return RomanescoLocalization.format(
             scaled.isSingular ? "recipe.servings.one" : "recipe.servings.many",
             table: "Generated",
-            scaled.quantity
+            quantity
         )
-    }
-
-    private static func scaledStructuredServings(
-        in text: String,
-        multiplier: Double
-    ) -> (quantity: String, isSingular: Bool)? {
-        let pattern = #"^\s*(?:(?:servings?|serves|portions?|portionen|portion\(en\))\s*:?[ ]*)?([0-9]+(?:[.,][0-9]+)?)(?:\s*[-–—]\s*([0-9]+(?:[.,][0-9]+)?))?\s*,?\s*(?:servings?|portions?|portionen|portion\(en\))?\s*$"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let lowerRange = Range(match.range(at: 1), in: text),
-              let lower = Double(text[lowerRange].replacingOccurrences(of: ",", with: ".")) else { return nil }
-        let number: (Double) -> String = {
-            ($0 * multiplier).formatted(.number.locale(.autoupdatingCurrent).precision(.fractionLength(0...2)))
-        }
-        let scaledLower = lower * multiplier
-        var quantity = number(lower)
-        var isSingular = abs(scaledLower - 1) < 0.000_000_1
-        if match.range(at: 2).location != NSNotFound,
-           let upperRange = Range(match.range(at: 2), in: text),
-           let upper = Double(text[upperRange].replacingOccurrences(of: ",", with: ".")) {
-            quantity += "–" + number(upper)
-            isSingular = false
-        }
-        return (quantity, isSingular)
     }
 }
 
@@ -825,11 +857,14 @@ struct MacDirectionSteps: View {
                         Text(line).font(.headline).padding(.top, 6)
                     case .step(let line, let number, _):
                         HStack(alignment: .firstTextBaseline, spacing: 14) {
+                            // A small badge, so the step number never reads as part of the text.
                             Text(verbatim: "\(number)")
-                                .fontWeight(.semibold)
+                                .font(.subheadline.weight(.bold))
                                 .monospacedDigit()
-                                .foregroundStyle(RomanescoTheme.secondaryInk)
-                                .frame(minWidth: 22, alignment: .trailing)
+                                .foregroundStyle(RomanescoTheme.accent)
+                                .frame(width: 26, height: 26)
+                                .background(RomanescoTheme.wash, in: Circle())
+                                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
                                 .accessibilityHidden(true)
                             Text(line)
                                 .lineSpacing(3)
