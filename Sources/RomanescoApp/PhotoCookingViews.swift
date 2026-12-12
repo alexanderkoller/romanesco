@@ -162,15 +162,26 @@ struct LocalPhotoView: View {
             activeRequestID = requestID
             image = nil
             finishedLoading = false
+#if os(macOS)
+            PhotoLoadProbe.started += 1 // TEMP probe
+#endif
 
             let loaded = await LocalPhotoImagePipeline.shared.image(
                 assetHash: reference.assetHash,
                 mode: loadingMode,
                 store: model.photoStore
             )
-            guard !Task.isCancelled, activeRequestID == requestID else { return }
+            guard !Task.isCancelled, activeRequestID == requestID else {
+#if os(macOS)
+                PhotoLoadProbe.cancelled += 1 // TEMP probe
+#endif
+                return
+            }
             image = loaded?.image
             finishedLoading = true
+#if os(macOS)
+            PhotoLoadProbe.finished += 1 // TEMP probe
+#endif
         }
         .accessibilityLabel(reference.caption.isEmpty ? String(localized: "Rezeptfoto") : reference.caption)
     }
@@ -596,3 +607,8 @@ struct CookingModeView: View {
         return "\(servings) · \(scale) · \(units)"
     }
 }
+
+#if os(macOS)
+/// TEMP probe: counts photo loads to find a reload loop. Remove.
+@MainActor enum PhotoLoadProbe { static var started = 0; static var finished = 0; static var cancelled = 0 }
+#endif

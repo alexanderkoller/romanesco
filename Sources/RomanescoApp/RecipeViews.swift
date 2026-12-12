@@ -3,6 +3,8 @@ import RomanescoKit
 
 struct RecipeLibraryView: View {
     @EnvironmentObject private var model: AppModel
+    /// On the Mac the library selects the recipe shown beside it instead of pushing it.
+    var selection: Binding<UUID?>? = nil
     @State private var showNew = false
     @State private var showPaste = false
     @State private var showCategories = false
@@ -12,24 +14,58 @@ struct RecipeLibraryView: View {
         !model.query.text.isEmpty || !model.query.categoryIDs.isEmpty
     }
 
-    var body: some View {
-        List(model.libraryResults) { recipe in
-            NavigationLink(value: recipe.id) { RecipeRow(recipe: recipe) }
-                .listRowBackground(RomanescoTheme.surface)
-                // Plain lists draw a separator above the first row, right under the search field.
-                .listRowSeparator(recipe.id == model.libraryResults.first?.id ? .hidden : .automatic, edges: .top)
-                .accessibilityIdentifier("recipes.row.\(recipe.id.uuidString)")
-                .contextMenu {
-                    Button("Löschen", systemImage: "trash", role: .destructive) {
-                        recipePendingDeletion = recipe
-                    }
+    private func libraryRow<Content: View>(_ recipe: Recipe, @ViewBuilder content: () -> Content) -> some View {
+        content()
+            // Plain lists draw a separator above the first row, right under the search field.
+            .listRowSeparator(recipe.id == model.libraryResults.first?.id ? .hidden : .automatic, edges: .top)
+            .accessibilityIdentifier("recipes.row.\(recipe.id.uuidString)")
+            .contextMenu {
+                Button("Löschen", systemImage: "trash", role: .destructive) {
+                    recipePendingDeletion = recipe
                 }
-                // Deletion syncs to every device, so neither a full swipe nor the menu deletes
-                // without an explicit confirmation.
-                .swipeActions(allowsFullSwipe: false) {
-                    Button(role: .destructive) { recipePendingDeletion = recipe } label: { Label("Löschen", systemImage: "trash") }
-                }
+            }
+            // Deletion syncs to every device, so neither a full swipe nor the menu deletes
+            // without an explicit confirmation.
+            .swipeActions(allowsFullSwipe: false) {
+                Button(role: .destructive) { recipePendingDeletion = recipe } label: { Label("Löschen", systemImage: "trash") }
+            }
+    }
+
+    @ViewBuilder private var library: some View {
+#if os(macOS)
+        if let selection {
+            // System selection highlight; a custom row background would hide it.
+            List(model.libraryResults, selection: selection) { recipe in
+                libraryRow(recipe) { RecipeRow(recipe: recipe).tag(recipe.id) }
+            }
+            .listStyle(.inset(alternatesRowBackgrounds: false))
+            .scrollContentBackground(.hidden)
+            .background(RomanescoTheme.surface)
+        } else {
+            pushingLibrary
+                .romanescoPrimaryListPresentation()
+                .frame(maxWidth: 1_040)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
+#else
+        pushingLibrary
+            .romanescoPrimaryListPresentation()
+            .romanescoEdgeToEdgeListPresentation()
+#endif
+    }
+
+    private var pushingLibrary: some View {
+        List(model.libraryResults) { recipe in
+            libraryRow(recipe) {
+                NavigationLink(value: recipe.id) { RecipeRow(recipe: recipe) }
+                    .listRowBackground(RomanescoTheme.surface)
+            }
+        }
+        .romanescoScrollableBackground()
+    }
+
+    var body: some View {
+        library
         .confirmationDialog(
             Text("„\(recipePendingDeletion?.name ?? "")“ löschen?"),
             isPresented: Binding(
@@ -48,13 +84,6 @@ struct RecipeLibraryView: View {
         } message: { _ in
             Text("Das Rezept wird auf allen Geräten des Haushalts gelöscht.")
         }
-        .romanescoScrollableBackground()
-        .romanescoPrimaryListPresentation()
-        .romanescoEdgeToEdgeListPresentation()
-#if os(macOS)
-        .frame(maxWidth: 1_040)
-        .frame(maxWidth: .infinity, alignment: .leading)
-#endif
         .overlay {
             if model.libraryResults.isEmpty {
                 RomanescoEmptyState(
@@ -144,6 +173,34 @@ struct RecipeRow: View {
         )
     }
     var body: some View {
+#if os(macOS)
+        // A narrow library column beside the open recipe: one compact line of metadata.
+        // Stars use secondary ink so a long list stays within the green budget.
+        HStack(spacing: 10) {
+            RecipeImage(recipe: recipe, photoLoadingMode: .thumbnail(maxPixelSize: 160))
+                .frame(width: 52, height: 52)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(recipe.name).font(.title3.weight(.semibold)).lineLimit(2)
+                HStack(spacing: 6) {
+                    if recipe.rating > 0 {
+                        HStack(spacing: 1) {
+                            ForEach(0..<recipe.rating, id: \.self) { _ in Image(systemName: "star.fill") }
+                        }
+                        .font(.caption)
+                        .accessibilityHidden(true)
+                    }
+                    Text(displayedCategories).lineLimit(1)
+                }
+                .font(.body)
+                .foregroundStyle(RomanescoTheme.secondaryInk)
+            }
+        }
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilitySummary)
+#else
         HStack(spacing: 12) {
             RecipeImage(recipe: recipe, photoLoadingMode: .thumbnail(maxPixelSize: 256))
                 .frame(width: 72, height: 72)
@@ -158,8 +215,66 @@ struct RecipeRow: View {
         .padding(.vertical, 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilitySummary)
+#endif
     }
 }
+
+#if os(macOS)
+/// The library and the open recipe side by side, as in Mail or Notes, so the window's
+/// width shows a recipe instead of stretching single list rows across it.
+struct MacRecipeBrowser: View {
+    @EnvironmentObject private var model: AppModel
+    @Binding var selection: UUID?
+
+    /// The list keeps the width the user dragged it to. A plain HSplitView re-balanced its
+    /// divider whenever the opened recipe changed, so the split is drawn by hand.
+    @AppStorage("mac.recipeListWidth") private var listWidth: Double = 340
+    @State private var dragStartWidth: Double?
+
+    var body: some View {
+        HStack(spacing: 0) {
+            RecipeLibraryView(selection: $selection)
+                .frame(width: listWidth)
+            Rectangle()
+                .fill(RomanescoTheme.divider)
+                .frame(width: 1)
+                .frame(maxHeight: .infinity)
+                .overlay {
+                    // A wider, invisible grip than the hairline, with the system resize cursor.
+                    Color.clear
+                        .frame(width: 9)
+                        .contentShape(Rectangle())
+                        .pointerStyle(.columnResize)
+                        .gesture(
+                            DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                                .onChanged { value in
+                                    let start = dragStartWidth ?? listWidth
+                                    dragStartWidth = start
+                                    listWidth = min(520, max(260, start + value.translation.width))
+                                }
+                                .onEnded { _ in dragStartWidth = nil }
+                        )
+                }
+            Group {
+                if let selection {
+                    RecipeDetailView(recipeID: selection).id(selection)
+                } else {
+                    RomanescoTheme.canvas
+                }
+            }
+            .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .onAppear(perform: selectFirstIfNeeded)
+        .onChange(of: model.libraryResults.map(\.id)) { selectFirstIfNeeded() }
+    }
+
+    /// Keeps a recipe open: the first one listed when nothing (or a deleted recipe) is selected.
+    private func selectFirstIfNeeded() {
+        if let selection, model.recipes.contains(where: { $0.id == selection }) { return }
+        selection = model.libraryResults.first?.id
+    }
+}
+#endif
 
 struct RecipeImage: View {
     let recipe: Recipe
@@ -193,6 +308,9 @@ struct RecipeDetailView: View {
     }
     private var multiplier: Double { model.cookingScale(for: recipeID) }
     @State private var convertToDefault = true
+#if os(macOS)
+    @State private var macDetailWidth: CGFloat = 900
+#endif
     @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
     private var recipe: Recipe? { model.recipes.first { $0.id == recipeID } }
     var body: some View {
@@ -240,47 +358,19 @@ struct RecipeDetailView: View {
             if let recipe, !recipe.photos.isEmpty { RecipePhotoViewer(photos: recipe.photos) }
         }
     }
-    private func detail(_ recipe: Recipe) -> some View {
+    @ViewBuilder private func detail(_ recipe: Recipe) -> some View {
+#if os(macOS)
+        macDetail(recipe)
+#else
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-#if os(macOS)
-                if !recipe.photos.isEmpty {
-                    ZStack(alignment: .bottomLeading) {
-                        recipeHero(recipe)
-                        macRecipeTitle(recipe)
-                            .padding(24)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .foregroundStyle(RomanescoTheme.photoCaption)
-                            .background {
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: RomanescoTheme.photoShade.opacity(0), location: 0),
-                                        .init(color: RomanescoTheme.photoShade.opacity(0.72), location: 0.45),
-                                        .init(color: RomanescoTheme.photoShade.opacity(0.88), location: 1)
-                                    ],
-                                    startPoint: .top, endPoint: .bottom
-                                )
-                                .padding(.top, -56)
-                            }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }
-#else
                 recipeHero(recipe)
-#endif
                 VStack(alignment: .leading, spacing: 18) {
-#if os(macOS)
-                    if recipe.photos.isEmpty { macRecipeTitle(recipe) }
-                    metadata(recipe)
-                    if !recipe.descriptionText.isEmpty { Text(recipe.descriptionText).foregroundStyle(RomanescoTheme.secondaryInk) }
-                    if recipe.rawIngredients.isEmpty { scalingControl(recipe) }
-#else
                     Text(recipe.name).font(.largeTitle.bold()).accessibilityIdentifier("recipe.title")
                     if !recipe.descriptionText.isEmpty { Text(recipe.descriptionText).foregroundStyle(RomanescoTheme.secondaryInk) }
                     scalingControl(recipe)
                     categorySummary(recipe)
                     metadata(recipe)
-#endif
                     ScaledIngredientSection(
                         recipe: recipe,
                         multiplier: multiplierBinding,
@@ -297,7 +387,145 @@ struct RecipeDetailView: View {
             .romanescoRecipeDetailContainer()
         }
         .background(RomanescoTheme.canvas)
+#endif
     }
+
+#if os(macOS)
+    /// The Mac recipe page: a full-width photo header, then ingredients beside the
+    /// directions, the way a cookbook spread reads, so a wide window shows the whole recipe
+    /// at once instead of one narrow column. Narrow panes stack the two.
+    private func macDetail(_ recipe: Recipe) -> some View {
+        let width = macDetailWidth
+        let sideBySide = width >= 760
+        let inset: CGFloat = width >= 1000 ? 48 : 32
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                macHeader(recipe, width: width, inset: inset)
+                VStack(alignment: .leading, spacing: 28) {
+                    if recipe.photos.isEmpty == false || !metadataValues(recipe).isEmpty || recipe.sourceURL != nil {
+                        macFacts(recipe)
+                    }
+                    if !recipe.descriptionText.isEmpty {
+                        Text(recipe.descriptionText)
+                            .foregroundStyle(RomanescoTheme.secondaryInk)
+                            .frame(maxWidth: 720, alignment: .leading)
+                    }
+                    if recipe.rawIngredients.isEmpty { scalingControl(recipe) }
+                    if sideBySide {
+                        HStack(alignment: .top, spacing: 40) {
+                            macIngredients(recipe)
+                                .frame(width: min(400, max(300, width * 0.36)))
+                            macMethod(recipe)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    } else {
+                        macIngredients(recipe)
+                        macMethod(recipe)
+                    }
+                }
+                // The Mac's 13 pt body is too small to cook from; 15 pt reads at arm's length.
+                .font(.title3)
+                .padding(.horizontal, inset)
+                .padding(.top, 24)
+                .padding(.bottom, 40)
+                .frame(maxWidth: 1240, alignment: .leading)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { macDetailWidth = $0 }
+        .background(RomanescoTheme.canvas)
+    }
+
+    private func macHeader(_ recipe: Recipe, width: CGFloat, inset: CGFloat) -> some View {
+        Group {
+            if recipe.photos.isEmpty {
+                macRecipeTitle(recipe)
+                    .foregroundStyle(RomanescoTheme.primaryInk)
+                    .padding(.horizontal, inset)
+                    .padding(.top, 28)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                // Edge to edge, like a cookbook's opening photo; its height follows the pane
+                // so a wide window gets a generous picture without pushing the recipe away.
+                recipeHero(recipe)
+                    .frame(height: min(440, max(240, width * 0.4)))
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+                    .overlay(alignment: .bottomLeading) {
+                        macRecipeTitle(recipe)
+                            .padding(.horizontal, inset)
+                            .padding(.top, 72)
+                            .padding(.bottom, 24)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .foregroundStyle(RomanescoTheme.photoCaption)
+                            .background {
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: RomanescoTheme.photoShade.opacity(0), location: 0),
+                                        .init(color: RomanescoTheme.photoShade.opacity(0.62), location: 0.55),
+                                        .init(color: RomanescoTheme.photoShade.opacity(0.8), location: 1)
+                                    ],
+                                    startPoint: .top, endPoint: .bottom
+                                )
+                                .allowsHitTesting(false)
+                            }
+                    }
+            }
+        }
+    }
+
+    private func metadataValues(_ recipe: Recipe) -> [(String, String)] {
+        [
+            (String(localized: "Vorbereitung"), RecipeDurationFormatting.displayText(recipe.prepTimeText, locale: RomanescoLocalization.locale)),
+            (String(localized: "Kochen"), RecipeDurationFormatting.displayText(recipe.cookTimeText, locale: RomanescoLocalization.locale)),
+            (String(localized: "Gesamt"), RecipeDurationFormatting.displayText(recipe.totalTimeText, locale: RomanescoLocalization.locale))
+        ].filter { !$0.1.isEmpty }
+    }
+
+    /// Times and the source on one quiet line under the photo, instead of a boxed table.
+    private func macFacts(_ recipe: Recipe) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 28) {
+            ForEach(metadataValues(recipe), id: \.0) { title, value in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(title).foregroundStyle(RomanescoTheme.secondaryInk)
+                    Text(value).fontWeight(.semibold).foregroundStyle(RomanescoTheme.primaryInk)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Spacer(minLength: 12)
+            if let url = recipe.sourceURL {
+                Link(destination: url) {
+                    Label(recipe.sourceName.isEmpty ? String(localized: "Quelle öffnen") : recipe.sourceName, systemImage: "safari")
+                        .lineLimit(1)
+                }
+                .foregroundStyle(RomanescoTheme.secondaryInk)
+                .help(url.absoluteString)
+            }
+        }
+        .font(.body)
+    }
+
+    private func macIngredients(_ recipe: Recipe) -> some View {
+        ScaledIngredientSection(
+            recipe: recipe,
+            multiplier: multiplierBinding,
+            measurementSystem: measurementSystem,
+            convertToDefault: $convertToDefault
+        )
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RomanescoTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(RomanescoTheme.divider) }
+    }
+
+    private func macMethod(_ recipe: Recipe) -> some View {
+        VStack(alignment: .leading, spacing: 32) {
+            MacDirectionSteps(text: recipe.directions)
+            RecipeSection(title: "Notizen", text: recipe.notes)
+            RecipeSection(title: "Nährwerte", text: recipe.nutritionText)
+        }
+        .frame(maxWidth: 760, alignment: .leading)
+    }
+#endif
 
     private func scalingControl(_ recipe: Recipe) -> some View {
         RecipeScalingCard(servingsText: recipe.servingsText, multiplier: multiplierBinding)
@@ -472,7 +700,7 @@ struct ScaledIngredientSection: View {
         if !recipe.rawIngredients.isEmpty {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Zutaten").font(.title2.bold())
+                    Text("Zutaten").font(RecipeSection.headingFont)
 #if os(macOS)
                     RecipeScalingCard(servingsText: recipe.servingsText, multiplier: $multiplier)
                         .padding(.leading, 8)
@@ -563,9 +791,67 @@ enum ScaledRecipeText {
     }
 }
 
+#if os(macOS)
+/// Directions as numbered steps, one per paragraph. A short line ending in a colon
+/// ("For the sauce:") is a subheading and is not numbered.
+struct MacDirectionSteps: View {
+    let text: String
+
+    private enum Part: Identifiable {
+        case heading(String, Int)
+        case step(String, number: Int, index: Int)
+        var id: Int { switch self { case .heading(_, let index), .step(_, _, let index): index } }
+    }
+
+    private var parts: [Part] {
+        var number = 0
+        return RecipeDirectionFormatting.withBlankLines(text)
+            .components(separatedBy: "\n\n")
+            .enumerated()
+            .map { index, paragraph in
+                if paragraph.hasSuffix(":"), paragraph.count <= 60 { return .heading(paragraph, index) }
+                number += 1
+                return .step(paragraph, number: number, index: index)
+            }
+    }
+
+    var body: some View {
+        if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Zubereitung").font(RecipeSection.headingFont)
+                ForEach(parts) { part in
+                    switch part {
+                    case .heading(let line, _):
+                        Text(line).font(.headline).padding(.top, 6)
+                    case .step(let line, let number, _):
+                        HStack(alignment: .firstTextBaseline, spacing: 14) {
+                            Text(verbatim: "\(number)")
+                                .fontWeight(.semibold)
+                                .monospacedDigit()
+                                .foregroundStyle(RomanescoTheme.secondaryInk)
+                                .frame(minWidth: 22, alignment: .trailing)
+                                .accessibilityHidden(true)
+                            Text(line)
+                                .lineSpacing(3)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+#endif
+
 struct RecipeSection: View {
     let title: String; let text: String
-    var body: some View { if !text.isEmpty { VStack(alignment: .leading, spacing: 8) { Text(LocalizedStringKey(title)).font(.title2.bold()); Text(text).textSelection(.enabled) } } }
+#if os(macOS)
+    static let headingFont = Font.title.bold()
+#else
+    static let headingFont = Font.title2.bold()
+#endif
+    var body: some View { if !text.isEmpty { VStack(alignment: .leading, spacing: 8) { Text(LocalizedStringKey(title)).font(Self.headingFont); Text(text).textSelection(.enabled) } } }
 }
 
 struct RecipeEditorView: View {

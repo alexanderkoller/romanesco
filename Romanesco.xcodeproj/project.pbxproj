@@ -62,6 +62,7 @@
 		3CA55F0A828968599A1659D0 /* ShoppingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 441B78969593D295C7A8852F /* ShoppingViews.swift */; };
 		3D9FD6B5956F3AFE6C7FEC75 /* IntegrityRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11E31C3265174823E286906A /* IntegrityRegressionTests.swift */; };
 		3F860234CA144A1A9CC377C9 /* ImportArchiveAdversarialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E956CB1E6513A620E724BE2A /* ImportArchiveAdversarialTests.swift */; };
+		41EC01133F3F2EEB3862E594 /* MacWindowSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14D0715169DE1116C25E8115 /* MacWindowSnapshot.swift */; };
 		452703915F73F502A70C7AA5 /* ApplicationStorageDirectoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FB3CE1180741F1B40A2057B /* ApplicationStorageDirectoryTests.swift */; };
 		45416C387C022858CDFCA594 /* CoreDataCollectionStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F0D90482A915CE1AE759B7 /* CoreDataCollectionStorage.swift */; };
 		455A10C61C2A4CD98093F65F /* EnsemblesReplicationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2395A5EB16ADB17A8F424949 /* EnsemblesReplicationTests.swift */; };
@@ -182,6 +183,7 @@
 		E16C1C99A65FA3236F201D2E /* CupWeightInference.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69A440567929E5DC1188BD56 /* CupWeightInference.swift */; };
 		E1B0FC264B95D66CAEA1C58F /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 2425240EB9F9B7B97F9DDB5F /* PrivacyInfo.xcprivacy */; };
 		E3CA18E9E6F5E6FF9C975920 /* CoreDataCollectionStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F0D90482A915CE1AE759B7 /* CoreDataCollectionStorage.swift */; };
+		E6626609A70B0FA9C06AEEA1 /* MacWindowSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14D0715169DE1116C25E8115 /* MacWindowSnapshot.swift */; };
 		E833B128C426FE06625325C4 /* Import.swift in Sources */ = {isa = PBXBuildFile; fileRef = 792E3234F02D7EC1E9B700FB /* Import.swift */; };
 		EA33008EB331E6B0FF0ADF5C /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABF70742F94D51BF326BE831 /* RootView.swift */; };
 		EA372E279DB21A912EA16E60 /* Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 799EAE2348BC2A0DB08EF2ED /* Sync.swift */; };
@@ -288,6 +290,7 @@
 		11D65E02C14684DD48C6DFB8 /* PortableExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortableExport.swift; sourceTree = "<group>"; };
 		11E31C3265174823E286906A /* IntegrityRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntegrityRegressionTests.swift; sourceTree = "<group>"; };
 		122AB0FFA990CA8A6E0E8511 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		14D0715169DE1116C25E8115 /* MacWindowSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacWindowSnapshot.swift; sourceTree = "<group>"; };
 		187B29C9F4517D5D38B95DC8 /* HouseholdViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseholdViews.swift; sourceTree = "<group>"; };
 		1A2E3A01FFB380E3BC6852A7 /* MacEntitlementsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEntitlementsTests.swift; sourceTree = "<group>"; };
 		1A710FE89351DBB88D863FAC /* Measurements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Measurements.swift; sourceTree = "<group>"; };
@@ -458,6 +461,7 @@
 				47E4BB8CF24511A4F4C91380 /* ImportCategoryViews.swift */,
 				CDDCA7D8227C0B7E383F07C8 /* Info.plist */,
 				59ECA9B39904CC19BE2994E2 /* Localizable.xcstrings */,
+				14D0715169DE1116C25E8115 /* MacWindowSnapshot.swift */,
 				11BC755CCE52D3813607AB2A /* MeasurementReviewViews.swift */,
 				A86272DB9C347B213D7E5CD6 /* PhotoCookingViews.swift */,
 				5D7F4E17840449B76E98CFE4 /* PlanningViews.swift */,
@@ -931,6 +935,7 @@
 				8EBBA9A379C277EA57EA845F /* CupWeightInference.swift in Sources */,
 				780F07FA7ADE571047D5CCFF /* HouseholdViews.swift in Sources */,
 				8A51CFB20B9E30E70A0A5A4C /* ImportCategoryViews.swift in Sources */,
+				41EC01133F3F2EEB3862E594 /* MacWindowSnapshot.swift in Sources */,
 				EE960F12130432B7E4044B57 /* MeasurementReviewViews.swift in Sources */,
 				705B2E603014DF1F63E5DF9E /* PhotoCookingViews.swift in Sources */,
 				B85A99E4784C35BD6577E012 /* PlanningViews.swift in Sources */,
@@ -987,6 +992,7 @@
 				E16C1C99A65FA3236F201D2E /* CupWeightInference.swift in Sources */,
 				38F29D71139E4A21A234B8A7 /* HouseholdViews.swift in Sources */,
 				8240A58C104D01FFED3462F4 /* ImportCategoryViews.swift in Sources */,
+				E6626609A70B0FA9C06AEEA1 /* MacWindowSnapshot.swift in Sources */,
 				BF357002545E3DF2137BE9DA /* MeasurementReviewViews.swift in Sources */,
 				D4587CC705DEAAA32985C2EC /* PhotoCookingViews.swift in Sources */,
 				0238CEF46E1ABE5329569E98 /* PlanningViews.swift in Sources */,

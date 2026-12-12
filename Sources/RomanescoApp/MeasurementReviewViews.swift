@@ -365,6 +365,11 @@ private struct ReferenceIngredientPicker: View {
             .romanescoInlineNavigationTitle()
             .toolbar { Button("Abbrechen") { dismiss() } }
         }
+#if os(macOS)
+        // A Mac sheet sizes to its content's ideal size, and a List has none: without a frame
+        // the sheet collapsed to its search field and showed no ingredients at all.
+        .frame(minWidth: 420, idealWidth: 480, minHeight: 440, idealHeight: 560)
+#endif
     }
 
     private var profiles: [IngredientCupReferenceProfile] {

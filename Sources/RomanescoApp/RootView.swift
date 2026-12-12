@@ -9,7 +9,14 @@ struct RootView: View {
     @State private var selectedTab = RootTab.recipes
     @State private var recipePath: [UUID] = []
 
+#if os(macOS)
+    @ObservedObject private var snapshot = MacSnapshotDriver.shared
+#endif
+
     private var preferredAppearance: ColorScheme? {
+#if os(macOS)
+        if let override = snapshot.colorScheme { return override }
+#endif
         if appearance == "light" { return .light }
         if appearance == "dark" { return .dark }
         return nil
@@ -200,67 +207,43 @@ private struct MacRootNavigationView: View {
 
     @State private var selection: Destination? = .recipes
     @State private var recipePath: [UUID] = []
+    @State private var selectedRecipeID: UUID?
 
     var body: some View {
         NavigationSplitView {
-            VStack(spacing: 0) {
-                HStack(spacing: 12) {
-                    RomanescoBrandMark(size: 40)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Romanesco")
-                            .font(.headline)
-                            .foregroundStyle(RomanescoTheme.primaryInk)
-                        Text(model.household?.name ?? String(localized: "Meine Sammlung"))
-                            .font(.caption)
-                            .foregroundStyle(RomanescoTheme.secondaryInk)
-                            .lineLimit(1)
+            // A native sidebar: system material, selection and type. The collection name is
+            // the section heading, as in Mail or Notes.
+            List(selection: $selection) {
+                Section {
+                    ForEach(Destination.allCases) { destination in
+                        Label {
+                            Text(destination.title)
+                        } icon: {
+                            // Palette, not the system accent: green marks only the current place.
+                            Image(systemName: destination.systemImage)
+                                .foregroundStyle(selection == destination ? RomanescoTheme.accent : RomanescoTheme.secondaryInk)
+                        }
+                            .tag(destination)
+                            .accessibilityIdentifier("tab.\(destination.rawValue)")
                     }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 14)
-                .padding(.top, 14)
-                .padding(.bottom, 12)
-
-                Divider()
-                    .overlay(RomanescoTheme.divider)
-                    .padding(.horizontal, 12)
-
-                List(Destination.allCases, selection: $selection) { destination in
-                    HStack(spacing: 11) {
-                        Image(systemName: destination.systemImage)
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(
-                                selection == destination
-                                    ? RomanescoTheme.accent
-                                    : RomanescoTheme.secondaryInk
-                            )
-                            .frame(width: 30, height: 30)
-                            .background(
-                                selection == destination ? RomanescoTheme.wash : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            )
-                        Text(destination.title)
-                            .foregroundStyle(RomanescoTheme.primaryInk)
-                        Spacer(minLength: 0)
+                } header: {
+                    if let name = model.household?.name {
+                        Text(verbatim: name)
+                    } else {
+                        Text("Meine Sammlung")
                     }
-                    .contentShape(Rectangle())
-                    .padding(.vertical, 2)
-                    .tag(destination)
-                    .accessibilityIdentifier("tab.\(destination.rawValue)")
                 }
-                .listStyle(.sidebar)
-                .scrollContentBackground(.hidden)
             }
-            .background(RomanescoTheme.surface)
-            .navigationSplitViewColumnWidth(min: 210, ideal: 232, max: 280)
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 260)
         } detail: {
             NavigationStack(path: $recipePath) {
                 switch selection ?? .recipes {
-                case .recipes: RecipeLibraryView()
+                case .recipes: MacRecipeBrowser(selection: $selectedRecipeID)
                 case .planning:
                     PlanningView { recipeID in
                         selection = .recipes
-                        recipePath = [recipeID]
+                        selectedRecipeID = recipeID
                     }
                 case .shopping: ShoppingView()
                 }
@@ -271,6 +254,16 @@ private struct MacRootNavigationView: View {
         .frame(minWidth: 900, minHeight: 620)
         .onChange(of: selection) {
             if selection != .recipes { recipePath.removeAll() }
+        }
+        .onReceive(MacSnapshotDriver.shared.$destination) { name in
+            guard let name else { return }
+            if let destination = Destination(rawValue: name) {
+                selection = destination
+            } else if name == "recipe", let recipe = model.libraryResults.first ?? model.recipes.first {
+                // A recipe detail page: the first recipe of the library as listed.
+                selection = .recipes
+                selectedRecipeID = recipe.id
+            }
         }
     }
 }

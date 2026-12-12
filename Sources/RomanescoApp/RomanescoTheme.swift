@@ -152,14 +152,9 @@ extension View {
     @ViewBuilder
     func romanescoRecipeHeroPresentation() -> some View {
 #if os(macOS)
-        frame(maxWidth: .infinity)
-            .frame(height: 360)
+        // The Mac page sizes the edge-to-edge header itself; the photo just fills it.
+        frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(RomanescoTheme.divider, lineWidth: 1)
-            }
 #else
         frame(maxWidth: .infinity)
             .frame(height: 220)

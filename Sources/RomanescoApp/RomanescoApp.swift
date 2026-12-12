@@ -156,6 +156,9 @@ struct RomanescoApp: App {
                 Task { await model.receiveCloudShareInvitation(metadata) }
             }
         }
+#if os(macOS)
+        .task { await MacSnapshotDriver.shared.runIfRequested(model) }
+#endif
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             model.scheduleAutomaticCloudRefresh()

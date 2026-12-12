@@ -158,7 +158,10 @@ for var item in try await repository.fetchShoppingItems() {
 
 let items = try await repository.fetchShoppingItems()
 print("showcase: \(recipes.count) recipes, \(library.weekPlan.count) meals, \(items.count) shopping items")
-for item in items.sorted(by: { $0.aisle.rawValue < $1.aisle.rawValue }) {
-    print("  [\(item.aisle.rawValue)] \(item.displayText)")
+// The per-item list is only for checking aisle assignments: SHOWCASE_VERBOSE=1 prints it.
+if ProcessInfo.processInfo.environment["SHOWCASE_VERBOSE"] == "1" {
+    for item in items.sorted(by: { $0.aisle.rawValue < $1.aisle.rawValue }) {
+        print("  [\(item.aisle.rawValue)] \(item.displayText)")
+    }
 }
 if !stranded.isEmpty { fail("items without an aisle (add aisleOverrides): \(stranded)") }

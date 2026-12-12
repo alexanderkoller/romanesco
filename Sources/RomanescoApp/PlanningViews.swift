@@ -6,17 +6,23 @@ struct PlanningView: View {
     @AppStorage(MealPlanningPreferenceKeys.weekStart)
     private var weekStartRawValue = MealPlanningWeekStart.defaultValue.rawValue
     @State private var weekStart: LocalDate
+    /// A meal just dropped on another day, shown there until the repository confirms the move.
+    @State private var pendingMove: MealEntry?
 #if os(iOS)
     @StateObject private var drag = WeeklyMealDrag()
-    @State private var pendingMove: MealEntry?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorSchemeContrast) private var contrast
 #else
     @State private var macDayFrames: [LocalDate: CGRect] = [:]
+    @State private var macCardFrames: [EntityID: CGRect] = [:]
+    @State private var macDropSlotFrame: CGRect?
     @State private var macViewportSize: CGSize = .zero
-    @GestureState private var macDrag: MacMealDrag?
+    @State private var macDrag: MacMealDrag?
     @State private var hoveredMealID: EntityID?
+    @State private var selectedMealID: EntityID?
+    @State private var selectedDay: LocalDate?
+    @FocusState private var weekFocused: Bool
     private static let macWeekCoordinates = "planning.week"
 #endif
     let openRecipe: (UUID) -> Void
@@ -122,6 +128,9 @@ struct PlanningView: View {
 #if os(macOS)
     /// The week as a calendar's week view: one column per day under a header row,
     /// separated by hairlines that run the full height, with each meal as a photo card.
+    ///
+    /// Like a calendar, a click selects a card (or a day), a double click opens the recipe,
+    /// ← and → page by week, and Edit's Cut, Copy, Paste and Delete act on the selection.
     private var macWeek: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
@@ -144,12 +153,14 @@ struct PlanningView: View {
             .coordinateSpace(name: Self.macWeekCoordinates)
             .onGeometryChange(for: CGSize.self, of: { $0.size }) { macViewportSize = $0 }
             .onPreferenceChange(MacPlannerDayFrames.self) { macDayFrames = $0 }
+            .onPreferenceChange(MacPlannerCardFrames.self) { macCardFrames = $0 }
+            .onPreferenceChange(MacPlannerDropSlotFrame.self) { macDropSlotFrame = $0 }
+            .overlay(alignment: .topLeading) { macLiftedCard }
         }
         .background {
-            // Column rules and the drop highlight span header and body alike.
             HStack(spacing: 0) {
                 ForEach(days, id: \.self) { day in
-                    (macDrag?.destination == day ? RomanescoTheme.wash : Color.clear)
+                    (isDaySelected(day) ? RomanescoTheme.secondaryInk.opacity(0.06) : Color.clear)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .overlay(alignment: .trailing) {
                             if day != days.last {
@@ -160,6 +171,38 @@ struct PlanningView: View {
             }
             .background(RomanescoTheme.surface)
         }
+        .pointerStyle(macDrag == nil ? nil : .grabActive)
+        .focusable()
+        .focusEffectDisabled()
+        .focused($weekFocused)
+        .onAppear { weekFocused = true }
+        .task(id: macCardFrames.count) {
+            guard MacSnapshotDriver.shared.plannerPose != nil else { return }
+            // Pose only once layout has settled, so the lifted card copies its final frame.
+            try? await Task.sleep(for: .milliseconds(800))
+            await applySnapshotPose()
+        }
+        .onKeyPress(.leftArrow) { moveWeek(-1); return .handled }
+        .onKeyPress(.rightArrow) { moveWeek(1); return .handled }
+        .onKeyPress(.return) {
+            guard let meal = selectedMeal else { return .ignored }
+            openIfPossible(meal)
+            return .handled
+        }
+        .onKeyPress(.escape) {
+            guard selectedMealID != nil || selectedDay != nil else { return .ignored }
+            selectedMealID = nil
+            selectedDay = nil
+            return .handled
+        }
+        .onCopyCommand { copySelectedMeal() }
+        .onCutCommand {
+            let items = copySelectedMeal()
+            if let meal = selectedMeal { deleteSelected(meal) }
+            return items
+        }
+        .onPasteCommand(of: [.plainText]) { _ in pasteMeal() }
+        .onDeleteCommand { if let meal = selectedMeal { deleteSelected(meal) } }
     }
 
     private func macCalendarHeader(_ day: LocalDate) -> some View {
@@ -191,23 +234,48 @@ struct PlanningView: View {
         .accessibilityIdentifier("planning.dayHeader.\(day.description)")
     }
 
+    /// Columns under about 125 pt (a narrow window) tighten cards so titles wrap at words.
+    private var macCompactColumns: Bool { macViewportSize.width > 0 && macViewportSize.width / 7 < 125 }
+    private static let macCardRadius: CGFloat = 8
+
+    private var selectedMeal: MealEntry? {
+        selectedMealID.flatMap { id in model.meals.first { $0.id == id } }
+    }
+
+    private func isDaySelected(_ day: LocalDate) -> Bool {
+        selectedMealID == nil && selectedDay == day && macDrag == nil
+    }
+
     private func macCalendarDay(_ day: LocalDate) -> some View {
         let meals = orderedMeals(on: day)
+        let isDropTarget = macDrag?.destination == day
         return VStack(alignment: .leading, spacing: 8) {
             ForEach(meals) { meal in
                 macCalendarCard(meal)
             }
-            if meals.isEmpty, macDrag?.destination == day {
-                Text("Mahlzeit hier ablegen")
-                    .font(.body)
-                    .foregroundStyle(RomanescoTheme.accent)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 12)
+            // As on the iPhone, the day under the pointer shows a card-shaped slot at its end:
+            // that is where the meal lands, wherever in the day it is released.
+            if isDropTarget, let drag = macDrag {
+                macDropSlot(height: drag.origin.height, highlighted: true)
+                    .background {
+                        GeometryReader { geometry in
+                            Color.clear.preference(
+                                key: MacPlannerDropSlotFrame.self,
+                                value: geometry.frame(in: .named(Self.macWeekCoordinates))
+                            )
+                        }
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
             }
         }
-        .padding(8)
+        .padding(macCompactColumns ? 5 : 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .contentShape(Rectangle())
+        .onTapGesture {
+            selectedMealID = nil
+            selectedDay = day
+            weekFocused = true
+        }
         .background {
             GeometryReader { geometry in
                 Color.clear.preference(
@@ -220,53 +288,206 @@ struct PlanningView: View {
         .accessibilityIdentifier(meals.isEmpty ? "planning.emptySlot.\(day.description)" : "planning.day.\(day.description)")
     }
 
-    private func macCalendarCard(_ meal: MealEntry) -> some View {
-        let card = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        let recipeID = meal.recipeID.flatMap { id in model.recipes.contains { $0.id == id } ? id : nil }
-        let hovered = hoveredMealID == meal.id && macDrag == nil
-        return Button {
-            if let recipeID { open(meal, recipeID: recipeID) }
-        } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                // A fixed photo height keeps cards in neighbouring days level.
-                Color.clear
-                    .frame(height: 84)
-                    .overlay { macMealPhoto(meal) }
-                    .clipped()
-                Text(meal.recipeTitleSnapshot)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(RomanescoTheme.primaryInk)
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 6)
-            }
-            .background(RomanescoTheme.canvas)
-            .clipShape(card)
+    private func macDropSlot(height: CGFloat, highlighted: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Self.macCardRadius, style: .continuous)
+        return shape
+            .fill(highlighted ? RomanescoTheme.wash : Color.clear)
             .overlay {
-                card.strokeBorder(hovered ? RomanescoTheme.secondaryInk.opacity(0.6) : RomanescoTheme.divider)
-                    .allowsHitTesting(false)
+                shape.strokeBorder(
+                    highlighted ? RomanescoTheme.accent : RomanescoTheme.divider,
+                    style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])
+                )
+            }
+            .frame(height: height)
+            .accessibilityHidden(true)
+    }
+
+    /// The card's look alone, shared by the resting card and the lifted copy that follows the pointer.
+    private func macCardFace(_ meal: MealEntry) -> some View {
+        let card = RoundedRectangle(cornerRadius: Self.macCardRadius, style: .continuous)
+        return VStack(alignment: .leading, spacing: 0) {
+            // The photo keeps its 4:3 shape at every column width.
+            Color.clear
+                .aspectRatio(4 / 3, contentMode: .fit)
+                .overlay { macMealPhoto(meal) }
+                .clipped()
+            Text(meal.recipeTitleSnapshot)
+                .font(macCompactColumns ? .callout.weight(.medium) : .body.weight(.medium))
+                .foregroundStyle(RomanescoTheme.primaryInk)
+                .lineLimit(3)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, macCompactColumns ? 5 : 7)
+                .padding(.vertical, macCompactColumns ? 5 : 6)
+        }
+        .background(RomanescoTheme.canvas)
+        .clipShape(card)
+        .overlay { card.strokeBorder(RomanescoTheme.divider) }
+    }
+
+    private func macCalendarCard(_ meal: MealEntry) -> some View {
+        let card = RoundedRectangle(cornerRadius: Self.macCardRadius, style: .continuous)
+        let isSelected = selectedMealID == meal.id
+        let isLifted = macDrag?.meal.id == meal.id
+        let hovered = hoveredMealID == meal.id && macDrag == nil && !isSelected
+        let canOpen = recipeID(for: meal) != nil
+        return macCardFace(meal)
+            .overlay {
+                if isSelected {
+                    card.strokeBorder(RomanescoTheme.primaryInk, lineWidth: 2)
+                } else if hovered {
+                    card.strokeBorder(RomanescoTheme.secondaryInk.opacity(0.6))
+                }
+            }
+            // One layer, so the card dims, lifts and highlights as a single object.
+            .compositingGroup()
+            .opacity(isLifted ? 0 : 1)
+            .overlay {
+                // The lifted card leaves its own outline behind; while the pointer is over no
+                // other day, that outline is the drop zone and releasing puts the meal back.
+                if isLifted { macDropSlot(height: macDrag?.origin.height ?? 0, highlighted: macDrag?.destination == nil) }
             }
             .contentShape(card)
+            .background {
+                GeometryReader { geometry in
+                    Color.clear.preference(
+                        key: MacPlannerCardFrames.self,
+                        value: [meal.id: geometry.frame(in: .named(Self.macWeekCoordinates))]
+                    )
+                }
+            }
+            .onHover { inside in
+                if inside { hoveredMealID = meal.id } else if hoveredMealID == meal.id { hoveredMealID = nil }
+            }
+            .gesture(macMealDrag(meal))
+            .onTapGesture(count: 2) { openIfPossible(meal) }
+            .simultaneousGesture(TapGesture().onEnded { select(meal) })
+            .contextMenu { macMealMenu(meal) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: meal.recipeTitleSnapshot))
+            .accessibilityValue(PlanningCalendar.fullDayFormatter.string(from: meal.date.date(in: .current)))
+            .accessibilityHint(canOpen ? String(localized: "Rezept öffnen") : "")
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityIdentifier("planning.meal.\(meal.id.uuidString)")
+            .accessibilityAction { openIfPossible(meal) }
+            .accessibilityAction(named: Text("Auf vorherigen Tag verschieben")) {
+                move(meal, to: PlanningCalendar.adding(days: -1, to: meal.date))
+            }
+            .accessibilityAction(named: Text("Auf nächsten Tag verschieben")) {
+                move(meal, to: PlanningCalendar.adding(days: 1, to: meal.date))
+            }
+    }
+
+    /// The copy of the dragged card that follows the pointer, raised above the week.
+    @ViewBuilder private var macLiftedCard: some View {
+        if let drag = macDrag {
+            macCardFace(drag.meal)
+                .frame(width: drag.origin.width, height: drag.origin.height)
+                .scaleEffect(drag.isLifted ? 1.04 : 1)
+                .shadow(color: RomanescoTheme.photoShade.opacity(drag.isLifted ? 0.22 : 0), radius: 12, y: 6)
+                .offset(x: drag.origin.minX + drag.translation.width,
+                        y: drag.origin.minY + drag.translation.height)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
-        .buttonStyle(.plain)
-        .onHover { inside in
-            if inside { hoveredMealID = meal.id } else if hoveredMealID == meal.id { hoveredMealID = nil }
+    }
+
+    /// Snapshot mode only: shows selection or a drag in progress, which need a pointer otherwise.
+    private func applySnapshotPose() async {
+        guard let pose = MacSnapshotDriver.shared.plannerPose, macDrag == nil,
+              let meal = days.lazy.flatMap({ orderedMeals(on: $0) }).first,
+              let origin = macCardFrames[meal.id] else { return }
+        if pose == "photos" { // TEMP probe
+            for second in [2, 4] {
+                try? await Task.sleep(for: .seconds(2))
+                MacSnapshotDriver.shared.note("t=\(second)s photo loads started=\(PhotoLoadProbe.started) finished=\(PhotoLoadProbe.finished) cancelled=\(PhotoLoadProbe.cancelled)")
+            }
+            return
         }
-        .accessibilityLabel(Text(verbatim: meal.recipeTitleSnapshot))
-        .accessibilityValue(PlanningCalendar.fullDayFormatter.string(from: meal.date.date(in: .current)))
-        .accessibilityHint(recipeID == nil ? "" : String(localized: "Rezept öffnen"))
-        .accessibilityIdentifier("planning.meal.\(meal.id.uuidString)")
-        .accessibilityAction(named: Text("Auf vorherigen Tag verschieben")) {
-            move(meal, to: PlanningCalendar.adding(days: -1, to: meal.date))
+        if pose != "paste" { select(meal) }
+        if pose == "paste" {
+            // Real clicks, the way a person works: sidebar row, a card, Copy, an empty day, Paste.
+            let driver = MacSnapshotDriver.shared
+            selectedMealID = nil
+            let card = origin
+            await driver.click(atTopLeft: CGPoint(x: 120, y: 120))
+            driver.note("after sidebar click: responder=\(driver.firstResponderName) focused=\(weekFocused)")
+            let top = (NSApp.keyWindow?.frame.height ?? 0) - macViewportSize.height
+            await driver.click(atTopLeft: CGPoint(x: (NSApp.keyWindow?.frame.width ?? 0) - macViewportSize.width + card.midX,
+                                                  y: top + card.midY))
+            let copyTarget = NSApp.target(forAction: #selector(NSText.copy(_:))).map { String(describing: type(of: $0)) } ?? "nil"
+            driver.note("after card click: selected=\(selectedMealID != nil) responder=\(driver.firstResponderName) focused=\(weekFocused) copyTarget=\(copyTarget)")
+            let copied = NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
+            if let column = macDayFrames[days[4]] {
+                await driver.click(atTopLeft: CGPoint(x: (NSApp.keyWindow?.frame.width ?? 0) - macViewportSize.width + column.midX,
+                                                      y: top + macViewportSize.height - 80))
+            }
+            let pasted = NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil)
+            driver.note("copy=\(copied) paste=\(pasted) selectedDay=\(selectedDay?.description ?? "nil") responder=\(driver.firstResponderName)")
+            return
         }
-        .accessibilityAction(named: Text("Auf nächsten Tag verschieben")) {
-            move(meal, to: PlanningCalendar.adding(days: 1, to: meal.date))
+        guard pose == "drag", let index = days.firstIndex(of: meal.date), index + 2 < days.count,
+              let column = macDayFrames[days[index + 2]] else { return }
+        macDrag = MacMealDrag(
+            meal: meal, origin: origin,
+            translation: CGSize(width: column.midX - origin.midX + 18, height: 70),
+            destination: days[index + 2], isLifted: true
+        )
+    }
+
+    private func recipeID(for meal: MealEntry) -> EntityID? {
+        meal.recipeID.flatMap { id in model.recipes.contains { $0.id == id } ? id : nil }
+    }
+
+    private func select(_ meal: MealEntry) {
+        selectedMealID = meal.id
+        selectedDay = meal.date
+        weekFocused = true
+    }
+
+    private func openIfPossible(_ meal: MealEntry) {
+        select(meal)
+        if let recipeID = recipeID(for: meal) { open(meal, recipeID: recipeID) }
+    }
+
+    private func deleteSelected(_ meal: MealEntry) {
+        selectedMealID = nil
+        Task { await model.delete(meal) }
+    }
+
+    /// Copies the selected meal: the recipe title goes on the system pasteboard for other apps,
+    /// and the meal itself is kept so pasting it here keeps its servings scale.
+    private func copySelectedMeal() -> [NSItemProvider] {
+        guard let meal = selectedMeal else { return [] }
+        MacMealClipboard.meal = meal
+        return [NSItemProvider(object: meal.recipeTitleSnapshot as NSString)]
+    }
+
+    /// Pastes onto the selected meal's day or the selected day, otherwise today (or the week's
+    /// first day). Pasted text that is exactly a recipe's title plans that recipe.
+    private func pasteMeal() {
+        let target = selectedMeal?.date
+            ?? selectedDay.flatMap { days.contains($0) ? $0 : nil }
+            ?? (days.contains(today) ? today : weekStart)
+        let text = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        var recipe: Recipe?
+        var multiplier: Decimal = 1
+        var slot = MealSlot.dinner
+        if let copied = MacMealClipboard.meal, copied.recipeTitleSnapshot == text,
+           let copiedRecipe = copied.recipeID.flatMap({ id in model.recipes.first { $0.id == id } }) {
+            recipe = copiedRecipe
+            multiplier = copied.multiplier
+            slot = copied.slot
+        } else if let text, !text.isEmpty {
+            recipe = model.recipes.first {
+                $0.name.compare(text, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+            }
         }
-        .opacity(macDrag?.mealID == meal.id ? 0.55 : 1)
-        .simultaneousGesture(macMealDrag(meal))
-        .contextMenu { macMealMenu(meal) }
+        guard let recipe else { NSSound.beep(); return }
+        selectedDay = target
+        Task {
+            if await model.addToMealPlan(recipe: recipe, on: target, slot: slot, multiplier: multiplier) { refresh() }
+        }
     }
 
     @ViewBuilder private func macMealPhoto(_ meal: MealEntry) -> some View {
@@ -302,21 +523,54 @@ struct PlanningView: View {
     }
 
     private func macMealDrag(_ meal: MealEntry) -> some Gesture {
-        DragGesture(minimumDistance: 6, coordinateSpace: .named(Self.macWeekCoordinates))
-            .updating($macDrag) { value, drag, _ in
-                drag = MacMealDrag(mealID: meal.id, destination: macDropDestination(at: value.location, for: meal))
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.macWeekCoordinates))
+            .onChanged { value in
+                if macDrag?.meal.id != meal.id {
+                    guard let origin = macCardFrames[meal.id] else { return }
+                    select(meal)
+                    hoveredMealID = nil
+                    macDrag = MacMealDrag(meal: meal, origin: origin)
+                    withAnimation(.spring(duration: 0.2, bounce: 0.3)) { macDrag?.isLifted = true }
+                }
+                macDrag?.translation = value.translation
+                let destination = macDropDestination(at: value.location, for: meal)
+                if destination != macDrag?.destination {
+                    withAnimation(.snappy(duration: 0.18)) { macDrag?.destination = destination }
+                }
             }
-            .onEnded { value in
-                if let destination = macDropDestination(at: value.location, for: meal) {
-                    move(meal, to: destination)
+            .onEnded { _ in
+                guard let drag = macDrag else { return }
+                // The lifted card settles into its slot (or back home), then the move is committed.
+                let target = drag.destination == nil ? drag.origin : (macDropSlotFrame ?? drag.origin)
+                withAnimation(.spring(duration: 0.22, bounce: 0.15)) {
+                    macDrag?.translation = CGSize(width: target.minX - drag.origin.minX, height: target.minY - drag.origin.minY)
+                    macDrag?.isLifted = false
+                }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(200))
+                    if let destination = drag.destination { macDrop(drag.meal, on: destination) }
+                    macDrag = nil
                 }
             }
     }
 
+    private func macDrop(_ meal: MealEntry, on day: LocalDate) {
+        var moved = meal
+        moved.date = day
+        pendingMove = moved
+        selectedDay = day
+        Task {
+            if !(await model.appendMeal(moved, expectedRevision: meal.revisionID)) { refresh() }
+            pendingMove = nil
+        }
+    }
+
     private func macDropDestination(at location: CGPoint, for meal: MealEntry) -> LocalDate? {
         guard CGRect(origin: .zero, size: macViewportSize).contains(location) else { return nil }
+        // Columns span the whole week's height, so only the horizontal position decides the day.
         return days.first { day in
-            day != meal.date && macDayFrames[day]?.contains(location) == true
+            guard day != meal.date, let frame = macDayFrames[day] else { return false }
+            return location.x >= frame.minX && location.x < frame.maxX
         }
     }
 #else
@@ -662,12 +916,10 @@ struct PlanningView: View {
 
     private func orderedMeals(on date: LocalDate) -> [MealEntry] {
         var meals = model.meals.filter { $0.date == date }.sorted(by: MealEntry.precedesInDay)
-#if os(iOS)
         if let pendingMove {
             meals.removeAll { $0.id == pendingMove.id }
             if pendingMove.date == date { meals.append(pendingMove) }
         }
-#endif
         return meals
     }
 
@@ -701,6 +953,12 @@ struct PlanningView: View {
 
     private func moveWeek(_ delta: Int) {
         weekStart = PlanningCalendar.adding(days: delta * 7, to: weekStart)
+#if os(macOS)
+        // The chosen weekday travels with the week, so "copy Monday, →, paste" lands on next Monday.
+        let anchor = selectedMeal?.date ?? selectedDay
+        selectedMealID = nil
+        selectedDay = anchor.map { PlanningCalendar.adding(days: delta * 7, to: $0) }
+#endif
         refresh()
     }
 
@@ -717,8 +975,34 @@ struct PlanningView: View {
 
 #if os(macOS)
 private struct MacMealDrag {
-    let mealID: EntityID
-    let destination: LocalDate?
+    let meal: MealEntry
+    let origin: CGRect
+    var translation: CGSize = .zero
+    var destination: LocalDate?
+    var isLifted = false
+    var mealID: EntityID { meal.id }
+}
+
+/// The meal last copied in the planner, so pasting keeps its slot and servings scale.
+@MainActor
+private enum MacMealClipboard {
+    static var meal: MealEntry?
+}
+
+private struct MacPlannerCardFrames: PreferenceKey {
+    static let defaultValue: [EntityID: CGRect] = [:]
+
+    static func reduce(value: inout [EntityID: CGRect], nextValue: () -> [EntityID: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, frame in frame })
+    }
+}
+
+private struct MacPlannerDropSlotFrame: PreferenceKey {
+    static let defaultValue: CGRect? = nil
+
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+        value = nextValue() ?? value
+    }
 }
 
 private struct MacPlannerDayFrames: PreferenceKey {
