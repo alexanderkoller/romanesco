@@ -36,6 +36,7 @@
 		1B637F003D8F287D37FBD6AA /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 2AF0EA57438ACCFCA438E505 /* libsqlite3.tbd */; };
 		1BC381F51C5833B5C6B263F1 /* CoreDataRepositoryCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C2111FD23B40A7260A6C4F5 /* CoreDataRepositoryCommands.swift */; };
 		1F7D6D028EE191804EFC229B /* RecoveryExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B19BD25DFCE9E3D18777615 /* RecoveryExportTests.swift */; };
+		20AA58F6A667218D81D166CC /* MacRecipeEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09B074BBEA164A8D3EE03D67 /* MacRecipeEditing.swift */; };
 		218B8716982608B9F73C8E74 /* RecoveryExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B19BD25DFCE9E3D18777615 /* RecoveryExportTests.swift */; };
 		230C5FD7A0734209A3CB7D8D /* MeasurementDecisionPersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F97FC0D133B17B511332622 /* MeasurementDecisionPersistenceTests.swift */; };
 		2456CB1DE250E148817BAE88 /* Sharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A7B5791E0B58414BB310160 /* Sharing.swift */; };
@@ -159,6 +160,7 @@
 		C5A627AEFDAB8BB446E16295 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 38316C747FE32ECBE28935BC /* Assets.xcassets */; };
 		C6A2E2D2A0BFD067262B160D /* HouseholdReplacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC907126C821C23916EF7F6B /* HouseholdReplacement.swift */; };
 		C73D5013316EF3A3B3BCAD1B /* RomanescoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B315F6EC66CF1C426D60393 /* RomanescoApp.swift */; };
+		C854A65262A076F136B6E881 /* MacRecipeEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09B074BBEA164A8D3EE03D67 /* MacRecipeEditing.swift */; };
 		C8C6FA83C8FAF165F95927BB /* Measurements.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A710FE89351DBB88D863FAC /* Measurements.swift */; };
 		C94FC9E64188463314593291 /* RomanescoKitMac.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 355B856958AA8754FF53517B /* RomanescoKitMac.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		CA2322B0E237E336F1DF79F8 /* SQLiteIntegrationAdversarialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74A7E45370EAA283FCB77015 /* SQLiteIntegrationAdversarialTests.swift */; };
@@ -285,6 +287,7 @@
 
 /* Begin PBXFileReference section */
 		016B1B8A1D0D91C5D73D0DEB /* EnsemblesReplication.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnsemblesReplication.swift; sourceTree = "<group>"; };
+		09B074BBEA164A8D3EE03D67 /* MacRecipeEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacRecipeEditing.swift; sourceTree = "<group>"; };
 		0AE14D38F458FD3CE1691F6A /* Repository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Repository.swift; sourceTree = "<group>"; };
 		0F97FC0D133B17B511332622 /* MeasurementDecisionPersistenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeasurementDecisionPersistenceTests.swift; sourceTree = "<group>"; };
 		0FB3CE1180741F1B40A2057B /* ApplicationStorageDirectoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationStorageDirectoryTests.swift; sourceTree = "<group>"; };
@@ -464,6 +467,7 @@
 				47E4BB8CF24511A4F4C91380 /* ImportCategoryViews.swift */,
 				CDDCA7D8227C0B7E383F07C8 /* Info.plist */,
 				59ECA9B39904CC19BE2994E2 /* Localizable.xcstrings */,
+				09B074BBEA164A8D3EE03D67 /* MacRecipeEditing.swift */,
 				14D0715169DE1116C25E8115 /* MacWindowSnapshot.swift */,
 				11BC755CCE52D3813607AB2A /* MeasurementReviewViews.swift */,
 				A86272DB9C347B213D7E5CD6 /* PhotoCookingViews.swift */,
@@ -940,6 +944,7 @@
 				8EBBA9A379C277EA57EA845F /* CupWeightInference.swift in Sources */,
 				780F07FA7ADE571047D5CCFF /* HouseholdViews.swift in Sources */,
 				8A51CFB20B9E30E70A0A5A4C /* ImportCategoryViews.swift in Sources */,
+				C854A65262A076F136B6E881 /* MacRecipeEditing.swift in Sources */,
 				41EC01133F3F2EEB3862E594 /* MacWindowSnapshot.swift in Sources */,
 				EE960F12130432B7E4044B57 /* MeasurementReviewViews.swift in Sources */,
 				705B2E603014DF1F63E5DF9E /* PhotoCookingViews.swift in Sources */,
@@ -997,6 +1002,7 @@
 				E16C1C99A65FA3236F201D2E /* CupWeightInference.swift in Sources */,
 				38F29D71139E4A21A234B8A7 /* HouseholdViews.swift in Sources */,
 				8240A58C104D01FFED3462F4 /* ImportCategoryViews.swift in Sources */,
+				20AA58F6A667218D81D166CC /* MacRecipeEditing.swift in Sources */,
 				E6626609A70B0FA9C06AEEA1 /* MacWindowSnapshot.swift in Sources */,
 				BF357002545E3DF2137BE9DA /* MeasurementReviewViews.swift in Sources */,
 				D4587CC705DEAAA32985C2EC /* PhotoCookingViews.swift in Sources */,

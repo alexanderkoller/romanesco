@@ -1630,6 +1630,23 @@
         }
       }
     },
+    "recipe.section.edit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bearbeiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit %@"
+          }
+        }
+      }
+    },
     "recipe.servings.many" : {
       "extractionState" : "stale",
       "localizations" : {

@@ -18,7 +18,9 @@
 #
 # Usage: Scripts/showcase-mac.sh [--app path/to/Romanesco.app]
 #            [--snapshot planning,recipes,shopping,recipe] [--appearance light,dark]
-#            [--size 1180x760] [--out screenshots/mac]
+#            [--size 1440x900] [--out screenshots/mac]
+#        --size is the window in points; 1440x900 renders 2880x1800 px on a Retina
+#        display, the largest 16:10 size the Mac App Store accepts.
 #        default app: the signed handoff build in
 #        /private/tmp/romanesco-mac-production-final, rebuilt when the code is newer.
 set -euo pipefail
@@ -30,7 +32,7 @@ HANDOFF="/private/tmp/romanesco-mac-production-final"
 APP=""
 SNAPSHOT=""
 APPEARANCE="light"
-SIZE="1180x760"
+SIZE="1440x900"
 OUT="screenshots/mac"
 while [[ $# -gt 0 ]]; do
     case "$1" in

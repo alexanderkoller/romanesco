@@ -29,6 +29,17 @@ final class MacSnapshotDriver: ObservableObject {
     @Published private(set) var colorScheme: ColorScheme?
     /// Poses the planner in a state a pointer would otherwise be needed for.
     private(set) var plannerPose: String?
+    /// For `edit-<section>` poses, the recipe section to show open.
+    var editSectionPose: MacRecipeSection? {
+        switch plannerPose {
+        case "edit-title": .title
+        case "edit-facts": .facts
+        case "edit-ingredients": .ingredients
+        case "edit-directions": .directions
+        case "edit-notes": .notes
+        default: nil
+        }
+    }
 
     private struct Request {
         var screens: [String]
@@ -152,7 +163,8 @@ final class MacSnapshotDriver: ObservableObject {
                     }
                     let name = "\(screen)-\(appearance == .dark ? "dark" : "light").png"
                     let image = await capture(window) ?? render(window)
-                    try image?.write(to: directory.appendingPathComponent(name), options: .atomic)
+                    try image.flatMap { opaque($0, appearance: appearance) ?? $0 }?
+                        .write(to: directory.appendingPathComponent(name), options: .atomic)
                 }
             }
         } catch {
@@ -188,6 +200,27 @@ final class MacSnapshotDriver: ObservableObject {
             FileHandle.standardError.write(Data("Window capture unavailable, drawing instead: \(error)\n".utf8))
             return nil
         }
+    }
+
+    /// App Store Connect rejects screenshots with an alpha channel. The window's rounded
+    /// corners are transparent, so fill them with the canvas color of the captured appearance.
+    private func opaque(_ png: Data, appearance: ColorScheme) -> Data? {
+        guard let image = NSBitmapImageRep(data: png)?.cgImage,
+              let space = image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+              ) else { return nil }
+        var fill = CGColor(gray: 1, alpha: 1)
+        NSAppearance(named: appearance == .dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            fill = NSColor(RomanescoTheme.canvas).cgColor
+        }
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        context.setFillColor(fill)
+        context.fill(bounds)
+        context.draw(image, in: bounds)
+        guard let flattened = context.makeImage() else { return nil }
+        return NSBitmapImageRep(cgImage: flattened).representation(using: .png, properties: [:])
     }
 
     /// Fallback: draws the window's view hierarchy, including the title bar and toolbar.

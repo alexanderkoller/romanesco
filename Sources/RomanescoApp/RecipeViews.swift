@@ -128,7 +128,7 @@ struct RecipeLibraryView: View {
                     if !hasActiveFilters {
                         Button("Aus Zwischenablage importieren") { showPaste = true }.buttonStyle(.borderedProminent)
                             .accessibilityIdentifier("recipes.empty.importClipboard")
-                        Button("Rezept anlegen") { showNew = true }.buttonStyle(.bordered)
+                        Button("Rezept anlegen") { startNewRecipe() }.buttonStyle(.bordered)
                             .accessibilityIdentifier("recipes.empty.create")
                     }
                 }.background(RomanescoTheme.canvas)
@@ -162,7 +162,7 @@ struct RecipeLibraryView: View {
                     .accessibilityIdentifier("recipes.filter")
                 Menu {
                     Button("URL aus Zwischenablage importieren", systemImage: "doc.on.clipboard") { showPaste = true }
-                    Button("Neues Rezept", systemImage: "square.and.pencil") { showNew = true }
+                    Button("Neues Rezept", systemImage: "square.and.pencil") { startNewRecipe() }
                 } label: { Image(systemName: "plus") }
                     .accessibilityLabel("Rezept hinzufügen")
                     .accessibilityIdentifier("recipes.addMenu")
@@ -172,6 +172,23 @@ struct RecipeLibraryView: View {
         .sheet(isPresented: $showPaste) { ClipboardImportView() }
         .sheet(isPresented: $showCategories) { CategoryListView() }
     }
+    /// On the Mac a new recipe appears in the list and opens with its title ready for
+    /// typing; the other sections are filled in place. iPhone keeps the editor sheet.
+    private func startNewRecipe() {
+#if os(macOS)
+        if let selection, let household = model.household {
+            let recipe = Recipe(householdID: household.id, name: String(localized: "Neues Rezept"))
+            Task {
+                guard await model.save(recipe, expectedRevision: nil) else { return }
+                MacRecipeEditRequest.shared.renameRecipeID = recipe.id
+                selection.wrappedValue = recipe.id
+            }
+            return
+        }
+#endif
+        showNew = true
+    }
+
     private func toggle(_ id: UUID) {
         if model.query.categoryIDs.contains(id) { model.query.categoryIDs.remove(id) } else { model.query.categoryIDs.insert(id) }
         Task { await model.refreshRecipes() }
@@ -350,6 +367,11 @@ struct RecipeDetailView: View {
     @State private var convertToDefault = true
 #if os(macOS)
     @State private var macDetailWidth: CGFloat = 900
+    /// The one section being edited in place, if any.
+    @State private var macEdit: MacRecipeEdit?
+    @State private var macTitleHovered = false
+    @State private var macPhotoHovered = false
+    @Environment(\.undoManager) private var undoManager
 #endif
     @AppStorage("measurements.defaultSystem") private var measurementSystem = MeasurementSystem.metric
     private var recipe: Recipe? { model.recipes.first { $0.id == recipeID } }
@@ -360,11 +382,14 @@ struct RecipeDetailView: View {
         }
         .toolbar {
             if recipe != nil { ToolbarItemGroup(placement: .primaryAction) {
+#if !os(macOS)
+                // The Mac edits each section in place on the page instead.
                 Button { presentedSheet = .editor } label: {
                     Label("Bearbeiten", systemImage: "pencil").labelStyle(.iconOnly)
                 }
                 .help("Bearbeiten")
                 .accessibilityIdentifier("recipe.edit")
+#endif
                 Button { presentedSheet = .mealPlan } label: {
                     Label("Zum Wochenplan hinzufügen", systemImage: "calendar.badge.plus").labelStyle(.iconOnly)
                 }
@@ -397,6 +422,30 @@ struct RecipeDetailView: View {
         .romanescoFullScreenCover(isPresented: $showPhotoViewer) {
             if let recipe, !recipe.photos.isEmpty { RecipePhotoViewer(photos: recipe.photos) }
         }
+#if os(macOS)
+        .task(id: recipeID) {
+            // Moving to another recipe finishes the section that was open on the last one.
+            if let edit = macEdit, edit.draft.id != recipeID { _ = await commitMacEdit() }
+            if MacRecipeEditRequest.shared.renameRecipeID == recipeID, let recipe {
+                MacRecipeEditRequest.shared.renameRecipeID = nil
+                macEdit = MacRecipeEdit(section: .title, draft: recipe, original: recipe)
+            }
+            // Snapshot runs can show a section open: ROMANESCO_SNAPSHOT_PLANNER_POSE=edit-<section>.
+            if let section = MacSnapshotDriver.shared.editSectionPose, let recipe, macEdit == nil {
+                macEdit = MacRecipeEdit(section: section, draft: recipe, original: recipe)
+            }
+            // edit-save: change the ingredients and save them through the in-place path.
+            if MacSnapshotDriver.shared.plannerPose == "edit-save", let recipe, macEdit == nil,
+               MacSnapshotDriver.shared.beginPose() {
+                var draft = recipe
+                draft.rawIngredients += "\n1 snapshot test line"
+                macEdit = MacRecipeEdit(section: .ingredients, draft: draft, original: recipe)
+                let saved = await commitMacEdit()
+                let stored = model.recipes.first { $0.id == recipeID }?.rawIngredients ?? ""
+                MacSnapshotDriver.shared.note("edit-save saved=\(saved) open=\(macEdit != nil) stored=\(stored.hasSuffix("1 snapshot test line"))")
+            }
+        }
+#endif
     }
     @ViewBuilder private func detail(_ recipe: Recipe) -> some View {
 #if os(macOS)
@@ -440,17 +489,31 @@ struct RecipeDetailView: View {
             VStack(alignment: .leading, spacing: 0) {
                 macHeader(recipe, width: width, inset: inset)
                 VStack(alignment: .leading, spacing: 28) {
-                    if recipe.photos.isEmpty == false || !metadataValues(recipe).isEmpty || recipe.sourceURL != nil {
-                        macFacts(recipe)
+                    macFactsSection(recipe)
+                    if !recipe.descriptionText.isEmpty || isEditing(.description) {
+                        macTextSection(.description, name: String(localized: "Beschreibung"),
+                                       text: \.descriptionText, placeholder: String(localized: "Beschreibung")) {
+                            Text(recipe.descriptionText)
+                                .foregroundStyle(RomanescoTheme.secondaryInk)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.trailing, 110)
+                        }
                     }
-                    if !recipe.descriptionText.isEmpty {
-                        Text(recipe.descriptionText)
-                            .foregroundStyle(RomanescoTheme.secondaryInk)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                    macIngredientsSection(recipe)
+                    macDirectionsSection(recipe)
+                    if !recipe.notes.isEmpty || isEditing(.notes) {
+                        macTextSection(.notes, name: String(localized: "Notizen"),
+                                       text: \.notes, placeholder: String(localized: "Notizen"), heading: "Notizen") {
+                            RecipeSection(title: "Notizen", text: recipe.notes)
+                        }
                     }
-                    if recipe.rawIngredients.isEmpty { scalingControl(recipe) }
-                    macIngredients(recipe)
-                    macMethod(recipe)
+                    if !recipe.nutritionText.isEmpty || isEditing(.nutrition) {
+                        macTextSection(.nutrition, name: String(localized: "Nährwerte"),
+                                       text: \.nutritionText, placeholder: String(localized: "Nährwerte"), heading: "Nährwerte") {
+                            RecipeSection(title: "Nährwerte", text: recipe.nutritionText)
+                        }
+                    }
+                    macAddRow(recipe)
                 }
                 // The Mac's 13 pt body is too small to cook from; 15 pt reads at arm's length.
                 .font(.title3)
@@ -467,11 +530,15 @@ struct RecipeDetailView: View {
     private func macHeader(_ recipe: Recipe, width: CGFloat, inset: CGFloat) -> some View {
         Group {
             if recipe.photos.isEmpty {
-                macRecipeTitle(recipe)
-                    .foregroundStyle(RomanescoTheme.primaryInk)
-                    .padding(.horizontal, inset)
-                    .padding(.top, 28)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(alignment: .top) {
+                    macRecipeTitle(recipe)
+                        .foregroundStyle(RomanescoTheme.primaryInk)
+                    Spacer(minLength: 12)
+                    macPhotoButton(recipe)
+                }
+                .padding(.horizontal, inset)
+                .padding(.top, 28)
+                .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 // Edge to edge, like a cookbook's opening photo; its height follows the pane
                 // so a wide window gets a generous picture without pushing the recipe away.
@@ -482,6 +549,13 @@ struct RecipeDetailView: View {
                     .frame(height: min(440, max(240, width * 0.4)))
                     .overlay { recipeHero(recipe) }
                     .clipped()
+                    .overlay(alignment: .topTrailing) {
+                        macPhotoButton(recipe)
+                            .padding(16)
+                            .opacity(macPhotoHovered || isEditing(.photos) ? 1 : 0)
+                            .allowsHitTesting(macPhotoHovered || isEditing(.photos))
+                    }
+                    .onHover { macPhotoHovered = $0 }
                     .overlay(alignment: .bottomLeading) {
                         macRecipeTitle(recipe)
                             .padding(.horizontal, inset)
@@ -514,8 +588,11 @@ struct RecipeDetailView: View {
     }
 
     /// Times and the source on one quiet line under the photo, instead of a boxed table.
-    private func macFacts(_ recipe: Recipe) -> some View {
+    private func macFacts(_ recipe: Recipe, editButton: MacSectionEditButton) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 28) {
+            if metadataValues(recipe).isEmpty {
+                Text("Keine Zeiten angegeben").foregroundStyle(RomanescoTheme.secondaryInk)
+            }
             ForEach(metadataValues(recipe), id: \.0) { title, value in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(title).foregroundStyle(RomanescoTheme.secondaryInk)
@@ -532,30 +609,251 @@ struct RecipeDetailView: View {
                 .foregroundStyle(RomanescoTheme.secondaryInk)
                 .help(url.absoluteString)
             }
+            editButton
         }
         .font(.body)
     }
 
-    private func macIngredients(_ recipe: Recipe) -> some View {
-        ScaledIngredientSection(
-            recipe: recipe,
-            multiplier: multiplierBinding,
-            measurementSystem: measurementSystem,
-            convertToDefault: $convertToDefault
-        )
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RomanescoTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(RomanescoTheme.divider) }
+    private func macFactsSection(_ recipe: Recipe) -> some View {
+        MacEditableSection(
+            name: String(localized: "Details"),
+            isEditing: isEditing(.facts),
+            placesButtonItself: true,
+            onEdit: { beginMacEdit(.facts) },
+            onCancel: cancelMacEdit,
+            onDone: finishMacEdit
+        ) { button in
+            macFacts(recipe, editButton: button)
+        } editor: {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 10) {
+                macField("Portionen", text: draftBinding(\.servingsText), prompt: Text("4 Portionen"))
+                macField("Vorbereitung", text: draftDurationBinding(\.prepTimeText), prompt: Text(verbatim: "15 min"))
+                macField("Kochen", text: draftDurationBinding(\.cookTimeText), prompt: Text(verbatim: "30 min"))
+                macField("Gesamt", text: draftDurationBinding(\.totalTimeText), prompt: Text(verbatim: "45 min"))
+                macField("Quelle", text: draftBinding(\.sourceName), prompt: Text("Name"))
+                macField("Link", text: Binding(
+                    get: { macEdit?.draft.sourceURL?.absoluteString ?? "" },
+                    set: { macEdit?.draft.sourceURL = URL(string: $0.trimmingCharacters(in: .whitespaces)) }
+                ), prompt: Text(verbatim: "https://…"))
+            }
+            .font(.body)
+            .padding(16)
+            .background(RomanescoTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(RomanescoTheme.accent, lineWidth: 1.5)
+            }
+        }
     }
 
-    private func macMethod(_ recipe: Recipe) -> some View {
-        VStack(alignment: .leading, spacing: 32) {
-            MacDirectionSteps(text: recipe.directions)
-            RecipeSection(title: "Notizen", text: recipe.notes)
-            RecipeSection(title: "Nährwerte", text: recipe.nutritionText)
+    private func macField(_ title: LocalizedStringKey, text: Binding<String>, prompt: Text) -> some View {
+        GridRow {
+            Text(title).foregroundStyle(RomanescoTheme.secondaryInk).gridColumnAlignment(.trailing)
+            TextField(title, text: text, prompt: prompt)
+                .textFieldStyle(.roundedBorder)
+                .frame(maxWidth: 420)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func macIngredientsSection(_ recipe: Recipe) -> some View {
+        MacEditableSection(
+            name: String(localized: "Zutaten"),
+            isEditing: isEditing(.ingredients),
+            placesButtonItself: true,
+            onEdit: { beginMacEdit(.ingredients) },
+            onCancel: cancelMacEdit,
+            onDone: finishMacEdit
+        ) { button in
+            if recipe.rawIngredients.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("Zutaten").font(RecipeSection.headingFont)
+                        Spacer()
+                        button
+                    }
+                    scalingControl(recipe)
+                }
+            } else {
+                ScaledIngredientSection(
+                    recipe: recipe,
+                    multiplier: multiplierBinding,
+                    measurementSystem: measurementSystem,
+                    convertToDefault: $convertToDefault,
+                    accessory: AnyView(button)
+                )
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RomanescoTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(RomanescoTheme.divider) }
+            }
+        } editor: {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Zutaten").font(RecipeSection.headingFont)
+                Text("Eine Zutat pro Zeile")
+                    .font(.callout)
+                    .foregroundStyle(RomanescoTheme.secondaryInk)
+                MacSectionTextEditor(text: draftBinding(\.rawIngredients), placeholder: String(localized: "200 g Mehl"), minLines: 6)
+            }
+        }
+    }
+
+    private func macDirectionsSection(_ recipe: Recipe) -> some View {
+        MacEditableSection(
+            name: String(localized: "Zubereitung"),
+            isEditing: isEditing(.directions),
+            onEdit: { beginMacEdit(.directions) },
+            onCancel: cancelMacEdit,
+            onDone: finishMacEdit
+        ) { _ in
+            if recipe.directions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text("Zubereitung").font(RecipeSection.headingFont)
+            } else {
+                MacDirectionSteps(text: recipe.directions)
+            }
+        } editor: {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Zubereitung").font(RecipeSection.headingFont)
+                Text("Schritte durch eine Leerzeile trennen")
+                    .font(.callout)
+                    .foregroundStyle(RomanescoTheme.secondaryInk)
+                MacSectionTextEditor(text: draftBinding(\.directions), placeholder: String(localized: "Zubereitung"), minLines: 8)
+            }
+        }
+    }
+
+    /// A plain text section (description, notes, nutrition) that edits in place.
+    private func macTextSection<Display: View>(
+        _ section: MacRecipeSection,
+        name: String,
+        text: WritableKeyPath<Recipe, String>,
+        placeholder: String,
+        heading: LocalizedStringKey? = nil,
+        @ViewBuilder display: @escaping () -> Display
+    ) -> some View {
+        MacEditableSection(
+            name: name,
+            isEditing: isEditing(section),
+            onEdit: { beginMacEdit(section) },
+            onCancel: cancelMacEdit,
+            onDone: finishMacEdit
+        ) { _ in
+            display()
+        } editor: {
+            VStack(alignment: .leading, spacing: 8) {
+                if let heading { Text(heading).font(RecipeSection.headingFont) }
+                MacSectionTextEditor(text: draftBinding(text), placeholder: placeholder)
+            }
+        }
+    }
+
+    /// Quiet links for the optional sections a recipe doesn't have yet.
+    @ViewBuilder private func macAddRow(_ recipe: Recipe) -> some View {
+        let missing: [(MacRecipeSection, String)] = [
+            (.description, String(localized: "Beschreibung")),
+            (.notes, String(localized: "Notizen")),
+            (.nutrition, String(localized: "Nährwerte"))
+        ].filter { section, _ in
+            switch section {
+            case .description: recipe.descriptionText.isEmpty && !isEditing(.description)
+            case .notes: recipe.notes.isEmpty && !isEditing(.notes)
+            case .nutrition: recipe.nutritionText.isEmpty && !isEditing(.nutrition)
+            default: false
+            }
+        }
+        if !missing.isEmpty {
+            HStack(spacing: 16) {
+                ForEach(missing, id: \.0) { section, title in
+                    Button { beginMacEdit(section) } label: {
+                        Label(title, systemImage: "plus")
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .font(.callout)
+            .foregroundStyle(RomanescoTheme.secondaryInk)
+        }
+    }
+
+    // MARK: In-place editing
+
+    private func isEditing(_ section: MacRecipeSection) -> Bool { macEdit?.section == section }
+
+    private func draftBinding(_ keyPath: WritableKeyPath<Recipe, String>) -> Binding<String> {
+        Binding(get: { macEdit?.draft[keyPath: keyPath] ?? "" },
+                set: { macEdit?.draft[keyPath: keyPath] = $0 })
+    }
+
+    /// Durations are stored locale-neutral; the field shows and accepts the localized form,
+    /// as the editor sheet does.
+    private func draftDurationBinding(_ keyPath: WritableKeyPath<Recipe, String>) -> Binding<String> {
+        Binding(
+            get: { RecipeDurationFormatting.displayText(macEdit?.draft[keyPath: keyPath] ?? "", locale: RomanescoLocalization.locale) },
+            set: { macEdit?.draft[keyPath: keyPath] = $0 }
+        )
+    }
+
+    /// Opens a section, first finishing the one that is open.
+    private func beginMacEdit(_ section: MacRecipeSection) {
+        Task {
+            if macEdit != nil, macEdit?.section != section {
+                guard await commitMacEdit() else { return }
+            }
+            guard macEdit == nil, let recipe else { return }
+            withAnimation(.easeOut(duration: 0.15)) {
+                macEdit = MacRecipeEdit(section: section, draft: recipe, original: recipe)
+            }
+        }
+    }
+
+    private func cancelMacEdit() {
+        withAnimation(.easeOut(duration: 0.15)) { macEdit = nil }
+    }
+
+    private func finishMacEdit() {
+        Task { _ = await commitMacEdit() }
+    }
+
+    /// Saves the open section with the revision it started from. A conflicting change from
+    /// another device fails the save; the section then stays open with the typed text.
+    @discardableResult
+    private func commitMacEdit() async -> Bool {
+        guard var edit = macEdit else { return true }
+        if edit.section == .title, edit.draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            edit.draft.name = edit.original.name
+        }
+        guard edit.draft != edit.original else {
+            withAnimation(.easeOut(duration: 0.15)) { macEdit = nil }
+            return true
+        }
+        guard await model.save(edit.draft, expectedRevision: edit.original.revisionID) else { return false }
+        registerUndo(restoring: edit.original)
+        withAnimation(.easeOut(duration: 0.15)) { macEdit = nil }
+        return true
+    }
+
+    /// Saves a one-click change (rating) right away, after finishing any open section.
+    private func saveMacChange(_ change: @escaping (inout Recipe) -> Void) {
+        Task {
+            guard await commitMacEdit(), let original = recipe else { return }
+            var changed = original
+            change(&changed)
+            guard changed != original else { return }
+            if await model.save(changed, expectedRevision: original.revisionID) {
+                registerUndo(restoring: original)
+            }
+        }
+    }
+
+    /// ⌘Z puts back the recipe as it was before the last finished edit.
+    private func registerUndo(restoring previous: Recipe) {
+        let model = model
+        undoManager?.registerUndo(withTarget: MacRecipeEditRequest.shared) { _ in
+            Task { @MainActor in
+                guard let current = model.recipes.first(where: { $0.id == previous.id }) else { return }
+                _ = await model.save(previous, expectedRevision: current.revisionID)
+            }
+        }
+        undoManager?.setActionName(String(localized: "Rezept bearbeiten"))
     }
 #endif
 
@@ -564,24 +862,73 @@ struct RecipeDetailView: View {
     }
 
 #if os(macOS)
+    /// Title, stars and categories. Clicking the title renames the recipe in place
+    /// (Return saves, Esc cancels); pointing at the block reveals all five stars to rate.
     private func macRecipeTitle(_ recipe: Recipe) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if recipe.rating > 0 {
-                HStack(spacing: 3) {
-                    ForEach(0..<recipe.rating, id: \.self) { _ in Image(systemName: "star.fill") }
-                }
-                .font(.caption)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(RomanescoLocalization.format("recipe.rating.stars", table: "Generated", recipe.rating))
+            MacRatingStars(rating: recipe.rating, showsEmpty: macTitleHovered) { value in
+                saveMacChange { $0.rating = value }
             }
-            Text(recipe.name)
-                .font(.largeTitle.bold())
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("recipe.title")
+            if isEditing(.title) {
+                TextField("Name", text: draftBinding(\.name))
+                    .textFieldStyle(.plain)
+                    .font(.largeTitle.bold())
+                    .onSubmit(finishMacEdit)
+                    .onExitCommand(perform: cancelMacEdit)
+                    .accessibilityIdentifier("recipe.title.field")
+                    .modifier(MacFocusOnAppear())
+            } else {
+                Text(recipe.name)
+                    .font(.largeTitle.bold())
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentShape(Rectangle())
+                    .onTapGesture { beginMacEdit(.title) }
+                    .pointerStyle(.horizontalText)
+                    .help("Zum Umbenennen klicken")
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityAction(named: Text("Umbenennen")) { beginMacEdit(.title) }
+                    .accessibilityIdentifier("recipe.title")
+            }
             categorySummary(recipe)
                 .font(.subheadline)
         }
+        .onHover { macTitleHovered = $0 }
+    }
+
+    /// Hovering the photo offers to change the recipe's photos, in a popover with the same
+    /// controls as the editor sheet.
+    private func macPhotoButton(_ recipe: Recipe) -> some View {
+        Button { beginMacEdit(.photos) } label: {
+            Label(recipe.photos.isEmpty ? String(localized: "Foto hinzufügen") : String(localized: "Fotos bearbeiten"),
+                  systemImage: "photo")
+                .font(.callout.weight(.medium))
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .controlSize(.small)
+        .popover(isPresented: Binding(
+            get: { isEditing(.photos) },
+            set: { if !$0, isEditing(.photos) { finishMacEdit() } }
+        ), arrowEdge: .bottom) {
+            VStack(spacing: 0) {
+                Form { RecipePhotoEditor(recipe: Binding(
+                    get: { macEdit?.draft ?? recipe },
+                    set: { macEdit?.draft = $0 }
+                )) }
+                .formStyle(.grouped)
+                HStack {
+                    Spacer()
+                    Button("Abbrechen", action: cancelMacEdit).keyboardShortcut(.cancelAction)
+                    Button("Fertig", action: finishMacEdit)
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(.borderedProminent)
+                        .tint(RomanescoTheme.accent)
+                }
+                .padding(12)
+            }
+            .frame(width: 440, height: 420)
+        }
+        .accessibilityIdentifier("recipe.editPhotos")
     }
 #endif
 
@@ -760,6 +1107,8 @@ struct ScaledIngredientSection: View {
     @Binding var multiplier: Double
     let measurementSystem: MeasurementSystem
     @Binding var convertToDefault: Bool
+    /// On the Mac, the section's edit pill, shown beside the Metric toggle.
+    var accessory: AnyView? = nil
 
     private var measurementToggle: some View {
         MeasurementSystemToggleButton(
@@ -784,12 +1133,14 @@ struct ScaledIngredientSection: View {
                             .fixedSize()
                             .padding(.leading, 8)
                         Spacer(minLength: 8)
+                        accessory?.fixedSize()
                         measurementToggle.fixedSize()
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .center) {
                             Text("Zutaten").font(RecipeSection.headingFont).fixedSize()
                             Spacer(minLength: 8)
+                            accessory?.fixedSize()
                             measurementToggle.fixedSize()
                         }
                         RecipeScalingCard(servingsText: recipe.servingsText, multiplier: $multiplier)

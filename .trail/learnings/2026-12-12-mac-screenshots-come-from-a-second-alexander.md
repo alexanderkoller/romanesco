@@ -3,7 +3,7 @@ title: "Mac screenshots come from a second app instance on its own showcase stor
 author: Alexander
 date: 2026-12-12
 branch: main
-cost: { minutes: 80, tokens: 610003 }
+cost: { minutes: 88, tokens: 708970 }
 id: l-72aeff50
 scope: repo
 status: active
@@ -36,6 +36,8 @@ With `--snapshot planning,recipes,shopping --appearance light,dark`, the app cap
 - Step numbers sit in small badges (accent number on a wash circle) so they never read as part of the text.
 - The ingredients card and the directions fill the recipe pane from the left inset to the right inset, at every window width. The owner treats leaving an empty band on the right as an obvious UI mistake. Don't cap the content width (no 720/760/1240 maxWidth).
 - The Mac recipe library draws its own selection in the theme's wash (light green) rather than the system's blue fill, so the row text keeps its normal ink colours. ↑/↓ move the selection; a click selects.
+- On the Mac, each recipe section edits in place: hovering a section shows an Edit pill, and the section turns into its editor with Cancel/Done (Esc, ⌘↩). Click the title to rename it. Click a star to rate (the empty stars appear on hover). Photos are edited in a popover from the photo. New recipes are created in place and open with the title ready to type. The owner chose this over click-to-type everywhere, a page-wide edit mode, and an inspector panel.
+- Each finished section saves as one change with the revision it started from, so a conflicting edit from the other device fails the save and leaves the typed text open. ⌘Z restores the previous version. iPhone keeps the editor sheet.
 
 ## Tried and ruled out
 NSView.cacheDisplay draws the sidebar's system selection as a black bar with invisible text, so it is only the fallback. ScreenCaptureKit with SCShareableContent.currentProcess captures the app's own window as composited, with no consent prompt.
@@ -67,3 +69,7 @@ In the code: RecipeViews.swift macDetail/macMethod; Scripts/showcase-mac.sh buil
 - When the user says the showcase looks old, check for a feature that only exists in the new code before blaming the build. Here the build was current and the fix itself had failed.
 
 In the code: RecipeViews.swift RecipeLibraryView (macOS branch, moveSelection); MacWindowSnapshot.swift has a "listfocus" pose (PLANNER_POSE=listfocus) that clicks the first row before the picture.
+- Opening a second section finishes the first; switching to another recipe also finishes the open section.
+- ROMANESCO_SNAPSHOT_PLANNER_POSE=edit-<section> shows a section open in snapshots; edit-save really saves through the in-place path and writes the result to notes.txt.
+
+In the code: Sources/RomanescoApp/MacRecipeEditing.swift; RecipeViews.swift RecipeDetailView (commitMacEdit, beginMacEdit, mac*Section), RecipeLibraryView.startNewRecipe.

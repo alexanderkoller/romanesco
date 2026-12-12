@@ -56,12 +56,14 @@ German recipe content, which the showcase doesn't have yet).
 ## Mac
 
 Window captures from `Scripts/showcase-mac.sh --snapshot planning,recipes,shopping
---appearance light,dark` (1180 × 760 pt window, 2360 × 1520 px), showcase
-library, English UI. The script writes to `screenshots/mac`; the chosen
+--appearance light,dark` (1440 × 900 pt window, 2880 × 1800 px, opaque),
+showcase library, English UI. The script writes to `screenshots/mac`; the chosen
 captures were copied to `mac/captures/`.
 
-The Mac App Store needs 16:10 images (1280 × 800, 1440 × 900, 2560 × 1600 or
-2880 × 1800), so the framer puts each window on a 2880 × 1800 canvas:
+The Mac App Store needs 16:10 images without alpha (1280 × 800, 1440 × 900,
+2560 × 1600 or 2880 × 1800). The captures already meet that and can be uploaded
+as they are. For the headline style, the framer puts each window on a
+2880 × 1800 canvas:
 
     swift ~/Documents/workspace/app-store-style/tools/frame/frame.swift \
       promo/app-store/mac/captions-en.json promo/app-store/mac/captures \
