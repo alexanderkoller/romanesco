@@ -22,7 +22,7 @@ settings:
     ICLOUD_CONTAINER_ENVIRONMENT: Development
     APS_ENVIRONMENT: development
     MARKETING_VERSION: 1.0
-    CURRENT_PROJECT_VERSION: 30
+    CURRENT_PROJECT_VERSION: 32
   configs:
     Local:
       DEVELOPMENT_TEAM: 9NXQ4CD8SJ
@@ -50,7 +50,7 @@ targets:
         # XcodeGen gives framework targets their own build number of 1 unless
         # it is explicitly overridden. Keep this numeric so testflight.sh can
         # advance it alongside the app and project build number.
-        CURRENT_PROJECT_VERSION: 30
+        CURRENT_PROJECT_VERSION: 32
         INFOPLIST_KEY_CFBundleShortVersionString: $(MARKETING_VERSION)
         INFOPLIST_KEY_CFBundleVersion: $(CURRENT_PROJECT_VERSION)
   Romanesco:
@@ -125,7 +125,7 @@ targets:
         PRODUCT_NAME: RomanescoKit
         PRODUCT_MODULE_NAME: RomanescoKit
         GENERATE_INFOPLIST_FILE: YES
-        CURRENT_PROJECT_VERSION: 30
+        CURRENT_PROJECT_VERSION: 32
         INFOPLIST_KEY_CFBundleShortVersionString: $(MARKETING_VERSION)
         INFOPLIST_KEY_CFBundleVersion: $(CURRENT_PROJECT_VERSION)
   RomanescoMac:

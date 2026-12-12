@@ -375,6 +375,12 @@ and do not quietly replace them with generic recipe-app conventions.
   top-level directory is either tracked or ignored, so `git status` shows only
   real changes. Give a new private directory an ignore entry rather than leaving
   it untracked.
+- `promo/` holds the promotional material that is published and committed:
+  the README images (`promo/readme/`) and the App Store screenshots, captions,
+  framed images and listing text (`promo/app-store/`). Only chosen pictures go
+  there, copied by hand. Scripts and fresh captures write elsewhere
+  (`Scripts/showcase-mac.sh` writes to `screenshots/mac`), never into `promo/`.
+  `promo/README.md` describes the layout.
 - Never use blanket `git add .` or `git add -A`. Stage explicit source, test,
   asset, project, and instruction paths only. Local Paprika exports, extracted
   recipe libraries, simulator output, derived build products, and private

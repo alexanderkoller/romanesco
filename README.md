@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/readme/icon.png" width="128" height="128" alt="Romanesco app icon">
+  <img src="promo/readme/icon.png" width="128" height="128" alt="Romanesco app icon">
 </p>
 
 <h1 align="center">Romanesco</h1>
@@ -21,13 +21,13 @@
 </p>
 
 <p align="center">
-  <img src=".github/readme/recipe.png" width="200" alt="A recipe in Romanesco, with ingredients and directions">
+  <img src="promo/readme/recipe.png" width="200" alt="A recipe in Romanesco, with ingredients and directions">
   &nbsp;
-  <img src=".github/readme/library.png" width="200" alt="The recipe library">
+  <img src="promo/readme/library.png" width="200" alt="The recipe library">
   &nbsp;
-  <img src=".github/readme/plan.png" width="200" alt="The weekly meal plan">
+  <img src="promo/readme/plan.png" width="200" alt="The weekly meal plan">
   &nbsp;
-  <img src=".github/readme/shopping.png" width="200" alt="The shopping list, grouped by aisle">
+  <img src="promo/readme/shopping.png" width="200" alt="The shopping list, grouped by aisle">
 </p>
 
 ## Features

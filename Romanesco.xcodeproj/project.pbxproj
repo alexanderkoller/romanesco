@@ -15,6 +15,7 @@
 		085183702EAFCEDC576EAA43 /* RomanescoKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = B1C4A07035E49FC3EB758C8D /* RomanescoKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		09378261DDC08B7594548A10 /* ConvergenceRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C91D1099687CA55AAD5EEE4 /* ConvergenceRegressionTests.swift */; };
 		0D4644CBC4F9F03765B7DA89 /* RomanescoKitMac.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 355B856958AA8754FF53517B /* RomanescoKitMac.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		0E719101351C5CFE776BBF03 /* RecipeYieldScalingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FFBBC8FF3920705191756AA /* RecipeYieldScalingTests.swift */; };
 		0EFDCA305CA2A07B0BA5721D /* EnsemblesCloudKit in Frameworks */ = {isa = PBXBuildFile; productRef = 9D93235800852355EB5DA2DD /* EnsemblesCloudKit */; };
 		0FCCCE71E90843AD04DFAF04 /* Domain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28161C1408C43BDA55ABE8AF /* Domain.swift */; };
 		1181206E31F48CBE0AE8765E /* PublicHTTPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F420F3474755A6921FF10105 /* PublicHTTPClient.swift */; };
@@ -83,6 +84,7 @@
 		60547E786AC8D95947C25C2B /* Assets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7241F9548BAE11DB2942E710 /* Assets.swift */; };
 		6202A17119749923AE1AE61F /* Ensembles in Frameworks */ = {isa = PBXBuildFile; productRef = C7A3D66B4BE8EF0C9A81EDFD /* Ensembles */; };
 		62A60A88E4DE72E3A5611478 /* PlanningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10ED34F644D4763A639E2B6 /* PlanningTests.swift */; };
+		65A3AE9E0381E8395F112AD7 /* RecipeYieldScalingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FFBBC8FF3920705191756AA /* RecipeYieldScalingTests.swift */; };
 		65EC81496F7177582C5F4E74 /* Repository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AE14D38F458FD3CE1691F6A /* Repository.swift */; };
 		65FED4492E7F688B595878E2 /* ApplicationStorageDirectoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FB3CE1180741F1B40A2057B /* ApplicationStorageDirectoryTests.swift */; };
 		6601271307F58F52A306355A /* CoreDataRepositoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC43D7CAD5A2690FAF53395A /* CoreDataRepositoryTests.swift */; };
@@ -319,6 +321,7 @@
 		4C4590AFCD7A4047102ADC27 /* planning-dark-axxxl.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "planning-dark-axxxl.png"; sourceTree = "<group>"; };
 		4F0267D981E1F9F9F009AE79 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		4F1094315A65AF7149BE1134 /* HouseholdRecoveryArchiveStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseholdRecoveryArchiveStoreTests.swift; sourceTree = "<group>"; };
+		4FFBBC8FF3920705191756AA /* RecipeYieldScalingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeYieldScalingTests.swift; sourceTree = "<group>"; };
 		53D3FA5372A17E47D7DAA402 /* SQLiteSchema.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLiteSchema.swift; sourceTree = "<group>"; };
 		54DE4ADDAB96956AF568BBA0 /* Ensembles3 */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Ensembles3; path = Packages/Ensembles3; sourceTree = SOURCE_ROOT; };
 		59ECA9B39904CC19BE2994E2 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
@@ -550,6 +553,7 @@
 				2F6EC725631FF759FC15DF91 /* PersistenceSyncAdversarialTests.swift */,
 				3439221AA7823BD4F2E51B3C /* PhotoAssetTests.swift */,
 				D10ED34F644D4763A639E2B6 /* PlanningTests.swift */,
+				4FFBBC8FF3920705191756AA /* RecipeYieldScalingTests.swift */,
 				5B19BD25DFCE9E3D18777615 /* RecoveryExportTests.swift */,
 				5D392D66BAE51B225B54D9E7 /* ReleaseImportMeasurementAdversarialTests.swift */,
 				5C931BCFFCA79001A1161031 /* ReleaseRepositoryAdversarialTests.swift */,
@@ -915,6 +919,7 @@
 				694C9C09C11D17D68D288D2F /* PersistenceSyncAdversarialTests.swift in Sources */,
 				557B8BE649F73935366AC950 /* PhotoAssetTests.swift in Sources */,
 				62A60A88E4DE72E3A5611478 /* PlanningTests.swift in Sources */,
+				0E719101351C5CFE776BBF03 /* RecipeYieldScalingTests.swift in Sources */,
 				218B8716982608B9F73C8E74 /* RecoveryExportTests.swift in Sources */,
 				CA82056C1770ECFBF2BF6896 /* ReleaseImportMeasurementAdversarialTests.swift in Sources */,
 				CF53C965C8E7B1114417A799 /* ReleaseRepositoryAdversarialTests.swift in Sources */,
@@ -1079,6 +1084,7 @@
 				379406347804C7E36B24FEDB /* PersistenceSyncAdversarialTests.swift in Sources */,
 				1AEDA59E0EBC49291ABE08E6 /* PhotoAssetTests.swift in Sources */,
 				07D402B328ECECEF7DB6238F /* PlanningTests.swift in Sources */,
+				65A3AE9E0381E8395F112AD7 /* RecipeYieldScalingTests.swift in Sources */,
 				1F7D6D028EE191804EFC229B /* RecoveryExportTests.swift in Sources */,
 				B4A45E0DF556CCFEDD8124AD /* ReleaseImportMeasurementAdversarialTests.swift in Sources */,
 				9AA961F7D1E66FE2EBA0CBDC /* ReleaseRepositoryAdversarialTests.swift in Sources */,
@@ -1201,7 +1207,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 32;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 9NXQ4CD8SJ;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -1255,7 +1261,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 32;
 				DEFINES_MODULE = YES;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
@@ -1281,7 +1287,7 @@
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 32;
 				DEFINES_MODULE = YES;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
@@ -1338,7 +1344,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 32;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 9NXQ4CD8SJ;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -1440,7 +1446,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 32;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 9NXQ4CD8SJ;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -1505,7 +1511,7 @@
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 32;
 				DEFINES_MODULE = YES;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
@@ -1583,7 +1589,7 @@
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 32;
 				DEFINES_MODULE = YES;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
@@ -1693,7 +1699,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 32;
 				DEFINES_MODULE = YES;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
@@ -1752,7 +1758,7 @@
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 32;
 				DEFINES_MODULE = YES;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
@@ -1778,7 +1784,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 32;
 				DEFINES_MODULE = YES;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
@@ -1837,7 +1843,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 32;
 				DEFINES_MODULE = YES;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
@@ -1909,7 +1915,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 32;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 9NXQ4CD8SJ;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
