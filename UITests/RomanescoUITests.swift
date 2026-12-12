@@ -869,20 +869,13 @@ final class RomanescoUITests: XCTestCase {
         XCTAssertEqual(meal.value as? String, originalDay, "Lifting without moving must restore the meal on release")
         XCTAssertFalse(plannerElements("planning.dropZone.").firstMatch.exists)
 
-        // A day header sits outside its receiving box.
+        // While a day shows its drop zone, releasing anywhere over that day drops there, its header included.
         handle.press(forDuration: 0.7, thenDragTo: targetHeader.coordinate(withNormalizedOffset: center),
                      withVelocity: .slow, thenHoldForDuration: 0.2)
-        XCTAssertEqual(meal.value as? String, originalDay)
-        XCTAssertTrue(slot.exists)
-
-        // Release inside the visible edge without waiting for a display-link tick.
-        let offCenterGrab = meal.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.8))
-        let nearEdge = slot.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.15))
-        offCenterGrab.press(forDuration: 0.7, thenDragTo: nearEdge,
-                            withVelocity: .default, thenHoldForDuration: 0)
         XCTAssertTrue(waitUntil(timeout: 3) { meal.value as? String == targetDay })
         XCTAssertFalse(app.descendants(matching: .any)[slotID].firstMatch.exists)
-        let sourceSlotID = sourceHeader.identifier.replacingOccurrences(of: ".dayHeader.", with: ".emptySlot.")
+        let sourceDate = String(sourceHeader.identifier.dropFirst("planning.dayHeader.".count))
+        let sourceSlotID = "planning.emptySlot.\(sourceDate)"
         XCTAssertTrue(app.descendants(matching: .any)[sourceSlotID].firstMatch.exists)
         XCTAssertEqual(targetHeader.frame.minY - sourceHeader.frame.minY, initialDistance, accuracy: 1,
                        "Moving a one-line meal between single slots must preserve day spacing")
@@ -893,9 +886,18 @@ final class RomanescoUITests: XCTestCase {
         let restored = app.buttons["planning.meal.30000000-0000-0000-0000-000000000001"]
         XCTAssertTrue(restored.waitForExistence(timeout: 3))
         XCTAssertEqual(restored.value as? String, targetDay)
+
+        // Release inside the visible edge without waiting for a display-link tick.
+        let sourceSlot = app.descendants(matching: .any)[sourceSlotID].firstMatch
+        XCTAssertTrue(sourceSlot.waitForExistence(timeout: 3))
+        let offCenterGrab = restored.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.8))
+        let nearEdge = sourceSlot.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.15))
+        offCenterGrab.press(forDuration: 0.7, thenDragTo: nearEdge,
+                            withVelocity: .default, thenHoldForDuration: 0)
+        XCTAssertTrue(waitUntil(timeout: 3) { restored.value as? String == originalDay })
     }
 
-    func testMealDragAppendsOnlyInsideOccupiedDayDropZone() throws {
+    func testMealDragAppendsAnywhereOverOccupiedDay() throws {
         launch(reset: true, seed: "demo")
         app.buttons["recipes.row.20000000-0000-0000-0000-000000000001"].tap()
         app.buttons["recipe.addToMealPlan"].tap()
@@ -917,22 +919,24 @@ final class RomanescoUITests: XCTestCase {
         )
         XCTAssertTrue(waitUntil(timeout: 3) { seeded.value as? String == day })
 
-        // Enter the occupied day through its header and meal before releasing in the append box.
+        // While the occupied day shows its drop zone, releasing over its resident meal appends there too.
         let seededIsAbove = seeded.frame.midY < other.frame.midY
         let moving = seededIsAbove ? seeded : other
         let resident = seededIsAbove ? other : seeded
-        let originDay = try XCTUnwrap(moving.value as? String)
         let occupiedDay = try XCTUnwrap(resident.value as? String)
+        let firstHeaderID = try XCTUnwrap(
+            Set(plannerElements("planning.dayHeader.").allElementsBoundByIndex.map(\.identifier)).min()
+        )
+        let firstHeader = app.descendants(matching: .any)[firstHeaderID].firstMatch
+        let firstHeaderTop = firstHeader.frame.minY
         let handle = moving.coordinate(withNormalizedOffset: center)
         handle.press(forDuration: 0.7, thenDragTo: resident.coordinate(withNormalizedOffset: center),
                      withVelocity: .slow, thenHoldForDuration: 0.2)
-        XCTAssertEqual(moving.value as? String, originDay, "Releasing over the resident meal must cancel")
-
-        let appendPoint = resident.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
-            .withOffset(CGVector(dx: 0, dy: resident.frame.height / 2))
-        handle.press(forDuration: 0.7, thenDragTo: appendPoint, withVelocity: .slow, thenHoldForDuration: 0.2)
-        XCTAssertTrue(waitUntil(timeout: 3) { moving.value as? String == occupiedDay })
+        XCTAssertTrue(waitUntil(timeout: 3) { moving.value as? String == occupiedDay },
+                      "Releasing over the resident meal must append to its day")
         XCTAssertGreaterThan(moving.frame.midY, resident.frame.midY)
+        XCTAssertEqual(firstHeader.frame.minY, firstHeaderTop, accuracy: 1,
+                       "A second meal on one day must not move the top of the week")
         attachScreenshot(named: "planner-after-append-to-occupied-day")
 
         // The original slot cancels; the append box also works within the source day.

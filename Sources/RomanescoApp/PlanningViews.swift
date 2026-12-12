@@ -16,6 +16,7 @@ struct PlanningView: View {
     @State private var macDayFrames: [LocalDate: CGRect] = [:]
     @State private var macViewportSize: CGSize = .zero
     @GestureState private var macDrag: MacMealDrag?
+    @State private var hoveredMealID: EntityID?
     private static let macWeekCoordinates = "planning.week"
 #endif
     let openRecipe: (UUID) -> Void
@@ -33,7 +34,9 @@ struct PlanningView: View {
         Group {
 #if os(iOS)
             GeometryReader { viewport in
-                // Reserve a 44-point navigator and seven days of ordinary content first.
+                // Reserve a 44-point navigator and seven days of ordinary content first. Spacing
+                // depends on the screen only, never on the meals: adding or moving a meal must not
+                // shift the week. A week with extra meals scrolls instead.
                 let sparePerDay = (viewport.size.height - 44) / 7 - 70
                 weekList(daySpacing: min(18, max(2, sparePerDay.rounded(.down))))
             }
@@ -44,20 +47,41 @@ struct PlanningView: View {
         .navigationTitle("Wochenplan")
         .romanescoInlineNavigationTitle()
         .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button("Heute") {
-                    weekStart = configuredWeekStart.startOfWeek(containing: LocalDate(Date()))
-                    refresh()
+#if os(macOS)
+            ToolbarItem(placement: .primaryAction) {
+                // Week paging lives in the toolbar on the Mac, one control like Calendar's ‹ Today ›.
+                ControlGroup {
+                    Button("Vorherige Woche", systemImage: "chevron.left") { moveWeek(-1) }
+                        .help("Vorherige Woche")
+                        .accessibilityIdentifier("planning.previousWeek")
+                    todayButton
+                    Button("Nächste Woche", systemImage: "chevron.right") { moveWeek(1) }
+                        .help("Nächste Woche")
+                        .accessibilityIdentifier("planning.nextWeek")
                 }
-                    .help("Heute")
-                    .accessibilityIdentifier("planning.today")
+                .controlGroupStyle(.navigation)
             }
+#else
+            ToolbarItemGroup(placement: .primaryAction) { todayButton }
+#endif
         }
+#if os(macOS)
+        .navigationSubtitle(weekRange)
+#endif
         .task { refresh() }
         .onChange(of: weekStartRawValue) {
             weekStart = configuredWeekStart.reanchoredWeekStart(from: weekStart)
             refresh()
         }
+    }
+
+    private var todayButton: some View {
+        Button("Heute") {
+            weekStart = configuredWeekStart.startOfWeek(containing: LocalDate(Date()))
+            refresh()
+        }
+        .help("Heute")
+        .accessibilityIdentifier("planning.today")
     }
 
     private var weekNavigator: some View {
@@ -96,66 +120,94 @@ struct PlanningView: View {
     }
 
 #if os(macOS)
+    /// The week as a calendar's week view: one column per day under a header row,
+    /// separated by hairlines that run the full height, with each meal as a photo card.
     private var macWeek: some View {
-        VStack(spacing: 12) {
-            weekNavigator
-                .padding(6)
-                .frame(maxWidth: 300)
-                .background(RomanescoTheme.surface, in: Capsule())
-                .overlay { Capsule().strokeBorder(RomanescoTheme.divider) }
-                .foregroundStyle(RomanescoTheme.primaryInk)
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(days, id: \.self) { day in
+                    macCalendarHeader(day)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .frame(height: 44)
+            Rectangle().fill(RomanescoTheme.divider).frame(height: 1)
             ScrollView {
-                VStack(spacing: 8) {
+                HStack(alignment: .top, spacing: 0) {
                     ForEach(days, id: \.self) { day in
-                        macDay(day)
+                        macCalendarDay(day)
                     }
                 }
-                .frame(maxWidth: 760)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 20)
-                .frame(maxWidth: .infinity)
+                // Columns fill the window so a meal can be dropped anywhere in a day.
+                .frame(minHeight: macViewportSize.height, alignment: .top)
             }
             .coordinateSpace(name: Self.macWeekCoordinates)
             .onGeometryChange(for: CGSize.self, of: { $0.size }) { macViewportSize = $0 }
             .onPreferenceChange(MacPlannerDayFrames.self) { macDayFrames = $0 }
         }
-        .background(RomanescoTheme.canvas)
-    }
-
-    private func macDay(_ day: LocalDate) -> some View {
-        let meals = orderedMeals(on: day)
-        let isDropTarget = macDrag?.destination == day
-        let borderColor = isDropTarget || day == today ? RomanescoTheme.accent : RomanescoTheme.divider
-        let shape = RoundedRectangle(cornerRadius: 12)
-        return HStack(alignment: .top, spacing: 20) {
-            dayHeader(day, spacing: 0)
-                .frame(width: 124, alignment: .leading)
-            VStack(alignment: .leading, spacing: 0) {
-                if meals.isEmpty {
-                    (isDropTarget ? Text("Mahlzeit hier ablegen") : Text("Keine Mahlzeit"))
-                        .font(.subheadline)
-                        .foregroundStyle(RomanescoTheme.secondaryInk)
-                        .frame(minHeight: 36, alignment: .leading)
-                        .accessibilityIdentifier("planning.emptySlot.\(day.description)")
-                } else {
-                    ForEach(meals) { meal in
-                        mealRow(meal)
-                    }
+        .background {
+            // Column rules and the drop highlight span header and body alike.
+            HStack(spacing: 0) {
+                ForEach(days, id: \.self) { day in
+                    (macDrag?.destination == day ? RomanescoTheme.wash : Color.clear)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay(alignment: .trailing) {
+                            if day != days.last {
+                                Rectangle().fill(RomanescoTheme.divider).frame(width: 1)
+                            }
+                        }
                 }
             }
-            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .background(RomanescoTheme.surface)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isDropTarget ? RomanescoTheme.wash : RomanescoTheme.surface, in: shape)
-        .overlay {
-            shape.strokeBorder(borderColor, style: StrokeStyle(dash: isDropTarget ? [5, 3] : []))
-                .allowsHitTesting(false)
+    }
+
+    private func macCalendarHeader(_ day: LocalDate) -> some View {
+        let date = day.date(in: .current)
+        let isToday = day == today
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(date, format: .dateTime.weekday(.abbreviated))
+                .font(.title3)
+                .foregroundStyle(RomanescoTheme.secondaryInk)
+            // Today's number sits in an accent disc, as in Calendar; the label below also
+            // says "today" to VoiceOver, so colour is not the only signal.
+            Text(date, format: .dateTime.day())
+                .font(.title3.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(isToday ? RomanescoTheme.surface : RomanescoTheme.primaryInk)
+                .padding(.horizontal, isToday ? 7 : 0)
+                .padding(.vertical, isToday ? 2 : 0)
+                .background {
+                    if isToday { Capsule().fill(RomanescoTheme.accent) }
+                }
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .padding(.horizontal, 10)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(PlanningCalendar.fullDayFormatter.string(from: date))
+        .accessibilityValue(isToday ? Text("Heute") : Text(verbatim: ""))
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("planning.dayHeader.\(day.description)")
+    }
+
+    private func macCalendarDay(_ day: LocalDate) -> some View {
+        let meals = orderedMeals(on: day)
+        return VStack(alignment: .leading, spacing: 8) {
+            ForEach(meals) { meal in
+                macCalendarCard(meal)
+            }
+            if meals.isEmpty, macDrag?.destination == day {
+                Text("Mahlzeit hier ablegen")
+                    .font(.body)
+                    .foregroundStyle(RomanescoTheme.accent)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 12)
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .contentShape(Rectangle())
         .background {
             GeometryReader { geometry in
                 Color.clear.preference(
@@ -165,6 +217,88 @@ struct PlanningView: View {
             }
         }
         .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(meals.isEmpty ? "planning.emptySlot.\(day.description)" : "planning.day.\(day.description)")
+    }
+
+    private func macCalendarCard(_ meal: MealEntry) -> some View {
+        let card = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let recipeID = meal.recipeID.flatMap { id in model.recipes.contains { $0.id == id } ? id : nil }
+        let hovered = hoveredMealID == meal.id && macDrag == nil
+        return Button {
+            if let recipeID { open(meal, recipeID: recipeID) }
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                // A fixed photo height keeps cards in neighbouring days level.
+                Color.clear
+                    .frame(height: 84)
+                    .overlay { macMealPhoto(meal) }
+                    .clipped()
+                Text(meal.recipeTitleSnapshot)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(RomanescoTheme.primaryInk)
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 6)
+            }
+            .background(RomanescoTheme.canvas)
+            .clipShape(card)
+            .overlay {
+                card.strokeBorder(hovered ? RomanescoTheme.secondaryInk.opacity(0.6) : RomanescoTheme.divider)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(card)
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            if inside { hoveredMealID = meal.id } else if hoveredMealID == meal.id { hoveredMealID = nil }
+        }
+        .accessibilityLabel(Text(verbatim: meal.recipeTitleSnapshot))
+        .accessibilityValue(PlanningCalendar.fullDayFormatter.string(from: meal.date.date(in: .current)))
+        .accessibilityHint(recipeID == nil ? "" : String(localized: "Rezept öffnen"))
+        .accessibilityIdentifier("planning.meal.\(meal.id.uuidString)")
+        .accessibilityAction(named: Text("Auf vorherigen Tag verschieben")) {
+            move(meal, to: PlanningCalendar.adding(days: -1, to: meal.date))
+        }
+        .accessibilityAction(named: Text("Auf nächsten Tag verschieben")) {
+            move(meal, to: PlanningCalendar.adding(days: 1, to: meal.date))
+        }
+        .opacity(macDrag?.mealID == meal.id ? 0.55 : 1)
+        .simultaneousGesture(macMealDrag(meal))
+        .contextMenu { macMealMenu(meal) }
+    }
+
+    @ViewBuilder private func macMealPhoto(_ meal: MealEntry) -> some View {
+        if let recipe = meal.recipeID.flatMap({ id in model.recipes.first { $0.id == id } }) {
+            RecipeImage(recipe: recipe, photoLoadingMode: .thumbnail(maxPixelSize: 400))
+        } else {
+            ZStack {
+                RomanescoTheme.wash
+                Image(systemName: "fork.knife").foregroundStyle(RomanescoTheme.secondaryInk)
+            }
+        }
+    }
+
+    @ViewBuilder private func macMealMenu(_ meal: MealEntry) -> some View {
+        let siblings = orderedMeals(on: meal.date)
+        let index = siblings.firstIndex(where: { $0.id == meal.id }) ?? 0
+        if index > 0 {
+            Button("Nach oben", systemImage: "arrow.up") { move(meal, by: -1) }
+        }
+        if index + 1 < siblings.count {
+            Button("Nach unten", systemImage: "arrow.down") { move(meal, by: 1) }
+        }
+        Button("Auf vorherigen Tag verschieben", systemImage: "arrow.left") {
+            move(meal, to: PlanningCalendar.adding(days: -1, to: meal.date))
+        }
+        Button("Auf nächsten Tag verschieben", systemImage: "arrow.right") {
+            move(meal, to: PlanningCalendar.adding(days: 1, to: meal.date))
+        }
+        Divider()
+        Button("Löschen", systemImage: "trash", role: .destructive) {
+            Task { await model.delete(meal) }
+        }
     }
 
     private func macMealDrag(_ meal: MealEntry) -> some Gesture {
@@ -188,8 +322,9 @@ struct PlanningView: View {
 #else
     private func weekList(daySpacing: CGFloat) -> some View {
         List {
+            // Week paging is chrome, not content: it sits on the canvas so it never reads as a meal.
             Section { weekNavigator }
-                .listRowBackground(plannerSurface(Capsule()))
+                .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
             ForEach(days, id: \.self) { day in
@@ -201,7 +336,10 @@ struct PlanningView: View {
                     let meals = orderedMeals(on: day)
                     ForEach(meals) { meal in
                         if drag.meal?.id == meal.id {
-                            emptySlot(on: day, row: .origin(day), target: .origin)
+                            emptySlot(
+                                on: day, row: .origin(day), target: .origin,
+                                topGap: meals.first?.id == meal.id ? 0 : Self.mealCardGap
+                            )
                         } else {
                             mealRow(meal)
                         }
@@ -209,7 +347,7 @@ struct PlanningView: View {
                     if meals.isEmpty {
                         emptySlot(on: day, row: .empty(day), target: .empty(day))
                     } else if drag.hoveredDay == day, let lifted = drag.meal, meals.last?.id != lifted.id {
-                        emptySlot(on: day, row: .append(day), target: .append(day))
+                        emptySlot(on: day, row: .append(day), target: .append(day), topGap: Self.mealCardGap)
                     }
                 }
             }
@@ -292,41 +430,30 @@ struct PlanningView: View {
             }
         }
 #else
-        .opacity(macDrag?.mealID == meal.id ? 0.55 : 1)
-        .simultaneousGesture(macMealDrag(meal))
-        .contextMenu {
-            if index > 0 {
-                Button("Nach oben", systemImage: "arrow.up") { move(meal, by: -1) }
-            }
-            if index + 1 < siblings.count {
-                Button("Nach unten", systemImage: "arrow.down") { move(meal, by: 1) }
-            }
-            Button("Auf vorherigen Tag verschieben", systemImage: "arrow.left") {
-                move(meal, to: PlanningCalendar.adding(days: -1, to: meal.date))
-            }
-            Button("Auf nächsten Tag verschieben", systemImage: "arrow.right") {
-                move(meal, to: PlanningCalendar.adding(days: 1, to: meal.date))
-            }
-            Divider()
-            Button("Löschen", systemImage: "trash", role: .destructive) {
-                Task { await model.delete(meal) }
+        .background {
+            if hoveredMealID == meal.id, macDrag == nil {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(RomanescoTheme.secondaryInk.opacity(0.08))
+                    .padding(.horizontal, -8)
+                    .allowsHitTesting(false)
             }
         }
+        .onHover { inside in
+            if inside { hoveredMealID = meal.id } else if hoveredMealID == meal.id { hoveredMealID = nil }
+        }
+        .opacity(macDrag?.mealID == meal.id ? 0.55 : 1)
+        .simultaneousGesture(macMealDrag(meal))
+        .contextMenu { macMealMenu(meal) }
 #endif
 #if os(iOS)
-        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        // One card per meal, so a lifted meal is always a whole card and leaves a card-shaped gap.
+        // The gap sits in the row inset, outside the content the drag snapshot is cut from.
+        .listRowInsets(EdgeInsets(top: index == 0 ? 0 : Self.mealCardGap, leading: 16, bottom: 0, trailing: 16))
         .listRowBackground(
-            plannerSurface(UnevenRoundedRectangle(
-                topLeadingRadius: index == 0 ? 10 : 0,
-                bottomLeadingRadius: index == siblings.count - 1 ? 10 : 0,
-                bottomTrailingRadius: index == siblings.count - 1 ? 10 : 0,
-                topTrailingRadius: index == 0 ? 10 : 0
-            ))
-            .padding(.top, index == 0 ? 0 : -1)
-            .padding(.bottom, index == siblings.count - 1 ? 0 : -1)
-            .clipped()
+            plannerSurface(RoundedRectangle(cornerRadius: Self.mealCardRadius, style: .continuous))
+                .padding(.top, index == 0 ? 0 : Self.mealCardGap)
         )
-#endif
+#else
         .overlay(alignment: .top) {
             if index > 0 {
                 Rectangle()
@@ -335,6 +462,7 @@ struct PlanningView: View {
                     .allowsHitTesting(false)
             }
         }
+#endif
 #if os(iOS)
         .listRowSeparator(.hidden)
         .background(rowMarker(.meal(meal)))
@@ -343,39 +471,50 @@ struct PlanningView: View {
 
     private func mealRowLabel(_ meal: MealEntry, showsDisclosure: Bool) -> some View {
         HStack(spacing: 10) {
-#if os(macOS)
-            Image(systemName: "line.3.horizontal")
-                .font(.caption)
-                .foregroundStyle(RomanescoTheme.secondaryInk)
-                .accessibilityHidden(true)
-#endif
             VStack(alignment: .leading, spacing: 3) {
                 Text(meal.recipeTitleSnapshot)
+#if os(macOS)
+                    // The Mac's body style is 13 pt; the plan is primary content, not a sidebar.
+                    .font(.title3)
+#else
                     .font(.body)
+#endif
                     .foregroundStyle(RomanescoTheme.primaryInk)
                 if !meal.notes.isEmpty {
                     Text(meal.notes)
                         .lineLimit(1)
+#if os(macOS)
+                        .font(.body)
+#else
                         .font(.caption)
+#endif
                         .foregroundStyle(RomanescoTheme.secondaryInk)
                 }
             }
 #if os(macOS)
             Spacer(minLength: 0)
+            // The whole row drags; the grip appears at the trailing edge on hover to say so.
+            Image(systemName: "line.3.horizontal")
+                .font(.body)
+                .foregroundStyle(RomanescoTheme.secondaryInk)
+                .opacity(hoveredMealID == meal.id && macDrag == nil ? 1 : 0)
+                .accessibilityHidden(true)
 #else
             Spacer()
 #endif
+#if os(iOS)
             if showsDisclosure {
                 Image(systemName: "chevron.right")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
+#endif
         }
 #if os(macOS)
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, 7)
-        .frame(minHeight: 36)
+        .padding(.vertical, 8)
+        .frame(minHeight: 38)
 #else
         .padding(.vertical, 5)
         .frame(minHeight: 44)
@@ -384,11 +523,22 @@ struct PlanningView: View {
     }
 
 #if os(iOS)
+    static let mealCardRadius = WeeklyMealDrag.cardCornerRadius
+    static let mealCardGap: CGFloat = 4
+
     private func plannerSurface<S: InsettableShape>(_ shape: S) -> some View {
         shape.fill(RomanescoTheme.surface)
             .overlay {
-                shape.strokeBorder(RomanescoTheme.secondaryInk.opacity(contrast == .increased ? 1 : 0.5))
+                if contrast == .increased {
+                    shape.strokeBorder(RomanescoTheme.secondaryInk, lineWidth: 1)
+                } else {
+                    shape.strokeBorder(RomanescoTheme.divider, lineWidth: 1)
+                }
             }
+    }
+
+    private var slotBorder: Color {
+        contrast == .increased ? RomanescoTheme.secondaryInk : RomanescoTheme.divider
     }
 
     private func rowMarker(_ row: PlannerRowMarker.Row) -> some View {
@@ -396,19 +546,30 @@ struct PlanningView: View {
             .accessibilityHidden(true)
     }
 
-    private func emptySlot(on day: LocalDate, row: PlannerRowMarker.Row, target: WeeklyMealDrag.Target) -> some View {
+    private func emptySlot(
+        on day: LocalDate,
+        row: PlannerRowMarker.Row,
+        target: WeeklyMealDrag.Target,
+        topGap: CGFloat = 0
+    ) -> some View {
         let active = drag.hover == target
         let revealed = active || (target != .origin && drag.hoveredDay == day)
         let identifier = revealed ? (target == .origin ? "origin" : "dropZone") : "emptySlot"
         return ZStack(alignment: .leading) {
             Text(verbatim: "M").font(.body).padding(.vertical, 5).hidden()
+            // The slot a lifted meal leaves stays blank: "Keine Mahlzeit" there would read as deleted.
             Text("Keine Mahlzeit")
                 .font(.subheadline)
                 .foregroundStyle(RomanescoTheme.secondaryInk)
-                .opacity(revealed ? 0 : 1)
+                .opacity(revealed || target == .origin ? 0 : 1)
         }
         .frame(maxWidth: .infinity, minHeight: target == .origin ? max(44, drag.sourceRowHeight) : 44, alignment: .leading)
         .padding(.horizontal, 16)
+        .background {
+            RoundedRectangle(cornerRadius: Self.mealCardRadius, style: .continuous)
+                .strokeBorder(slotBorder, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                .opacity(revealed ? 0 : 1)
+        }
         .overlay {
             if revealed { PlannerDropIndicator() }
         }
@@ -417,7 +578,7 @@ struct PlanningView: View {
         .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityIdentifier("planning.\(identifier).\(day.description)")
         .background(rowMarker(row))
-        .listRowInsets(EdgeInsets())
+        .listRowInsets(EdgeInsets(top: topGap, leading: 0, bottom: 0, trailing: 0))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
     }
@@ -465,20 +626,15 @@ struct PlanningView: View {
             .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
             .padding(.top, spacing * 0.7)
             .padding(.bottom, spacing * 0.3)
-            .overlay(alignment: .top) {
-                if day != days.first {
-                    Rectangle().fill(RomanescoTheme.divider).frame(height: 0.5)
-                }
-            }
 #else
             let date = day.date(in: .current)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(date, format: .dateTime.weekday(.wide))
-                    .font(.headline)
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(day == today ? RomanescoTheme.accent : RomanescoTheme.primaryInk)
                 HStack(spacing: 5) {
                     Text(date, format: .dateTime.month(.abbreviated).day())
-                        .font(.subheadline)
+                        .font(.body)
                         .foregroundStyle(RomanescoTheme.secondaryInk)
                     if day == today {
                         Circle()
@@ -499,7 +655,8 @@ struct PlanningView: View {
         .accessibilityAddTraits(.isHeader)
         .accessibilityValue(day == today ? Text("Heute") : Text(verbatim: ""))
 #if os(iOS)
-        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 16))
+        // The day name and date line up with the card edges, not with the text inside the cards.
+        .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 0, trailing: 0))
 #endif
     }
 
@@ -586,8 +743,12 @@ private struct PlannerDropIndicator: View {
         .font(.subheadline.weight(.semibold))
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .foregroundStyle(RomanescoTheme.canvas)
-        .background(RomanescoTheme.accent, in: RoundedRectangle(cornerRadius: 10))
+        .foregroundStyle(RomanescoTheme.accent)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: WeeklyMealDrag.cardCornerRadius, style: .continuous)
+            shape.fill(RomanescoTheme.wash)
+                .overlay { shape.strokeBorder(RomanescoTheme.accent, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])) }
+        }
         .opacity(visible ? 1 : 0)
         .onAppear {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) { visible = true }

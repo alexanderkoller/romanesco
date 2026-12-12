@@ -69,6 +69,9 @@ final class WeeklyMealDrag: NSObject, ObservableObject, UIGestureRecognizerDeleg
         case append(LocalDate)
     }
 
+    /// Shared by the resting meal cards, the drop slots and the lifted snapshot.
+    static let cardCornerRadius: CGFloat = 10
+
     @Published private(set) var meal: MealEntry?
     @Published private(set) var hoveredDay: LocalDate?
     @Published private(set) var hover: Target?
@@ -129,14 +132,23 @@ final class WeeklyMealDrag: NSObject, ObservableObject, UIGestureRecognizerDeleg
         switch gesture.state {
         case .began:
             guard let source = marker(at: point), case let .meal(lifted) = source.row,
-                  let cell = source.cell, let box = cell.snapshotView(afterScreenUpdates: false) else { return }
-            let card = UIView(frame: cell.convert(cell.bounds, to: window))
+                  let cell = source.cell else { return }
+            // Cut the card out of the cell: full row width, but only the content's height, so the
+            // gap above a later meal of the same day is not lifted with it.
+            let content = source.convert(source.bounds, to: cell)
+            let cardRect = CGRect(x: cell.bounds.minX, y: content.minY, width: cell.bounds.width, height: content.height)
+                .intersection(cell.bounds)
+            guard !cardRect.isEmpty,
+                  let box = cell.resizableSnapshotView(
+                    from: cardRect, afterScreenUpdates: false, withCapInsets: .zero
+                  ) else { return }
+            let card = UIView(frame: cell.convert(cardRect, to: window))
             box.frame = card.bounds
-            box.layer.cornerRadius = 8
+            box.layer.cornerRadius = Self.cardCornerRadius
             box.layer.cornerCurve = .continuous
             box.clipsToBounds = true
             card.addSubview(box)
-            card.layer.shadowPath = UIBezierPath(roundedRect: card.bounds, cornerRadius: 8).cgPath
+            card.layer.shadowPath = UIBezierPath(roundedRect: card.bounds, cornerRadius: Self.cardCornerRadius).cgPath
             card.layer.shadowOpacity = 0.28
             card.layer.shadowRadius = 8
             card.layer.shadowOffset = CGSize(width: 0, height: 5)
@@ -163,16 +175,15 @@ final class WeeklyMealDrag: NSObject, ObservableObject, UIGestureRecognizerDeleg
         case .changed:
             update(at: point)
         case .ended:
-            let destination = hasMoved ? marker(at: point) : nil
-            let target = visibleDropTarget(of: destination, at: point)
-            let drop = destination?.drop
+            // Whenever a day's green drop zone is showing, releasing anywhere drops the meal there:
+            // on its header, its meals or its zone. Only releasing over no day (outside the list,
+            // or back over the meal's own slot) cancels.
+            let day = hasMoved ? hoveredDay : nil
+            let drop = markers.allObjects.first { $0.drop != nil }?.drop
             let lifted = meal
             cancel()
-            guard let lifted else { return }
-            switch target {
-            case let .empty(date), let .append(date): drop?(lifted, date)
-            case .origin, nil: break
-            }
+            guard let lifted, let day else { return }
+            drop?(lifted, day)
         case .cancelled, .failed:
             cancel()
         default: break
