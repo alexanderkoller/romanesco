@@ -1,0 +1,416 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		08723169B078A45AA4D809C7 /* Probe.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFE330BDE155D5DBDF54D532 /* Probe.swift */; };
+		15E6B8120A9B0D903D3B05F7 /* EnsemblesCloudKit.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = CA7F7CD90AF5C6D435AA985C /* EnsemblesCloudKit.xcframework */; };
+		2C4B763816EE6C6E4D1A86D1 /* EnsemblesLocalFile.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3E655DFF46A23A91BB7AC250 /* EnsemblesLocalFile.xcframework */; };
+		A11C430470F4A3EF4F5A364D /* ProbeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0F9EB8EA01475FD53C22534 /* ProbeUITests.swift */; };
+		A7D948CA59932CCD46F2B3B3 /* Ensembles.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0329CBFB07C54BD0ADF48412 /* Ensembles.xcframework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		704B6B0AF1B64CE478F714D2 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5DF95A09117BBC05E89B504F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E8F152C73149A9DC10DD1BA8;
+			remoteInfo = CloudProbe;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		0329CBFB07C54BD0ADF48412 /* Ensembles.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = Ensembles.xcframework; path = "../../../../../../../../private/tmp/romanesco-ensembles-local-v310/Ensembles.xcframework"; sourceTree = "<group>"; };
+		0BDD2EEBE7EE96A74682A72E /* CloudProbeUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CloudProbeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		3E655DFF46A23A91BB7AC250 /* EnsemblesLocalFile.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = EnsemblesLocalFile.xcframework; path = "../../../../../../../../private/tmp/romanesco-ensembles-local-v310/EnsemblesLocalFile.xcframework"; sourceTree = "<group>"; };
+		798C499ECEDE98A0C28F5C36 /* CloudProbe.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = CloudProbe.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B0F9EB8EA01475FD53C22534 /* ProbeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProbeUITests.swift; sourceTree = "<group>"; };
+		CA7F7CD90AF5C6D435AA985C /* EnsemblesCloudKit.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = EnsemblesCloudKit.xcframework; path = "../../../../../../../../private/tmp/romanesco-ensembles-local-v310/EnsemblesCloudKit.xcframework"; sourceTree = "<group>"; };
+		EFE330BDE155D5DBDF54D532 /* Probe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Probe.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0B2043D2799964DBDD7F30E5 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A7D948CA59932CCD46F2B3B3 /* Ensembles.xcframework in Frameworks */,
+				2C4B763816EE6C6E4D1A86D1 /* EnsemblesLocalFile.xcframework in Frameworks */,
+				15E6B8120A9B0D903D3B05F7 /* EnsemblesCloudKit.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		050B872421335969B2953F9F /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				0329CBFB07C54BD0ADF48412 /* Ensembles.xcframework */,
+				CA7F7CD90AF5C6D435AA985C /* EnsemblesCloudKit.xcframework */,
+				3E655DFF46A23A91BB7AC250 /* EnsemblesLocalFile.xcframework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		2829042FE754273134BC742A = {
+			isa = PBXGroup;
+			children = (
+				EFE330BDE155D5DBDF54D532 /* Probe.swift */,
+				B0F9EB8EA01475FD53C22534 /* ProbeUITests.swift */,
+				050B872421335969B2953F9F /* Frameworks */,
+				B2E7E0C73D1CCBAA38EDF0FA /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B2E7E0C73D1CCBAA38EDF0FA /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				798C499ECEDE98A0C28F5C36 /* CloudProbe.app */,
+				0BDD2EEBE7EE96A74682A72E /* CloudProbeUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		500D4FE4DAAB142EA16D8048 /* CloudProbeUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A4297634A8B91E5254AD2D0D /* Build configuration list for PBXNativeTarget "CloudProbeUITests" */;
+			buildPhases = (
+				5B81EF4D93991168DD56B840 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				59E5CDA358D427BC1030F6BA /* PBXTargetDependency */,
+			);
+			name = CloudProbeUITests;
+			packageProductDependencies = (
+			);
+			productName = CloudProbeUITests;
+			productReference = 0BDD2EEBE7EE96A74682A72E /* CloudProbeUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		E8F152C73149A9DC10DD1BA8 /* CloudProbe */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2D07FB89DA3A6070496FEED9 /* Build configuration list for PBXNativeTarget "CloudProbe" */;
+			buildPhases = (
+				0F9AB6DBD67F2EE91B4943B5 /* Sources */,
+				0B2043D2799964DBDD7F30E5 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CloudProbe;
+			packageProductDependencies = (
+			);
+			productName = CloudProbe;
+			productReference = 798C499ECEDE98A0C28F5C36 /* CloudProbe.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5DF95A09117BBC05E89B504F /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					500D4FE4DAAB142EA16D8048 = {
+						TestTargetID = E8F152C73149A9DC10DD1BA8;
+					};
+					E8F152C73149A9DC10DD1BA8 = {
+						DevelopmentTeam = 9NXQ4CD8SJ;
+					};
+				};
+			};
+			buildConfigurationList = CAE4217BF64F105510C958A7 /* Build configuration list for PBXProject "CloudProbe" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 2829042FE754273134BC742A;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = B2E7E0C73D1CCBAA38EDF0FA /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				E8F152C73149A9DC10DD1BA8 /* CloudProbe */,
+				500D4FE4DAAB142EA16D8048 /* CloudProbeUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0F9AB6DBD67F2EE91B4943B5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				08723169B078A45AA4D809C7 /* Probe.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5B81EF4D93991168DD56B840 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A11C430470F4A3EF4F5A364D /* ProbeUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		59E5CDA358D427BC1030F6BA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E8F152C73149A9DC10DD1BA8 /* CloudProbe */;
+			targetProxy = 704B6B0AF1B64CE478F714D2 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0FAE567DB2132EDB543E3E86 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = de.akoller.romanesco.syncprobe.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = CloudProbe;
+			};
+			name = Debug;
+		};
+		85A1AB6D0CDB2E57581DAF0C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		8CE4E9A73DCDF8FD07D3B278 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Probe.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = 9NXQ4CD8SJ;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"/private/tmp/romanesco-ensembles-local-v310\"",
+				);
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = de.akoller.romanesco.syncprobe;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		B34A0BD70D1E75350E4EE1DD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		D558B0E0834F35259913960B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = de.akoller.romanesco.syncprobe.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = CloudProbe;
+			};
+			name = Release;
+		};
+		EB6BCD960DE387B7ACB9C013 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Probe.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = 9NXQ4CD8SJ;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"/private/tmp/romanesco-ensembles-local-v310\"",
+				);
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = de.akoller.romanesco.syncprobe;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2D07FB89DA3A6070496FEED9 /* Build configuration list for PBXNativeTarget "CloudProbe" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EB6BCD960DE387B7ACB9C013 /* Debug */,
+				8CE4E9A73DCDF8FD07D3B278 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A4297634A8B91E5254AD2D0D /* Build configuration list for PBXNativeTarget "CloudProbeUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0FAE567DB2132EDB543E3E86 /* Debug */,
+				D558B0E0834F35259913960B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		CAE4217BF64F105510C958A7 /* Build configuration list for PBXProject "CloudProbe" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				85A1AB6D0CDB2E57581DAF0C /* Debug */,
+				B34A0BD70D1E75350E4EE1DD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 5DF95A09117BBC05E89B504F /* Project object */;
+}

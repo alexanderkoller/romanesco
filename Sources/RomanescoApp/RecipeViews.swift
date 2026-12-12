@@ -34,13 +34,33 @@ struct RecipeLibraryView: View {
     @ViewBuilder private var library: some View {
 #if os(macOS)
         if let selection {
-            // System selection highlight; a custom row background would hide it.
-            List(model.libraryResults, selection: selection) { recipe in
-                libraryRow(recipe) { RecipeRow(recipe: recipe).tag(recipe.id) }
+            // The selection is drawn in the theme's light green instead of the system's blue
+            // fill, so the row text keeps its normal colours. ↑/↓ move it like a native list.
+            ScrollViewReader { proxy in
+                List(model.libraryResults) { recipe in
+                    let isSelected = selection.wrappedValue == recipe.id
+                    libraryRow(recipe) {
+                        RecipeRow(recipe: recipe)
+                            .contentShape(Rectangle())
+                            .onTapGesture { selection.wrappedValue = recipe.id }
+                            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+                            .accessibilityAction { selection.wrappedValue = recipe.id }
+                    }
+                    .id(recipe.id)
+                    .listRowBackground(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(isSelected ? RomanescoTheme.wash : .clear)
+                            .padding(.horizontal, 8)
+                    )
+                }
+                .listStyle(.inset(alternatesRowBackgrounds: false))
+                .scrollContentBackground(.hidden)
+                .background(RomanescoTheme.surface)
+                .focusable()
+                .focusEffectDisabled()
+                .onKeyPress(.downArrow) { moveSelection(selection, by: 1, proxy: proxy) }
+                .onKeyPress(.upArrow) { moveSelection(selection, by: -1, proxy: proxy) }
             }
-            .listStyle(.inset(alternatesRowBackgrounds: false))
-            .scrollContentBackground(.hidden)
-            .background(RomanescoTheme.surface)
         } else {
             pushingLibrary
                 .romanescoPrimaryListPresentation()
@@ -53,6 +73,18 @@ struct RecipeLibraryView: View {
             .romanescoEdgeToEdgeListPresentation()
 #endif
     }
+
+#if os(macOS)
+    private func moveSelection(_ selection: Binding<UUID?>, by step: Int, proxy: ScrollViewProxy) -> KeyPress.Result {
+        let results = model.libraryResults
+        guard !results.isEmpty else { return .ignored }
+        let current = results.firstIndex { $0.id == selection.wrappedValue }
+        let next = current.map { min(max($0 + step, 0), results.count - 1) } ?? 0
+        selection.wrappedValue = results[next].id
+        proxy.scrollTo(results[next].id)
+        return .handled
+    }
+#endif
 
     private var pushingLibrary: some View {
         List(model.libraryResults) { recipe in
@@ -659,15 +691,23 @@ struct RecipeScalingCard: View {
 #if os(macOS)
         // The text sits outside the Stepper so it shares the "Zutaten" heading's baseline; a
         // Stepper reports no text baseline of its own.
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        // A control chip in the same family as the Metric toggle, so the servings read as
+        // a setting rather than as the first ingredient line.
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
             Text(servings ?? String(localized: "Menge"))
             Text(verbatim: "·").foregroundStyle(RomanescoTheme.secondaryInk)
-            Text(scale).monospacedDigit()
+            Text(scale).monospacedDigit().foregroundStyle(RomanescoTheme.secondaryInk)
             Stepper("", value: $multiplier, in: 0.25...20, step: 0.25)
                 .labelsHidden()
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
-                .padding(.leading, 2)
+                .controlSize(.mini)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
         }
+        // Same capsule height as the Metric toggle beside it.
+        .font(.callout.weight(.medium))
+        .padding(.leading, 10)
+        .padding(.trailing, 5)
+        .padding(.vertical, 1)
+        .background(RomanescoTheme.wash, in: Capsule())
         .accessibilityElement(children: .combine)
         .accessibilityLabel(servings ?? String(localized: "Menge"))
         .accessibilityValue(RomanescoLocalization.format(
@@ -735,8 +775,10 @@ struct ScaledIngredientSection: View {
 #if os(macOS)
                 // One line when the column allows it; otherwise the servings control moves
                 // under the heading instead of squeezing it.
+                // Chips are centred on the heading, not on its baseline, so they sit in the
+                // middle of the line instead of hanging below the large title.
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline) {
+                    HStack(alignment: .center) {
                         Text("Zutaten").font(RecipeSection.headingFont).fixedSize()
                         RecipeScalingCard(servingsText: recipe.servingsText, multiplier: $multiplier)
                             .fixedSize()
@@ -745,7 +787,7 @@ struct ScaledIngredientSection: View {
                         measurementToggle.fixedSize()
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .firstTextBaseline) {
+                        HStack(alignment: .center) {
                             Text("Zutaten").font(RecipeSection.headingFont).fixedSize()
                             Spacer(minLength: 8)
                             measurementToggle.fixedSize()

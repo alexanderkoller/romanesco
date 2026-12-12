@@ -1,0 +1,40 @@
+name: AppleSyncProbe
+options:
+  deploymentTarget:
+    iOS: "18.0"
+targets:
+  AppleSyncProbe:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.akoller.romanesco.syncprobe.apple
+        SWIFT_VERSION: 5.0
+        CODE_SIGN_ENTITLEMENTS: AppleSyncProbe.entitlements
+        INFOPLIST_FILE: Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+    attributes:
+      SystemCapabilities:
+        com.apple.iCloud:
+          enabled: 1
+        com.apple.Push:
+          enabled: 1
+  AppleSyncProbeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: AppleSyncProbe
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.akoller.romanesco.syncprobe.apple.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: 5.0
+schemes:
+  AppleSyncProbe:
+    build:
+      targets:
+        AppleSyncProbe: all
+    test:
+      targets: [AppleSyncProbeUITests]

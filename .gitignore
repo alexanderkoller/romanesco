@@ -6,3 +6,15 @@ build/
 xcuserdata/
 Export *.paprikarecipes
 recipes-json/
+
+# Marketing-site build output and Tola cache; the site sources are not in this repository.
+site/public/
+site/.tola/
+
+# Private design, reference and generated material (see AGENTS.md, Repository hygiene).
+Design/
+docs/
+screenshots/
+notes/
+outputs/
+UITests/Artifacts/

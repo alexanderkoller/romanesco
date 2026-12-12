@@ -3,7 +3,7 @@ title: "Mac screenshots come from a second app instance on its own showcase stor
 author: Alexander
 date: 2026-12-12
 branch: main
-cost: { minutes: 66, tokens: 553659 }
+cost: { minutes: 80, tokens: 610003 }
 id: l-72aeff50
 scope: repo
 status: active
@@ -35,11 +35,13 @@ With `--snapshot planning,recipes,shopping --appearance light,dark`, the app cap
 - The Mac recipe page is a single reading column at every width: a full-width photo header, a line of times, the ingredients card, then the directions. The owner rejected a cookbook-style layout with ingredients beside the directions as "too many columns".
 - Step numbers sit in small badges (accent number on a wash circle) so they never read as part of the text.
 - The ingredients card and the directions fill the recipe pane from the left inset to the right inset, at every window width. The owner treats leaving an empty band on the right as an obvious UI mistake. Don't cap the content width (no 720/760/1240 maxWidth).
+- The Mac recipe library draws its own selection in the theme's wash (light green) rather than the system's blue fill, so the row text keeps its normal ink colours. ↑/↓ move the selection; a click selects.
 
 ## Tried and ruled out
 NSView.cacheDisplay draws the sidebar's system selection as a black bar with invisible text, so it is only the fallback. ScreenCaptureKit with SCShareableContent.currentProcess captures the app's own window as composited, with no consent prompt.
 - onCopyCommand/onPasteCommand on a .focusable() week view: works only while the view has focus, which clicks didn't reliably give it.
 - Putting ingredients beside the directions once the pane was wide enough (at about 680 to 760 pt).
+- Keeping the system List selection and switching the secondary text colour on backgroundProminence == .increased: the environment value never reached the custom row, and the grey stayed unreadable on blue.
 
 ## Watch out
 The script writes `active-store-<RomanescoCloudEnvironment>.json` = {"format":"coreData"} next to the store. Otherwise the first launch would read the saved iCloud route from UserDefaults, which the real library shares, and attach it to the showcase selection.
@@ -62,3 +64,6 @@ In the code: RecipeViews.swift macDetail, RecipeScalingCard (macOS branch), MacD
 - The showcase script hides the linker warnings about the Ensembles3 binaries' missing module cache. Those xcframeworks were built with -gmodules on the vendor's machine, so this can't be fixed on our side. Every other warning or error still prints, and the full log is kept next to the build.
 
 In the code: RecipeViews.swift macDetail/macMethod; Scripts/showcase-mac.sh build step.
+- When the user says the showcase looks old, check for a feature that only exists in the new code before blaming the build. Here the build was current and the fix itself had failed.
+
+In the code: RecipeViews.swift RecipeLibraryView (macOS branch, moveSelection); MacWindowSnapshot.swift has a "listfocus" pose (PLANNER_POSE=listfocus) that clicks the first row before the picture.

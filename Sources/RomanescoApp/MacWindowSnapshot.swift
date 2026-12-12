@@ -143,6 +143,13 @@ final class MacSnapshotDriver: ObservableObject {
                     // Let navigation, layout and photo loading settle.
                     // A planner pose needs time for its scripted clicks before the picture.
                     try? await Task.sleep(for: .seconds(plannerPose == nil ? 2 : 7))
+                    if plannerPose == "listfocus", screen.hasPrefix("recipe") {
+                        // Click the first library row so the list shows its focused (blue) selection.
+                        NSApp.activate()
+                        window.makeKeyAndOrderFront(nil)
+                        await click(atTopLeft: CGPoint(x: 300, y: 80))
+                        try? await Task.sleep(for: .seconds(1))
+                    }
                     let name = "\(screen)-\(appearance == .dark ? "dark" : "light").png"
                     let image = await capture(window) ?? render(window)
                     try image?.write(to: directory.appendingPathComponent(name), options: .atomic)

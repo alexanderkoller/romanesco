@@ -60,6 +60,12 @@ else
             echo "The code changed, but $APP is running. Quit it, then run this again." >&2
             exit 1
         fi
+        # Another build (for example one started from Xcode or by an agent) may already be
+        # writing to this folder; xcodebuild would fail on its locked build database.
+        if pgrep -f "xcodebuild.*-derivedDataPath $HANDOFF" >/dev/null; then
+            echo "Waiting for the build that is already running in $HANDOFF…"
+            while pgrep -f "xcodebuild.*-derivedDataPath $HANDOFF" >/dev/null; do sleep 2; done
+        fi
         echo "Building the signed Mac app from the current code…"
         # The Ensembles3 binaries were built with -gmodules on their author's machine, so the
         # linker warns about that machine's missing module cache. The warnings are harmless and

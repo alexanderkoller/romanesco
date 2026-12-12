@@ -369,14 +369,16 @@ and do not quietly replace them with generic recipe-app conventions.
 
 ### Repository hygiene
 
-- This repository intentionally does not ignore private design/reference
-  material by name. Never use blanket `git add .` or `git add -A`. Stage explicit
-  source, test, asset, project, and instruction paths only.
-- Do not commit `Design/`, `docs/`, `screenshots/`, `UITests/Artifacts/`, local
-  Paprika exports, extracted recipe libraries, simulator output, derived build
-  products, or private screenshots unless the user explicitly reverses this
-  rule for a specific file. Do not add those directory names to `.gitignore` as
-  a workaround.
+- Private design and reference material is ignored by name in `.gitignore`:
+  `Design/`, `docs/`, `screenshots/`, `notes/`, `outputs/`, `UITests/Artifacts/`,
+  and the marketing-site build output under `site/`. Keep those entries; every
+  top-level directory is either tracked or ignored, so `git status` shows only
+  real changes. Give a new private directory an ignore entry rather than leaving
+  it untracked.
+- Never use blanket `git add .` or `git add -A`. Stage explicit source, test,
+  asset, project, and instruction paths only. Local Paprika exports, extracted
+  recipe libraries, simulator output, derived build products, and private
+  screenshots are never committed.
 - App icons that ship in `Sources/RomanescoApp/Assets.xcassets` are product assets
   and should be staged when changed, including light, dark, tinted variants and
   `Contents.json`. Design explorations outside the asset catalog are not product

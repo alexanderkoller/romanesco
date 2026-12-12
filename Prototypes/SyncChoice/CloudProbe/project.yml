@@ -1,0 +1,43 @@
+name: CloudProbe
+options:
+  bundleIdPrefix: de.akoller.romanesco
+  deploymentTarget:
+    iOS: "18.0"
+targets:
+  CloudProbe:
+    type: application
+    platform: iOS
+    sources: [Probe.swift]
+    dependencies:
+      - framework: ${PROBE_ENSEMBLES_DIR}/Ensembles.xcframework
+        embed: false
+      - framework: ${PROBE_ENSEMBLES_DIR}/EnsemblesLocalFile.xcframework
+        embed: false
+      - framework: ${PROBE_ENSEMBLES_DIR}/EnsemblesCloudKit.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.akoller.romanesco.syncprobe
+        SWIFT_VERSION: "5.0"
+        DEVELOPMENT_TEAM: 9NXQ4CD8SJ
+        CODE_SIGN_ENTITLEMENTS: Probe.entitlements
+        INFOPLIST_FILE: Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+  CloudProbeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [ProbeUITests.swift]
+    dependencies:
+      - target: CloudProbe
+    settings:
+      base:
+        TEST_TARGET_NAME: CloudProbe
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: de.akoller.romanesco.syncprobe.uitests
+schemes:
+  CloudProbe:
+    build:
+      targets:
+        CloudProbe: all
+    test:
+      targets: [CloudProbeUITests]

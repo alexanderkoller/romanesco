@@ -1,0 +1,17 @@
+# Ensembles CloudKit device probe
+
+This standalone UIKit app uses synthetic data, a separate bundle identifier, and the dedicated development container `iCloud.de.akoller.romanesco.syncprobe`. It uses the free Ensembles and EnsemblesCloudKit 3.1.0 binaries. It resolves no remote packages. The generated project refers to this Mac's local copies. On another machine, point XcodeGen at the directory containing the three extracted XCFrameworks (Ensembles, EnsemblesCloudKit, and the test transport EnsemblesLocalFile):
+
+```sh
+PROBE_ENSEMBLES_DIR=/path/to/local/xcframeworks xcodegen generate
+```
+
+For live testing, provision the probe bundle ID `de.akoller.romanesco.syncprobe` with the dedicated iCloud container in the development environment. Use development signing for all installations. The included XCUITests exercise an offline restart and first attachment on two independent simulator stores. The latter seeds a photo and shopping addition, syncs them to a local folder, then compares the contents recovered by an empty replica. Debug builds select that folder transport only when launched with the two test UUIDs. The same attach-then-sync method serves the CloudKit owner and participant paths. All live sync and invitation actions below are manual.
+
+## Device experiment
+
+1. On the owner's first device, open the owner collection, seed the recipe, and sync. Record the title, directions, and verified JPEG digest. On another installation signed into the same account, open the owner collection and sync without seeding. Compare the fields and digest before issuing any invitation. Both use the sharing-aware initializer with the same fixed test collection identifier. The framework may prepare a CKShare internally.
+2. To test joining with existing data, open the owner collection on the participant's device while signed into the participant's separate iCloud account. Seed it, change its title, and add one milk locally. On the original owner device, open the sharing options and invite the participant with edit permission. On the participant device, open the link, then tap Join. It imports into a separate store keyed by the owner's zone identity. The screen switches only after a sync returns a recipe and matching JPEG. The participant's personal title and milk must be absent in the joined collection. Selecting Open owner collection on the participant device reopens its original local store; the link can be opened again to return.
+3. Disconnect both devices. On the owner, edit the title and add one milk. On the participant, edit the directions and add one milk. Reconnect and sync each device, then sync the first one again. Compare the two changed fields, total of two new milk additions, and JPEG digest. Repeat after terminating an app during a sync and reopening it. Sync uses explicit foreground actions in this probe.
+4. From a fresh installation, attach without seeding (owner) or accept the link (participant). Compare all values. On a participant with a pending offline edit, revoke access from the owner's sharing sheet, then reconnect and attempt sync. Record the actual error, local state after restarting, and whether owner data was affected.
+5. Use the probe only with test fixtures. It persists the selected owner locally and reopens the matching SQLite store after relaunch. Its collection identifier is fixed to let another installation recover without an invitation on the same account. Use a fresh dedicated container or separate owner account for independent live trials.
