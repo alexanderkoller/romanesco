@@ -3,8 +3,8 @@
   { "file": "02-shopping.png",    "caption": "A shopping list in store order" },
   { "file": "03-plan.png",        "caption": "Know what's for dinner all week" },
   { "file": "04-library.png",     "caption": "One collection for the whole household" },
-  { "file": "05-scaling.png",     "caption": "Scale it. See it in grams." },
+  { "file": "05-scaling.png",     "caption": "Scale it. Convert it." },
   { "file": "06-add-to-list.png", "caption": "Pick the ingredients you need" },
   { "file": "07-aisles.png",      "caption": "Your supermarket, your order" },
-  { "file": "08-cup-review.png",  "caption": "Unsure conversions are marked" }
+  { "file": "08-cup-review.png",  "caption": "Uncertain conversions are marked" }
 ]

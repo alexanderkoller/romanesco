@@ -1,0 +1,10 @@
+[
+  { "file": "01-recipe.png",      "caption": "Jedes Rezept, bereit zum Kochen" },
+  { "file": "02-shopping.png",    "caption": "Die Einkaufsliste, richtig sortiert" },
+  { "file": "03-plan.png",        "caption": "Die ganze Woche auf einen Blick" },
+  { "file": "04-library.png",     "caption": "Eine Sammlung für den ganzen Haushalt" },
+  { "file": "05-scaling.png",     "caption": "Mengen anpassen. Konvertieren." },
+  { "file": "06-add-to-list.png", "caption": "Nur die Zutaten, die du brauchst" },
+  { "file": "07-aisles.png",      "caption": "Dein Supermarkt, deine Reihenfolge" },
+  { "file": "08-cup-review.png",  "caption": "Unsichere Umrechnungen sind markiert" }
+]
