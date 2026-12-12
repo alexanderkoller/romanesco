@@ -10,6 +10,10 @@ options:
   deploymentTarget:
     iOS: "18.0"
     macOS: "15.0"
+packages:
+  # Only the free Ensembles 3 modules; see Packages/Ensembles3/Package.swift.
+  Ensembles3:
+    path: Packages/Ensembles3
 settings:
   base:
     SWIFT_VERSION: 6.0
@@ -35,10 +39,10 @@ targets:
     sources: [Sources/RomanescoKit]
     dependencies:
       - sdk: libsqlite3.tbd
-      - framework: Vendor/Ensembles3/3.1.0/Ensembles.xcframework
-        embed: false
-      - framework: Vendor/Ensembles3/3.1.0/EnsemblesCloudKit.xcframework
-        embed: false
+      - package: Ensembles3
+        product: Ensembles
+      - package: Ensembles3
+        product: EnsemblesCloudKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.romanesco.kit
@@ -111,10 +115,10 @@ targets:
     sources: [Sources/RomanescoKit]
     dependencies:
       - sdk: libsqlite3.tbd
-      - framework: Vendor/Ensembles3/3.1.0/Ensembles.xcframework
-        embed: false
-      - framework: Vendor/Ensembles3/3.1.0/EnsemblesCloudKit.xcframework
-        embed: false
+      - package: Ensembles3
+        product: Ensembles
+      - package: Ensembles3
+        product: EnsemblesCloudKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.romanesco.kit.mac
@@ -175,8 +179,8 @@ targets:
     sources: [Tests/RomanescoKitTests]
     dependencies:
       - target: RomanescoKitMac
-      - framework: Vendor/Ensembles3/3.1.0/EnsemblesLocalFile.xcframework
-        embed: false
+      - package: Ensembles3
+        product: EnsemblesLocalFile
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.romanesco.kit.mac.tests
@@ -187,8 +191,8 @@ targets:
     sources: [Tests/RomanescoKitTests]
     dependencies:
       - target: RomanescoKit
-      - framework: Vendor/Ensembles3/3.1.0/EnsemblesLocalFile.xcframework
-        embed: false
+      - package: Ensembles3
+        product: EnsemblesLocalFile
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

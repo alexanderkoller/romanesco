@@ -144,6 +144,65 @@ final class EnsemblesReplicationTests: XCTestCase {
         XCTAssertEqual(bytes, photo)
     }
 
+    /// A deletion received from another device must stay a deletion after the receiver's own
+    /// later saves, restarts and syncs, and must not take unrelated or concurrently added rows with it.
+    func testReceivedDeletionsStayDeletedAcrossLaterSavesAndRestart() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cloud = root.appendingPathComponent("cloud")
+        try FileManager.default.createDirectory(at: cloud, withIntermediateDirectories: true)
+        let a = try CoreDataRecipeRepository(storeURL: root.appendingPathComponent("a/store.sqlite"))
+        let b = try CoreDataRecipeRepository(storeURL: root.appendingPathComponent("b/store.sqlite"))
+        let household = try await a.createHousehold(name: "Household")
+        let route = HouseholdCloudRoute(householdID: household.id, role: .owner, database: .privateDatabase, zoneName: "test")
+        func engine(_ repository: CoreDataRecipeRepository) throws -> EnsemblesReplication {
+            try EnsemblesReplication(repository: repository, route: route, environment: "test",
+                                     backend: LocalCloudFileSystem(rootDirectory: cloud.path))
+        }
+        let removed = try await a.addManualShoppingItem("Eggs")
+        let purchased = try await a.addManualShoppingItem("Butter")
+        let kept = try await a.addManualShoppingItem("Flour")
+        let today = try LocalDate(year: 2026, month: 12, day: 12)
+        let meal = try await a.saveMeal(MealEntry(householdID: household.id, date: today, recipeTitleSnapshot: "Soup"), expectedRevision: nil)
+        let owner = try engine(a)
+        var partner: EnsemblesReplication? = try engine(b)
+        try await owner.synchronize()
+        try await partner?.synchronize()
+        let initial = try await b.fetchShoppingItems().filter { !$0.isDeleted }
+        XCTAssertEqual(Set(initial.map(\.id)), [removed.id, purchased.id, kept.id])
+
+        try await a.deleteShoppingItem(id: removed.id)
+        var bought = purchased
+        bought.purchased = true
+        _ = try await a.saveShoppingItem(bought)
+        try await a.clearPurchased(itemIDs: [purchased.id])
+        try await a.deleteMeal(id: meal.id)
+        // Concurrently, the receiver adds an item of its own before it has seen the deletions.
+        let concurrent = try await b.addManualShoppingItem("Milk")
+        try await owner.synchronize()
+        try await partner?.synchronize()
+
+        // The receiver's next ordinary save, a restart and further passes must not undo
+        // or re-record the deletions against anything else.
+        _ = try await b.addManualShoppingItem("Salt")
+        partner = nil // Release the event store before reopening it, as a relaunch would.
+        partner = try engine(b)
+        try await partner?.synchronize()
+        try await owner.synchronize()
+        try await partner?.synchronize()
+
+        let fresh = try CoreDataRecipeRepository(storeURL: root.appendingPathComponent("fresh/store.sqlite"))
+        try await engine(fresh).synchronize()
+        for peer in [a, b, fresh] {
+            let items = try await peer.fetchShoppingItems().filter { !$0.isDeleted }
+            XCTAssertEqual(Set(items.map(\.rawText)), ["Flour", "Milk", "Salt"])
+            XCTAssertTrue(items.contains { $0.id == concurrent.id })
+            XCTAssertFalse(items.contains { $0.id == removed.id || $0.id == purchased.id })
+            let meals = try await peer.fetchMeals(from: today, through: today)
+            XCTAssertTrue(meals.allSatisfy { $0.id != meal.id || $0.isDeleted })
+        }
+    }
+
     func testForeignHouseholdUpdateNeverCommitsOnReceiver() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

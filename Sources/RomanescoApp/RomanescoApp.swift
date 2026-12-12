@@ -1982,13 +1982,6 @@ final class AppModel: ObservableObject {
     }
 
     private func seedUITestStoreIfNeeded() async {
-        if runtimeConfiguration.uiTestSeed == "showcase" {
-            // Sample library for simulator use and screenshots; installs only into an
-            // empty store, so it also works on the default (non-test) store and persists.
-            let weekStart = MealPlanningWeekStart.stored().startOfWeek(containing: LocalDate(Date()))
-            do { try await ShowcaseLibrary.install(into: repository, weekStart: weekStart) } catch { show(error) }
-            return
-        }
         let tallPlannerMeal = runtimeConfiguration.uiTestSeed == "planner-tall"
         let fullPlannerWeek = runtimeConfiguration.uiTestSeed == "planner-week"
         guard runtimeConfiguration.uiTestSeed == "demo" || tallPlannerMeal || fullPlannerWeek,

@@ -1,0 +1,360 @@
+{
+  "household": "Our Kitchen",
+  "categories": ["Dinner", "Quick", "Vegetarian", "Soups", "Baking", "Breakfast", "For Guests"],
+  "dishes": [
+    {
+      "name": "Roasted Romanesco with Lemon Tahini",
+      "photo": "romanesco",
+      "categories": ["Dinner", "Vegetarian"],
+      "servings": "4 servings", "prep": "PT15M", "cook": "PT25M", "rating": 5, "source": "Our own",
+      "ingredients": ["1 head romanesco", "1 can (15 oz) chickpeas", "3 tbsp olive oil", "1 tsp smoked paprika", "3 tbsp tahini", "1 lemon", "2 garlic cloves", "1 bunch flat-leaf parsley", "salt", "pepper"],
+      "steps": [
+        "Heat the oven to 425 °F. Cut the romanesco into florets. Drain the chickpeas and pat them dry.",
+        "Toss both with the oil, paprika, salt and pepper and roast on a sheet pan for 25 minutes, until the edges char.",
+        "Whisk the tahini with the lemon juice, grated garlic and 4 tbsp cold water until smooth.",
+        "Pile the vegetables on a platter, drizzle with the sauce and scatter chopped parsley over the top."
+      ],
+      "notes": "Just as good at room temperature as a salad."
+    },
+    {
+      "name": "Spaghetti Bolognese",
+      "photo": "spaghetti",
+      "categories": ["Dinner", "For Guests"],
+      "servings": "4 servings", "prep": "PT20M", "cook": "PT1H30M", "rating": 5, "source": "Family recipe",
+      "ingredients": ["1 lb spaghetti", "1 lb ground beef", "1 onion", "1 carrot", "1 celery stalk", "2 garlic cloves", "1 can (28 oz) crushed tomatoes", "1/2 cup red wine", "2 tbsp olive oil", "parmesan, to serve", "fresh basil", "salt", "pepper"],
+      "steps": [
+        "Finely chop the onion, carrot, celery and garlic and soften them in the oil over medium heat for 10 minutes.",
+        "Add the beef, break it up and brown it well. Pour in the wine and let it bubble away.",
+        "Stir in the tomatoes, season, and simmer gently with the lid ajar for at least an hour.",
+        "Cook the spaghetti, toss it with the sauce and serve with parmesan and basil."
+      ],
+      "notes": "The sauce freezes well; make a double batch."
+    },
+    {
+      "name": "Yellow Split Pea Dal",
+      "photo": "dal",
+      "categories": ["Dinner", "Vegetarian", "Soups"],
+      "servings": "4 servings", "prep": "PT10M", "cook": "PT40M", "rating": 4, "source": "Our own",
+      "ingredients": ["1 cup yellow split peas", "1 onion", "3 garlic cloves", "1 piece fresh ginger", "1 tsp ground turmeric", "1 tsp ground cumin", "1 can (13.5 oz) coconut milk", "2 tbsp butter", "1 lemon", "fresh cilantro", "salt"],
+      "steps": [
+        "Rinse the split peas and simmer them in 4 cups of water for 30 minutes, until soft.",
+        "Meanwhile fry the chopped onion in the butter until golden, then add garlic, grated ginger and spices for one minute.",
+        "Stir the onion mixture and coconut milk into the peas and simmer for 10 more minutes.",
+        "Season with lemon juice and salt and top with cilantro."
+      ],
+      "notes": "Serve with rice or warm flatbread."
+    },
+    {
+      "name": "Butter Chicken",
+      "photo": "butter-chicken",
+      "categories": ["Dinner", "For Guests"],
+      "servings": "4 servings", "prep": "PT20M", "cook": "PT35M", "rating": 5, "source": "Weeknight favorite",
+      "ingredients": ["1 1/2 lb chicken thighs", "1/2 cup plain yogurt", "2 tsp garam masala", "1 tsp chili powder", "3 tbsp butter", "1 onion", "3 garlic cloves", "1 tbsp grated ginger", "1 can (15 oz) tomato sauce", "1/2 cup heavy cream", "fresh cilantro", "salt"],
+      "steps": [
+        "Cut the chicken into pieces and marinate it with the yogurt, half the garam masala and the chili powder.",
+        "Sear the chicken in a little butter until browned, then set it aside.",
+        "Soften the onion, garlic and ginger in the remaining butter, add the tomato sauce and the rest of the spice and simmer 10 minutes.",
+        "Return the chicken, stir in the cream and simmer until cooked through. Finish with cilantro."
+      ],
+      "notes": "Marinate overnight if you can."
+    },
+    {
+      "name": "Sweet Potato and Chickpea Tacos",
+      "photo": "tacos",
+      "categories": ["Dinner", "Quick", "Vegetarian"],
+      "servings": "4 servings", "prep": "PT15M", "cook": "PT25M", "rating": 4, "source": "Our own",
+      "ingredients": ["2 sweet potatoes", "1 can (15 oz) chickpeas", "2 tbsp olive oil", "2 tsp chili powder", "8 small flour tortillas", "1 avocado", "1 lime", "1/2 red onion", "fresh cilantro", "salt"],
+      "steps": [
+        "Heat the oven to 425 °F. Dice the sweet potatoes and toss them with the chickpeas, oil, chili powder and salt.",
+        "Roast for 25 minutes, turning once, until the potatoes are soft and caramelized.",
+        "Slice the avocado and finely chop the onion. Warm the tortillas in a dry pan.",
+        "Fill the tortillas, add avocado, onion and cilantro, and squeeze lime over the top."
+      ],
+      "notes": ""
+    },
+    {
+      "name": "Mushroom Risotto",
+      "photo": "risotto",
+      "categories": ["Dinner", "Vegetarian", "For Guests"],
+      "servings": "4 servings", "prep": "PT15M", "cook": "PT35M", "rating": 5, "source": "Our own",
+      "ingredients": ["1 1/2 cups arborio rice", "1 lb mushrooms", "1 onion", "2 garlic cloves", "1/2 cup dry white wine", "5 cups vegetable broth", "3 tbsp butter", "1/2 cup grated parmesan", "fresh thyme", "salt", "pepper"],
+      "steps": [
+        "Slice the mushrooms and brown them in a tablespoon of butter. Set aside. Keep the broth warm.",
+        "Soften the chopped onion and garlic in another tablespoon of butter, add the rice and stir until glossy.",
+        "Add the wine, then the broth a ladle at a time, stirring, until the rice is creamy but still has bite, about 20 minutes.",
+        "Fold in the mushrooms, the last of the butter, the parmesan and thyme. Season and rest for 2 minutes."
+      ],
+      "notes": "Keep stirring; it is what makes the risotto creamy."
+    },
+    {
+      "name": "Shakshuka",
+      "photo": "shakshuka",
+      "categories": ["Breakfast", "Vegetarian", "Quick"],
+      "servings": "2 servings", "prep": "PT10M", "cook": "PT20M", "rating": 5, "source": "Our own",
+      "ingredients": ["1 red bell pepper", "1 onion", "2 garlic cloves", "1 can (14 oz) diced tomatoes", "1 tsp ground cumin", "1 tsp sweet paprika", "4 eggs", "2 tbsp olive oil", "fresh parsley", "crusty bread, to serve"],
+      "steps": [
+        "Soften the sliced pepper and onion in the oil in a wide pan for 8 minutes. Add garlic and spices.",
+        "Pour in the tomatoes and simmer for 10 minutes until thick. Season well.",
+        "Make four hollows, crack in the eggs, cover and cook until the whites are just set.",
+        "Scatter parsley over the top and serve straight from the pan with bread."
+      ],
+      "notes": ""
+    },
+    {
+      "name": "Fluffy Buttermilk Pancakes",
+      "photo": "pancakes",
+      "categories": ["Breakfast", "Quick"],
+      "servings": "12 pancakes", "prep": "PT10M", "cook": "PT20M", "rating": 5, "source": "Sunday mornings",
+      "ingredients": ["2 cups all-purpose flour", "2 tbsp sugar", "2 tsp baking powder", "1/2 tsp baking soda", "1/2 tsp salt", "2 cups buttermilk", "2 eggs", "3 tbsp melted butter", "1 cup blueberries", "maple syrup, to serve"],
+      "steps": [
+        "Whisk the flour, sugar, baking powder, baking soda and salt in a large bowl.",
+        "Whisk the buttermilk, eggs and melted butter, then stir into the dry ingredients until just combined. Lumps are fine.",
+        "Cook 1/4-cup scoops on a buttered pan over medium heat until bubbles form, then flip.",
+        "Stack with blueberries and plenty of maple syrup."
+      ],
+      "notes": "Let the batter rest for 5 minutes for extra fluffy pancakes."
+    },
+    {
+      "name": "Banana Bread",
+      "photo": "banana-bread",
+      "categories": ["Baking", "Breakfast"],
+      "servings": "1 loaf", "prep": "PT15M", "cook": "PT1H", "rating": 4, "source": "Our own",
+      "ingredients": ["3 ripe bananas", "1/3 cup melted butter", "3/4 cup brown sugar", "1 egg", "1 tsp vanilla extract", "1 tsp baking soda", "1 1/2 cups all-purpose flour", "1/2 cup chopped walnuts", "pinch of salt"],
+      "steps": [
+        "Heat the oven to 350 °F and line a loaf pan.",
+        "Mash the bananas, then stir in the butter, sugar, egg and vanilla.",
+        "Fold in the baking soda, salt, flour and walnuts until no streaks remain.",
+        "Bake for about an hour, until a skewer comes out clean. Cool before slicing."
+      ],
+      "notes": "The browner the bananas, the better the bread."
+    },
+    {
+      "name": "Chocolate Chip Cookies",
+      "photo": "cookies",
+      "categories": ["Baking"],
+      "servings": "24 cookies", "prep": "PT20M", "cook": "PT12M", "rating": 5, "source": "Our own",
+      "ingredients": ["1 cup butter, softened", "3/4 cup sugar", "3/4 cup brown sugar", "2 eggs", "2 tsp vanilla extract", "2 1/4 cups all-purpose flour", "1 tsp baking soda", "1 tsp salt", "2 cups chocolate chips"],
+      "steps": [
+        "Heat the oven to 375 °F. Cream the butter with both sugars until light and fluffy.",
+        "Beat in the eggs and vanilla, then mix in the flour, baking soda and salt.",
+        "Stir in the chocolate chips and drop rounded tablespoons onto lined sheets.",
+        "Bake 10 to 12 minutes, until golden at the edges but soft in the middle."
+      ],
+      "notes": "Chill the dough for an hour for thicker cookies."
+    },
+    {
+      "name": "Classic Apple Pie",
+      "photo": "apple-pie",
+      "categories": ["Baking", "For Guests"],
+      "servings": "8 slices", "prep": "PT45M", "cook": "PT55M", "rating": 5, "source": "Grandma's recipe",
+      "ingredients": ["2 1/2 cups all-purpose flour", "1 cup cold butter", "6 tbsp ice water", "6 apples", "2/3 cup sugar", "1 tsp ground cinnamon", "2 tbsp cornstarch", "1 lemon", "1 egg"],
+      "steps": [
+        "Rub the butter into the flour until crumbly, add the ice water and press into two discs. Chill for an hour.",
+        "Peel and slice the apples and toss them with sugar, cinnamon, cornstarch and lemon juice.",
+        "Roll out the dough, line a pie dish, add the filling and weave a lattice from the second disc.",
+        "Brush with beaten egg and bake at 400 °F for about 55 minutes, until deep golden and bubbling."
+      ],
+      "notes": "Serve warm with vanilla ice cream."
+    },
+    {
+      "name": "Crunchy Maple Granola",
+      "photo": "granola",
+      "categories": ["Breakfast", "Baking"],
+      "servings": "8 servings", "prep": "PT10M", "cook": "PT30M", "rating": 4, "source": "Our own",
+      "ingredients": ["3 cups rolled oats", "1 cup almonds", "1/2 cup pumpkin seeds", "1/3 cup maple syrup", "1/4 cup coconut oil", "1 tsp ground cinnamon", "pinch of salt", "plain yogurt, to serve", "fresh berries, to serve"],
+      "steps": [
+        "Heat the oven to 325 °F. Mix the oats, roughly chopped almonds, seeds, cinnamon and salt.",
+        "Warm the maple syrup with the coconut oil and stir it through the dry mix.",
+        "Spread on a lined sheet and bake for 30 minutes, stirring halfway, until golden.",
+        "Let it cool completely on the sheet so it crisps up. Serve with yogurt and berries."
+      ],
+      "notes": "Keeps for two weeks in an airtight jar."
+    },
+    {
+      "name": "Butternut Squash Soup",
+      "photo": "pumpkin-soup",
+      "categories": ["Soups", "Vegetarian"],
+      "servings": "4 servings", "prep": "PT15M", "cook": "PT35M", "rating": 4, "source": "Our own",
+      "ingredients": ["1 butternut squash", "1 onion", "1 tbsp grated ginger", "4 cups vegetable broth", "1/2 cup coconut milk", "2 tbsp olive oil", "pumpkin seeds, to serve", "feta, to serve", "salt", "pepper"],
+      "steps": [
+        "Peel and dice the squash and chop the onion.",
+        "Soften the onion and ginger in the oil, then add the squash and broth and simmer 25 minutes.",
+        "Blend until silky, stir in the coconut milk and season.",
+        "Serve topped with toasted pumpkin seeds and crumbled feta."
+      ],
+      "notes": ""
+    },
+    {
+      "name": "Roasted Tomato Soup",
+      "photo": "tomato-soup",
+      "categories": ["Soups", "Vegetarian", "Quick"],
+      "servings": "4 servings", "prep": "PT10M", "cook": "PT40M", "rating": 4, "source": "Our own",
+      "ingredients": ["2 lb ripe tomatoes", "1 onion", "4 garlic cloves", "3 tbsp olive oil", "2 cups vegetable broth", "fresh basil", "salt", "pepper"],
+      "steps": [
+        "Heat the oven to 400 °F. Halve the tomatoes and quarter the onion.",
+        "Roast them with the garlic and oil for 30 minutes, until soft and lightly charred.",
+        "Blend with the broth and a handful of basil, then reheat and season.",
+        "Serve with a basil leaf and toasted bread on the side."
+      ],
+      "notes": ""
+    },
+    {
+      "name": "Greek Salad",
+      "photo": "greek-salad",
+      "categories": ["Quick", "Vegetarian"],
+      "servings": "2 servings", "prep": "PT15M", "cook": "", "rating": 4, "source": "Our own",
+      "ingredients": ["4 tomatoes", "1 cucumber", "1 green bell pepper", "1/2 red onion", "1/2 cup kalamata olives", "7 oz feta", "3 tbsp olive oil", "1 tsp dried oregano"],
+      "steps": [
+        "Cut the tomatoes into wedges and the cucumber and pepper into chunks.",
+        "Slice the onion very thinly and add it with the olives.",
+        "Lay the feta on top in one piece.",
+        "Drizzle with olive oil and sprinkle with oregano."
+      ],
+      "notes": "No lettuce, and don't cut the feta."
+    },
+    {
+      "name": "Avocado Toast with Poached Egg",
+      "photo": "avocado-toast",
+      "categories": ["Breakfast", "Quick"],
+      "servings": "2 servings", "prep": "PT5M", "cook": "PT10M", "rating": 4, "source": "Our own",
+      "ingredients": ["2 slices sourdough bread", "1 avocado", "2 eggs", "1/2 lemon", "pinch of chili flakes", "salt"],
+      "steps": [
+        "Toast the bread until crisp.",
+        "Mash the avocado with lemon juice and salt and spread it thickly on the toast.",
+        "Poach the eggs in barely simmering water for 3 minutes.",
+        "Top each toast with an egg and a pinch of chili flakes."
+      ],
+      "notes": ""
+    },
+    {
+      "name": "Honey-Roasted Carrots with Feta",
+      "photo": "roasted-carrots",
+      "categories": ["Vegetarian", "For Guests"],
+      "servings": "4 servings", "prep": "PT10M", "cook": "PT30M", "rating": 4, "source": "Our own",
+      "ingredients": ["2 lb rainbow carrots", "2 tbsp olive oil", "2 tbsp honey", "1 tsp ground cumin", "3 oz feta", "2 tbsp chopped pistachios", "fresh parsley", "salt"],
+      "steps": [
+        "Heat the oven to 425 °F. Halve thick carrots lengthwise.",
+        "Toss with oil, honey, cumin and salt and roast for 30 minutes until tender and caramelized.",
+        "Arrange on a platter.",
+        "Crumble the feta over the top and finish with pistachios and parsley."
+      ],
+      "notes": ""
+    },
+    {
+      "name": "Shrimp Ramen",
+      "photo": "ramen",
+      "categories": ["Dinner", "Soups", "Quick"],
+      "servings": "2 servings", "prep": "PT15M", "cook": "PT20M", "rating": 5, "source": "Our own",
+      "ingredients": ["2 portions ramen noodles", "4 cups chicken broth", "2 tbsp soy sauce", "1 tbsp miso paste", "1 tbsp grated ginger", "8 large shrimp", "4 oz snow peas", "2 eggs", "1 tsp sesame seeds", "1 tsp sesame oil"],
+      "steps": [
+        "Boil the eggs for 6 1/2 minutes, cool them in ice water and peel.",
+        "Simmer the broth with soy sauce, miso and ginger for 10 minutes.",
+        "Cook the shrimp and snow peas in the broth for 3 minutes; cook the noodles separately.",
+        "Divide noodles and broth between bowls, add shrimp, peas and halved eggs, and finish with sesame."
+      ],
+      "notes": ""
+    },
+    {
+      "name": "Pizza Margherita",
+      "photo": "pizza",
+      "categories": ["Dinner", "Vegetarian", "For Guests"],
+      "servings": "2 pizzas", "prep": "PT30M", "cook": "PT10M", "rating": 5, "source": "Our own",
+      "ingredients": ["1 lb pizza dough", "1 can (14 oz) whole peeled tomatoes", "8 oz fresh mozzarella", "fresh basil", "2 tbsp olive oil", "salt"],
+      "steps": [
+        "Heat the oven with a pizza stone or tray as hot as it goes for at least 30 minutes.",
+        "Crush the tomatoes by hand with a pinch of salt. Tear the mozzarella.",
+        "Stretch the dough thin, spread with tomatoes and dot with mozzarella.",
+        "Bake 7 to 10 minutes until blistered. Top with basil and a drizzle of oil."
+      ],
+      "notes": ""
+    },
+    {
+      "name": "Pan-Seared Salmon with Greens",
+      "photo": "salmon",
+      "categories": ["Dinner", "Quick"],
+      "servings": "2 servings", "prep": "PT10M", "cook": "PT15M", "rating": 4, "source": "Our own",
+      "ingredients": ["2 salmon fillets", "1 zucchini", "1 carrot", "5 oz baby spinach", "1 lime", "1 tbsp olive oil", "1 tbsp soy sauce", "salt", "pepper"],
+      "steps": [
+        "Pat the salmon dry and season it. Cut the zucchini and carrot into thin ribbons.",
+        "Sear the salmon skin side down in the oil for 5 minutes, flip and cook 2 more.",
+        "In the same pan, wilt the vegetables and spinach with the soy sauce.",
+        "Serve the salmon on the greens with lime wedges."
+      ],
+      "notes": ""
+    },
+    {
+      "name": "Classic Cheeseburger",
+      "photo": "burger",
+      "categories": ["Dinner", "Quick"],
+      "servings": "4 burgers", "prep": "PT15M", "cook": "PT10M", "rating": 4, "source": "Our own",
+      "ingredients": ["1 1/2 lb ground beef", "4 brioche buns", "4 slices cheddar", "2 tomatoes", "4 lettuce leaves", "1 red onion", "pickles", "salt", "pepper"],
+      "steps": [
+        "Shape the beef into four patties slightly wider than the buns. Season generously.",
+        "Grill or pan-fry 3 to 4 minutes per side, adding the cheese for the last minute.",
+        "Toast the buns cut side down.",
+        "Build the burgers with lettuce, tomato, onion and pickles."
+      ],
+      "notes": ""
+    },
+    {
+      "name": "Rainbow Buddha Bowl",
+      "photo": "buddha-bowl",
+      "categories": ["Vegetarian", "Quick"],
+      "servings": "2 servings", "prep": "PT20M", "cook": "PT20M", "rating": 4, "source": "Our own",
+      "ingredients": ["1 cup quinoa", "1 can (15 oz) chickpeas", "1 cup shelled edamame", "1 cup cherry tomatoes", "2 handfuls baby spinach", "1 avocado", "1 peach", "2 tbsp tahini", "1 lemon", "1 tsp smoked paprika"],
+      "steps": [
+        "Cook the quinoa. Roast the chickpeas with paprika at 425 °F for 20 minutes until crisp.",
+        "Blanch the edamame, halve the tomatoes and slice the avocado and peach.",
+        "Whisk the tahini with lemon juice and a splash of water.",
+        "Arrange everything in bowls and drizzle with the dressing."
+      ],
+      "notes": ""
+    },
+    {
+      "name": "Chunky Guacamole",
+      "photo": "guacamole",
+      "categories": ["Quick", "Vegetarian", "For Guests"],
+      "servings": "4 servings", "prep": "PT10M", "cook": "", "rating": 5, "source": "Our own",
+      "ingredients": ["3 ripe avocados", "1 lime", "1/2 red onion", "1 jalapeño", "1 tomato", "fresh cilantro", "salt", "tortilla chips, to serve"],
+      "steps": [
+        "Halve the avocados and scoop them into a bowl.",
+        "Mash roughly with lime juice and salt, keeping some chunks.",
+        "Fold in the finely chopped onion, jalapeño, tomato and cilantro.",
+        "Taste, adjust the lime and salt, and serve right away with chips."
+      ],
+      "notes": ""
+    },
+    {
+      "name": "Lasagna al Forno",
+      "photo": "lasagna",
+      "categories": ["Dinner", "For Guests"],
+      "servings": "6 servings", "prep": "PT40M", "cook": "PT45M", "rating": 5, "source": "Family recipe",
+      "ingredients": ["12 lasagna noodles", "1 lb ground beef", "1 onion", "2 garlic cloves", "1 can (28 oz) crushed tomatoes", "4 tbsp butter", "1/4 cup all-purpose flour", "3 cups milk", "1 cup grated parmesan", "fresh basil", "salt", "pepper"],
+      "steps": [
+        "Brown the beef with the onion and garlic, add the tomatoes and simmer 20 minutes.",
+        "Melt the butter, whisk in the flour, then the milk, and cook until thick. Season.",
+        "Layer noodles, meat sauce, white sauce and parmesan in a baking dish, finishing with sauce and cheese.",
+        "Bake at 375 °F for 45 minutes and rest for 10 minutes before cutting."
+      ],
+      "notes": "Even better the next day."
+    }
+  ],
+  "weekPlan": [
+    {"day": 0, "dish": "Yellow Split Pea Dal"},
+    {"day": 1, "dish": "Spaghetti Bolognese"},
+    {"day": 2, "dish": "Roasted Romanesco with Lemon Tahini"},
+    {"day": 3, "dish": "Butter Chicken"},
+    {"day": 4, "dish": "Sweet Potato and Chickpea Tacos"},
+    {"day": 5, "dish": "Mushroom Risotto"},
+    {"day": 5, "dish": "Classic Apple Pie"},
+    {"day": 6, "dish": "Shakshuka"}
+  ],
+  "shoppingDishes": ["Yellow Split Pea Dal", "Roasted Romanesco with Lemon Tahini", "Mushroom Risotto"],
+  "skipOnShoppingList": ["salt", "pepper", "2 tbsp butter", "3 tbsp butter", "3 tbsp olive oil"],
+  "manualShoppingItems": ["1/2 gallon oat milk", "coffee filters", "dish soap", "6 eggs", "1 baguette"],
+  "purchasedShoppingItems": ["dish soap", "1 baguette"],
+  "aisleOverrides": {
+    "split peas": "pantry", "turmeric": "pantry", "coconut milk": "pantry", "chickpeas": "pantry",
+    "smoked paprika": "pantry", "thyme": "produce", "coffee filters": "household"
+  }
+}

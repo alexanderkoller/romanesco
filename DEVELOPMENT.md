@@ -15,16 +15,21 @@ README. Product and engineering rules for contributors (and coding agents) are i
 
 ## Build
 
-Romanesco synchronizes through [Ensembles](https://ensembles.io) 3.1.0. For a
-fresh checkout, install the three verified Ensembles 3.1.0 release archives
-locally. Supply the directory containing `Ensembles.xcframework.zip`,
-`EnsemblesCloudKit.xcframework.zip` and `EnsemblesLocalFile.xcframework.zip`
-(short names such as `Ensembles.zip` also work). The installer verifies the
-release checksums; Xcode and Swift Package Manager then use the local
-frameworks. The local-file transport is used by the tests.
+Romanesco synchronizes through [Ensembles](https://ensembles.io) 3. The local
+package `Packages/Ensembles3` declares the three binary frameworks Romanesco
+uses, downloaded from the official
+[mentalfaculty/Ensembles3](https://github.com/mentalfaculty/Ensembles3)
+releases. Swift Package Manager verifies each download against the checksum in
+that file. The first build needs network access.
+
+To update Ensembles, change `version` in `Packages/Ensembles3/Package.swift` and
+copy the three checksums from the upstream `Package.swift` at that tag.
+
+Ensembles 3 is proprietary software under its own licence, not under
+Romanesco's Apache License. Romanesco uses only its free components
+(Ensembles, EnsemblesCloudKit and, in tests, EnsemblesLocalFile).
 
 ```sh
-Scripts/install-ensembles.sh /path/to/archives
 xcodegen generate
 xcodebuild -project Romanesco.xcodeproj -scheme Romanesco \
   -destination 'generic/platform=iOS Simulator' \

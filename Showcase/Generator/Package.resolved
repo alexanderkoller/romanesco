@@ -1,0 +1,15 @@
+{
+  "originHash" : "4970b230df31808cecba1c9954db5cab13f688715317e9e2b810e487b2f75dd7",
+  "pins" : [
+    {
+      "identity" : "ensembles3",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/mentalfaculty/Ensembles3",
+      "state" : {
+        "revision" : "78690ca45609cf403b782bc5468d380d51c9eaa1",
+        "version" : "3.1.4"
+      }
+    }
+  ],
+  "version" : 3
+}
