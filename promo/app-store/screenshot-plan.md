@@ -1,6 +1,9 @@
 # Screenshot plan (iPhone and Mac)
 
-For the App Store (iPhone 6.9", 1320 × 2868) and the README. Light mode,
+Captured for the App Store at iPhone 6.9" (1320 × 2868) and the README.
+App Store Connect now requires the medium iPhone size (iPhone with Dynamic
+Island, medium display), so the upload images are framed from the captures
+scaled to 1206 × 2622 (2026-12-13). Light mode,
 English UI, US region (dates read "Dec 12"), showcase library from
 `Scripts/showcase-simulator.sh` on the iPhone 18 Pro Max simulator.
 
@@ -11,15 +14,18 @@ honest conversions). The first three appear in search results.
 Paths below are relative to `promo/app-store/`.
 
 **Captions are yours to edit.** Edit them in `ios/captions-en.json` and
-`ios/captions-de.json`, then run from the repository root:
+`ios/captions-de.json`, then run from the repository root (the first two
+lines scale the captures to 1206 × 2622 in a temporary folder):
 
+    medium="$(mktemp -d)"
+    for f in promo/app-store/ios/captures/*.png; do sips -z 2622 1206 "$f" --out "$medium/$(basename "$f")"; done
     swift ~/Documents/workspace/app-store-style/tools/frame/frame.swift \
-      promo/app-store/ios/captions-en.json promo/app-store/ios/captures promo/app-store/ios/framed-en
+      promo/app-store/ios/captions-en.json "$medium" promo/app-store/ios/framed-en
     swift ~/Documents/workspace/app-store-style/tools/frame/frame.swift \
-      promo/app-store/ios/captions-de.json promo/app-store/ios/captures promo/app-store/ios/framed-de
+      promo/app-store/ios/captions-de.json promo/app-store/ios/captures-de promo/app-store/ios/framed-de
 
-Captures: `ios/captures/`. Framed upload images: `ios/framed-en/` and
-`ios/framed-de/` (German captions over the same English captures).
+Captures: `ios/captures/` (English UI) and `ios/captures-de/` (German UI,
+already 1206 × 2622). Framed upload images: `ios/framed-en/` and `ios/framed-de/`.
 
 Alternate (not in `promo/`, kept in the private `Design/AppStore/ios-en/`):
 `alt-cup-review-apple-intelligence.png` shows Apple
@@ -39,10 +45,23 @@ Intelligence's suggestion for blueberries. It suggests "Dried Cranberries" at
 ## Language
 
 App Store Connect keeps screenshots per localization; a localization without
-its own screenshots uses the primary language's. Plan: primary language
-English (U.S.) with these screenshots; German localization with German text and
-the same English captures under German captions (`framed-de/`) until German captures are made (German UI needs
-German recipe content, which the showcase doesn't have yet).
+its own screenshots uses the primary language's. Primary language English
+(U.S.) with the English captures; the German localization has its own captures
+with German app chrome (2026-12-13). The showcase recipes, categories and the
+household name stay English in both: they are recipe data, which the app never
+translates.
+
+German iPhone captures: `Scripts/showcase-simulator.sh --language de "iPhone 18
+Pro"` (German language and region on the simulator, so dates read "12. Dez."
+and the first-launch cup display converts to grams and millilitres), then the
+same eight screens driven by hand and saved with `xcrun simctl io <udid>
+screenshot` after `xcrun simctl status_bar <udid> override --time 9:41
+--batteryState discharging --batteryLevel 100`. German Mac windows:
+`Scripts/showcase-mac.sh --snapshot planning,recipes,shopping --language de`.
+
+The German conversion review shows a live Apple Intelligence suggestion
+("Griechischer Joghurt" as reference, 245 g per cup for buttermilk); the English
+one shows the no-reference fallback (240 g). Both are real states.
 
 ## Mac
 
@@ -60,7 +79,7 @@ as they are. For the headline style, the framer puts each window on a
       promo/app-store/mac/captions-en.json promo/app-store/mac/captures \
       promo/app-store/mac/framed-en --size 2880x1800
     swift ~/Documents/workspace/app-store-style/tools/frame/frame.swift \
-      promo/app-store/mac/captions-de.json promo/app-store/mac/captures \
+      promo/app-store/mac/captions-de.json promo/app-store/mac/captures-de \
       promo/app-store/mac/framed-de --size 2880x1800
 
 Light mode only; dark-mode screenshots were dropped from the set.

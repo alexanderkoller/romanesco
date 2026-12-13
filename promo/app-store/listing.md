@@ -146,7 +146,7 @@ subtitle are left out because Apple indexes those anyway)
     Nimm deine Rezepte mit
     Kopiere die Webadresse eines Rezepts, tippe auf Einfügen, und Romanesco liest das Rezept samt Foto ein. Reiner Rezepttext geht auch. Du kannst jederzeit deine Rezepte in eine Backup-Datei exportieren.
 
-    Privat von Grund auf
+    Deine Rezepte gehören dir
     Kein Konto, keine Werbung, keine Analyse, kein Tracking. Ich sehe deine Daten nie: Sie bleiben auf deinem iPhone und in deiner eigenen iCloud, geteilt nur mit dem Haushalt, den du einlädst.
 
     Open Source

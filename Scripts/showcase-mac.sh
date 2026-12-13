@@ -18,7 +18,9 @@
 #
 # Usage: Scripts/showcase-mac.sh [--app path/to/Romanesco.app]
 #            [--snapshot planning,recipes,shopping,recipe] [--appearance light,dark]
-#            [--size 1440x900] [--out screenshots/mac]
+#            [--size 1440x900] [--out screenshots/mac] [--language en|de]
+#        --language opens the app in English (US region) or German (German
+#        region) for this run only; default: the Mac's own language and region.
 #        --size is the window in points; 1440x900 renders 2880x1800 px on a Retina
 #        display, the largest 16:10 size the Mac App Store accepts.
 #        default app: the signed handoff build in
@@ -34,6 +36,7 @@ SNAPSHOT=""
 APPEARANCE="light"
 SIZE="1440x900"
 OUT="screenshots/mac"
+LANGUAGE_ARGS=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --app) APP="$2"; shift 2 ;;
@@ -41,6 +44,13 @@ while [[ $# -gt 0 ]]; do
         --appearance) APPEARANCE="$2"; shift 2 ;;
         --size) SIZE="$2"; shift 2 ;;
         --out) OUT="$2"; shift 2 ;;
+        --language)
+            case "$2" in
+                en) LANGUAGE_ARGS=(--args -AppleLanguages "(en)" -AppleLocale en_US) ;;
+                de) LANGUAGE_ARGS=(--args -AppleLanguages "(de)" -AppleLocale de_DE) ;;
+                *) echo "--language needs en or de." >&2; exit 2 ;;
+            esac
+            shift 2 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -125,7 +135,8 @@ if [[ -n "$SNAPSHOT" ]]; then
     # -W waits until the app has written the snapshots and quit.
     open -n -W -a "$APP" --env "ROMANESCO_UI_TEST_STORE_ID=$STORE_ID" --env "ROMANESCO_DISABLE_CLOUD=1" \
         --env "ROMANESCO_SNAPSHOT=$SNAPSHOT" --env "ROMANESCO_SNAPSHOT_APPEARANCE=$APPEARANCE" \
-        --env "ROMANESCO_SNAPSHOT_SIZE=$SIZE" --env "ROMANESCO_SNAPSHOT_PLANNER_POSE=${PLANNER_POSE:-}"
+        --env "ROMANESCO_SNAPSHOT_SIZE=$SIZE" --env "ROMANESCO_SNAPSHOT_PLANNER_POSE=${PLANNER_POSE:-}" \
+        ${LANGUAGE_ARGS[@]+"${LANGUAGE_ARGS[@]}"}
     [[ -d "$SHOTS" ]] && compgen -G "$SHOTS/*.png" >/dev/null || { echo "The app wrote no snapshots." >&2; exit 1; }
     mkdir -p "$OUT"
     cp "$SHOTS"/*.png "$OUT/"
@@ -136,5 +147,6 @@ if [[ -n "$SNAPSHOT" ]]; then
 fi
 
 echo "Opening the showcase…"
-open -n -a "$APP" --env "ROMANESCO_UI_TEST_STORE_ID=$STORE_ID" --env "ROMANESCO_DISABLE_CLOUD=1"
+open -n -a "$APP" --env "ROMANESCO_UI_TEST_STORE_ID=$STORE_ID" --env "ROMANESCO_DISABLE_CLOUD=1" \
+    ${LANGUAGE_ARGS[@]+"${LANGUAGE_ARGS[@]}"}
 echo "Done. This window shows the showcase; open Romanesco normally for your library."
